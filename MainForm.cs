@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
