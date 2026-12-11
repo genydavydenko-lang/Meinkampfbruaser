@@ -59,7 +59,7 @@ public sealed class MainForm : Form
         _back.Click += (_, _) => NavigateHistory(-1);
         _forward.Click += (_, _) => NavigateHistory(1);
         _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
-        _home.Click += async (_, _) => await CreateTabAsync();
+        _home.Click += (_, _) => GoHome();
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -133,7 +133,7 @@ public sealed class MainForm : Form
     private async Task CreateTabAsync(string? address = null)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
-        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(9, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         var tab = new BrowserTab { View = view, Button = tabButton };
@@ -147,7 +147,7 @@ public sealed class MainForm : Form
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
         tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
         _tabs.Add(tab);
-        _tabStrip.Controls.Add(tabButton);
+        _tabStrip.Controls.Add(tabButton, 0);
         _content.Controls.Add(view);
         SelectTab(tab);
 
@@ -173,6 +173,21 @@ public sealed class MainForm : Form
             };
             core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
+            core.FaviconChanged += async (_, _) =>
+            {
+                try
+                {
+                    using var stream = await core.GetFaviconAsync();
+                    if (stream is null || tab.Button.IsDisposed) return;
+                    using var source = new Bitmap(stream);
+                    var image = new Bitmap(source, new Size(16, 16));
+                    var old = tab.Button.Image;
+                    tab.Button.Image = image;
+                    old?.Dispose();
+                    UpdateTabLabel(tab);
+                }
+                catch { }
+            };
             core.NavigationCompleted += (_, _) => { if (_active == tab) UpdateNavigationButtons(); };
             if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(core);
@@ -237,7 +252,8 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         var max = Math.Clamp(available / 8, 0, 22);
         var label = max >= 5 ? (title.Length > max ? title[..(max - 1)] + "…" : title) : string.Empty;
         var hovered = tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
-        tab.Button.Text = hovered ? "🌐 " + label + "   ×" : (label.Length > 0 ? "🌐 " + label : "🌐");
+        var prefix = tab.Button.Image is null ? "🌐 " : string.Empty;
+        tab.Button.Text = hovered ? prefix + label + "   ×" : (label.Length > 0 ? prefix + label : "🌐");
         tab.Button.AccessibleName = title;
  
     }
@@ -269,6 +285,20 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(value));
     }
 
+    private void GoHome()
+    {
+        if (_active?.View.CoreWebView2 is { } core)
+        {
+            _active.Url = string.Empty;
+            _active.Title = "Новая вкладка";
+            ShowStartPage(core);
+            UpdateTabLabel(_active);
+            SetAddress(string.Empty);
+        }
+        else
+            _ = CreateTabAsync();
+    }
+
     private void NavigateHistory(int direction)
     {
         var core = _active?.View.CoreWebView2;
@@ -291,6 +321,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         _tabStrip.Controls.Remove(tab.Button);
         _content.Controls.Remove(tab.View);
         tab.View.Dispose();
+        tab.Button.Image?.Dispose();
         tab.Button.Dispose();
         if (_tabs.Count == 0) { _active = null; _ = CreateTabAsync(); return; }
         if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
@@ -303,6 +334,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             _content.Controls.Remove(tab.View);
             _tabStrip.Controls.Remove(tab.Button);
             tab.View.Dispose();
+            tab.Button.Image?.Dispose();
             tab.Button.Dispose();
         }
         _tabs.Clear();
