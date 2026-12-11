@@ -43,6 +43,11 @@ The executable is created under:
 
 The app does not run background polling, telemetry, custom animations or extra services. WebView2 is Chromium-based and still uses browser subprocesses; actual CPU and RAM use depends mainly on the websites opened. Inactive tabs are suspended on a best-effort basis using the WebView2 API.
 
+## Notes for AI agents
+
+Agents that work on this repository keep notes for each other in [`NOTES/`](NOTES/README.md).
+Read `NOTES/README.md` before you start, and keep your own file up to date.
+
 ## License
 
 Private project. License to be decided.
