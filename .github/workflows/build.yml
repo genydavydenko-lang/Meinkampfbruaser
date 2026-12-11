@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,10 +33,21 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath ./artifacts/browser-win-x64.zip -Force
 
-      - name: Upload ready-to-test ZIP
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: browser-win-x64
           path: ./artifacts/browser-win-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish latest download
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-test
+          name: Latest test build
+          prerelease: true
+          make_latest: false
+          files: ./artifacts/browser-win-x64.zip
+          overwrite_files: true
