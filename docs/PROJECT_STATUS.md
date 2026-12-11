@@ -14,9 +14,12 @@ Updated: 2026-12-11
 
 ## Implemented
 
-- Address/search bar.
+- Custom frameless browser window chrome with integrated top tab strip and separate address/navigation row.
+- Compact hover-responsive tab buttons with page title, favicon where the site exposes one, and close-on-hover/click behavior.
+- Create tab, close active tab, close all tabs; Ctrl+L, Ctrl+T, Ctrl+W.
+- Local custom new-tab start page.
+- Address/search bar; URL navigation works, text search temporarily uses DuckDuckGo until a project-owned search backend exists.
 - Back, forward, reload.
-- Create/close tabs.
 - Ctrl+L, Ctrl+T, Ctrl+W.
 - Shared WebView2 Environment/profile.
 - Basic inactive-tab suspension attempt.
@@ -41,9 +44,9 @@ Updated: 2026-12-11
 
 ## Immediate next steps
 
-1. Confirm the new CI publish succeeds and the ZIP artifact is produced.
-2. Run the first manual smoke test on Windows.
+1. Confirm CI compiles and packages the custom window/tab UI.
+2. Run a manual Windows smoke test for resize, maximize/restore, tab hover/close, close-all, favicon loading and navigation.
 3. Fix only reproducible issues found in that test.
-4. Design media-aware tab lifecycle.
-5. Define Site Pool architecture after receiving the owner's specification.
-6. Measure idle RAM, one active tab, multiple suspended tabs and active media.
+4. Design the project-owned search service: decide between a self-hosted metasearch backend (for example SearXNG) and a crawler/index of our own. Do not describe the temporary DuckDuckGo route as our search engine.
+5. Design media-aware tab lifecycle.
+6. Define Site Pool architecture after receiving the owner's specification.
