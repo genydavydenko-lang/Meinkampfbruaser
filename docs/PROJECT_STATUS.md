@@ -25,8 +25,36 @@ Updated: 2026-12-11, Freebuff.
 
 - Stage A (audit) and stage B (architecture) are done and approved by the owner.
 - Architecture proposal: `docs/ARCHITECTURE.md`.
-- Stage C (crawler, indexer, SQLite storage, tests) is in progress on branch `freebuff/91802d4502b2341bd93d5b86`.
-- Stage D (Search API, BM25F, typo fix, HTML results page), stage E (browser integration) and stage F (tests, docs, CI) are not started.
+- Stage C (crawler, indexer, SQLite storage, tests) is **done** on branch `freebuff/91802d4502b2341bd93d5b86`.
+- Stage D (Search API, BM25F, typo fix, HTML results page), stage E (browser integration) and stage F (tests in CI, full docs) are not started.
+
+### Stage C result
+
+Projects under `SearchEngine/`:
+
+| Project | Content |
+| --- | --- |
+| `BrowserSearch.Core` | policy, models, URL tools |
+| `BrowserSearch.Storage` | SQLite schema, queue, documents, postings, history |
+| `BrowserSearch.Crawl` | robots.txt, sitemap, HTTP fetcher, crawler, seeder |
+| `BrowserSearch.Index` | text extraction, normalization, tokenizer, language, SimHash, index writing |
+| `BrowserSearch.Cli` | `seed`, `crawl`, `stats`, `sites` |
+| `BrowserSearch.Tests` | 29 xUnit tests |
+
+Owner limits are implemented: 2000 documents, 2 concurrent downloads, 1 request per second per host, depth 2, robots.txt checked before every fetch.
+
+Verified on 2026-12-11:
+
+- `dotnet test`: 29 passed, 0 failed.
+- Live crawl of `www.w3.org` (depth 1, max 4 documents): 4 fetched, 4 indexed, 1032 terms, 0 failed. Fetches were about one second apart, so the host delay works.
+- Database is created in `%LOCALAPPDATA%\BrowserSearch\search.db`; `BROWSERSEARCH_DB` and `--db` override it.
+
+Known stage C limits:
+
+- Duplicate detection is exact SHA-256 plus SimHash over 16-bit buckets; it is not checked against very large indexes yet.
+- Sitemap seeding is limited to 5 sitemaps and 200 URLs per site.
+- Site-specific limits in the `sites` table are stored but the crawler uses the run policy.
+- No scheduling of re-crawls yet; `next_check_at` is stored for stage D.
 
 ### Audit of external search usage
 

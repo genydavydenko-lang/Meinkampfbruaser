@@ -46,7 +46,7 @@ Updated: 2026-12-11, Freebuff.
 | --- | --- | --- |
 | A | repository audit | done |
 | B | architecture | done, approved |
-| C | storage, crawler, indexer, tests | in progress |
+| C | storage, crawler, indexer, tests | done |
 | D | Search API, BM25F, typos, HTML page | not started |
 | E | browser integration, remove DuckDuckGo | not started |
 | F | tests, docs, CI | not started |
@@ -58,6 +58,26 @@ Owner decisions:
 - Start sites (12): `ru.wikipedia.org`, `en.wikipedia.org`, `developer.mozilla.org`, `learn.microsoft.com`, `docs.python.org`, `docs.github.com`, `www.rfc-editor.org`, `www.w3.org`, `www.loc.gov`, `www.gutenberg.org`, `archive.org`, `www.nasa.gov`.
 - First run limits: 2000 documents total, 2 concurrent downloads, at most 1 request per second per host, crawl depth 2.
 - robots.txt is checked for every URL before fetching.
+
+## Stage C handoff (Freebuff)
+
+Done on branch `freebuff/91802d4502b2341bd93d5b86`.
+
+- `SearchEngine/src/BrowserSearch.Storage` — SQLite schema (`documents`, `document_text`, `terms`, `postings`, `simhash_buckets`, `crawl_queue`, `crawl_history`, `sites`, `settings`). Call `SqliteStore.InitializeAsync()` before any work.
+- `SearchEngine/src/BrowserSearch.Crawl` — robots parser with `*`/`$`, crawl-delay and sitemap; robots cache blocks the site when the file cannot be read; sitemap and sitemapindex parsing; HTTP fetcher with manual redirects, 8 MB body cap, retries; `Crawler` worker loop; `CrawlSeeder`.
+- `SearchEngine/src/BrowserSearch.Index` — AngleSharp extraction, normalization, unicode tokenizer, ru/en detector, SimHash, posting writer.
+- `SearchEngine/src/BrowserSearch.Cli` — `seed`, `crawl`, `stats`, `sites`; flags `--db`, `--host`, `--max-docs`, `--workers`, `--depth`, `--delay-ms`, `--sitemap-urls`.
+- Tests: `cd SearchEngine && dotnet test tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj` → 29 passed.
+- Live check: crawl of `www.w3.org` indexed 4 documents, 1032 terms, no failures.
+
+Rules that matter for stage D:
+
+- Search happens only over the local index; never call an external engine.
+- BM25F weights: title 3.0, URL 2.0, description 1.5, body 1.0; k1 1.2, b 0.75.
+- `postings` already stores per-field term frequencies and `document_text` stores field lengths. `documents.doc_count` counterpart is `terms.doc_count`.
+- Admin API must bind to `127.0.0.1` and require `X-Admin-Token` from `BROWSERSEARCH_ADMIN_TOKEN`.
+- The browser must not start the crawler. Start the backend as a separate process on demand.
+- Do not change tab behavior, Smart Sleep, GPU or SmartScreen settings.
 
 ## Technical context
 
@@ -81,4 +101,4 @@ Owner decisions:
 | Date | Agent | Work |
 | --- | --- | --- |
 | 2026-12-11 | ChatGPT | neutral naming, custom chrome, tab strip, self-contained publish, CI artifact, temporary DuckDuckGo fallback |
-| 2026-12-11 | Freebuff | audit, architecture proposal, `docs/ARCHITECTURE.md`, `NOTES/`, merge with main, stage C |
+| 2026-12-11 | Freebuff | audit, architecture proposal, `docs/ARCHITECTURE.md`, `NOTES/`, merge with main, stage C (crawler, indexer, storage, 29 tests) |
