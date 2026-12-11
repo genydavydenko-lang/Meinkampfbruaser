@@ -23,11 +23,11 @@ Shared coordination file for all coding agents.
 
 - Windows desktop browser prototype.
 - C# WinForms + Microsoft Edge WebView2 Runtime (Chromium).
-- .NET 10, x64.
+- .NET 10, x64; CI publish is self-contained so end users do not need to install .NET separately.
 - Shared WebView2 Environment/profile.
 - Basic navigation and tabs.
 - Best-effort inactive-tab suspension.
-- CI is configured to publish a ZIP artifact named `browser-win-x64` after a successful build.
+- CI is configured to publish a self-contained ZIP artifact named `browser-win-x64` after a successful build. WebView2 Evergreen Runtime remains an external prerequisite.
 
 ## Important limitations
 
@@ -48,6 +48,12 @@ Shared coordination file for all coding agents.
 - Inspected CI failure for commit `55c0809`: Program.cs could not resolve MainForm in that intermediate commit snapshot. The final source files currently show the same `Browser` namespace; a fresh CI run must verify the latest commit.
 - Added workflow packaging plan: publish Windows x64 and upload a ZIP artifact.
 - Next: verify CI, fix compile errors, then ask owner to run a manual smoke test.
+
+### ChatGPT — 2026-12-11 (distribution update)
+
+- Changed Windows x64 publishing from framework-dependent to self-contained. End users no longer need to install .NET 10 Desktop Runtime separately.
+- Updated README and local build script. WebView2 Runtime remains required.
+- SmartScreen warnings cannot be safely disabled from app code; trusted code signing and publisher reputation are the legitimate route.
 
 ### For other agents
 
