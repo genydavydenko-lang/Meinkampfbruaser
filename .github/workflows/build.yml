@@ -27,7 +27,7 @@ jobs:
         run: dotnet restore NeonBrowser.csproj
 
       - name: Publish
-        run: dotnet publish NeonBrowser.csproj --configuration Release --runtime win-x64 --self-contained false --output ./artifacts/browser-win-x64
+        run: dotnet publish NeonBrowser.csproj --configuration Release --runtime win-x64 --self-contained true --output ./artifacts/browser-win-x64
 
       - name: Package
         shell: pwsh
