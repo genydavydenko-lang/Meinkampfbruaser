@@ -2,37 +2,48 @@
 
 Updated: 2026-12-11
 
-## Current technical baseline
+## Baseline
 
 - Windows desktop application.
 - C# WinForms shell.
 - Microsoft Edge WebView2 Runtime provides the Chromium engine.
-- .NET 10 Windows target.
+- .NET 10 Windows target, x64 publish.
 - One shared WebView2 Environment and user-data profile.
-- Tabs are separate WebView2 controls sharing that environment.
-- Inactive initialized tabs are suspended best-effort; selected tab is resumed.
+- Each open tab currently owns a WebView2 control.
+- Inactive-tab suspension is best-effort and not media-aware.
 
-## Current functionality
+## Implemented
 
 - Address/search bar.
 - Back, forward, reload.
 - Create/close tabs.
 - Ctrl+L, Ctrl+T, Ctrl+W.
+- Shared WebView2 Environment/profile.
+- Basic inactive-tab suspension attempt.
 
-## Current limitations / known risks
+## Build and distribution
 
-- No successful build result has been confirmed in this work session yet.
-- No automated tests exist.
-- Tab suspension is not yet media-aware. Audio/video playing in an inactive tab may need to keep that tab alive; this requires explicit media-state tracking.
-- A paused YouTube tab is not yet automatically suspended based on video state.
+- GitHub Actions workflow: `.github/workflows/build.yml`.
+- On successful main-branch build, workflow publishes a framework-dependent Windows x64 app and uploads `browser-win-x64.zip` as artifact `browser-win-x64`.
+- Artifact retention: 14 days. Download from Actions → successful run → Artifacts.
+- The ZIP is a test build, not a signed installer.
+- Runtime prerequisites: WebView2 Runtime and .NET 10 Desktop Runtime x64.
+
+## Known issues / risks
+
+- The previous CI run for commit `55c0809` failed because Program.cs could not resolve MainForm. That run checked out an intermediate commit while namespace changes were being committed. A fresh run on the latest commit must confirm whether the final source fixes it.
+- A WindowsBase assembly conflict warning appeared during the previous build. It was a warning, not the reported build-stopping error; review and remove unnecessary references if it persists.
+- No automated UI tests exist.
+- Tab suspension is not media-aware. Background audio/video may be interrupted; do not claim Smart Sleep is media-safe.
 - Site Pool and live page previews are not implemented.
-- No custom security/reputation layer is implemented. Keep WebView2 reputation checking enabled unless a reviewed requirement says otherwise.
-- Resource use depends on page content; WebView2 does not make heavy websites lightweight by itself.
+- No custom security/reputation layer is implemented. Keep WebView2 security/reputation checks enabled.
+- Actual resource use depends heavily on website scripts and media.
 
 ## Immediate next steps
 
-1. Confirm CI build and fix compile/API errors.
-2. Add media-aware tab lifecycle without breaking audio/video playback.
-3. Add lightweight Site Pool architecture after product architecture is supplied.
-4. Add performance measurements (idle RAM, one tab, several suspended tabs, active media).
-5. Keep optional systems lazy-loaded and disabled until invoked.
+1. Confirm the new CI publish succeeds and the ZIP artifact is produced.
+2. Run the first manual smoke test on Windows.
+3. Fix only reproducible issues found in that test.
+4. Design media-aware tab lifecycle.
+5. Define Site Pool architecture after receiving the owner's specification.
+6. Measure idle RAM, one active tab, multiple suspended tabs and active media.
