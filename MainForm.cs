@@ -71,6 +71,8 @@ public sealed class MainForm : Form
 
     private void BuildChrome()
     {
+        _tabStrip.Controls.Add(_newTab);
+        _tabStrip.Controls.Add(_closeAll);
         _topBar.Controls.Add(_tabStrip);
         _topBar.Controls.Add(_appMark);
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
@@ -136,7 +138,12 @@ public sealed class MainForm : Form
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         var tab = new BrowserTab { View = view, Button = tabButton };
         tabButton.Tag = tab;
-        tabButton.Click += (_, _) => SelectTab(tab);
+        tabButton.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            if (e.X >= tabButton.Width - 30) CloseTab(tab);
+            else SelectTab(tab);
+        };
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
         tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
         _tabs.Add(tab);
@@ -151,7 +158,19 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
-            core.NavigationStarting += (_, e) => { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); };
+            core.NavigationStarting += (_, e) =>
+            {
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var requested) &&
+                    requested.Scheme.Equals("browser-search", StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Cancel = true;
+                    var query = Uri.UnescapeDataString(requested.AbsolutePath.TrimStart('/'));
+                    core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query));
+                    return;
+                }
+                tab.Url = e.Uri;
+                if (_active == tab) SetAddress(e.Uri);
+            };
             core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.NavigationCompleted += (_, _) => { if (_active == tab) UpdateNavigationButtons(); };
@@ -220,7 +239,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         var hovered = tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
         tab.Button.Text = hovered ? "🌐 " + label + "   ×" : (label.Length > 0 ? "🌐 " + label : "🌐");
         tab.Button.AccessibleName = title;
-        tab.Button.FlatAppearance.BorderSize = hovered || tab == null ? 1 : tab.Button.FlatAppearance.BorderSize;
+ 
     }
 
     private void AddressKeyDown(object? sender, KeyEventArgs e)
@@ -260,16 +279,21 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
 
     private void CloseActiveTab()
     {
-        if (_active is null) return;
-        var index = _tabs.IndexOf(_active);
-        var tab = _active;
+        if (_active is not null) CloseTab(_active);
+    }
+
+    private void CloseTab(BrowserTab tab)
+    {
+        var index = _tabs.IndexOf(tab);
+        if (index < 0) return;
+        var wasActive = _active == tab;
         _tabs.Remove(tab);
         _tabStrip.Controls.Remove(tab.Button);
         _content.Controls.Remove(tab.View);
         tab.View.Dispose();
         tab.Button.Dispose();
         if (_tabs.Count == 0) { _active = null; _ = CreateTabAsync(); return; }
-        SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
+        if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
     }
 
     private async Task CloseAllTabsAsync()
