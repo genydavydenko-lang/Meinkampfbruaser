@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>BrowserSearch.Api</RootNamespace>
+    <AssemblyName>browsersearch-api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BrowserSearch.Core/BrowserSearch.Core.csproj" />
+    <ProjectReference Include="../BrowserSearch.Search/BrowserSearch.Search.csproj" />
+    <ProjectReference Include="../BrowserSearch.Storage/BrowserSearch.Storage.csproj" />
+  </ItemGroup>
+</Project>

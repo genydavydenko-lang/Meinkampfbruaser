@@ -26,7 +26,8 @@ Updated: 2026-12-11, Freebuff.
 - Stage A (audit) and stage B (architecture) are done and approved by the owner.
 - Architecture proposal: `docs/ARCHITECTURE.md`.
 - Stage C (crawler, indexer, SQLite storage, tests) is **done** on branch `freebuff/91802d4502b2341bd93d5b86`.
-- Stage D (Search API, BM25F, typo fix, HTML results page), stage E (browser integration) and stage F (tests in CI, full docs) are not started.
+- Stage D (Search API, BM25F, typo fix, HTML results page) is **done** on the same branch. Backend runs on its own; the browser still uses DuckDuckGo.
+- Stage E (browser integration) and the remaining parts of stage F (full run instructions) are not started. The SearchEngine CI workflow exists.
 
 ### Stage C result
 
@@ -55,6 +56,38 @@ Known stage C limits:
 - Sitemap seeding is limited to 5 sitemaps and 200 URLs per site.
 - Site-specific limits in the `sites` table are stored but the crawler uses the run policy.
 - No scheduling of re-crawls yet; `next_check_at` is stored for stage D.
+
+### Stage D result
+
+New projects under `SearchEngine/`:
+
+| Project | Content |
+| --- | --- |
+| `BrowserSearch.Search` | query parsing, BM25F, BK-tree typo correction, snippets, `SearchService` |
+| `BrowserSearch.Api` | ASP.NET Core minimal API, HTML results page, admin API |
+
+Endpoints: `/api/search`, `/search`, `/api/stats`, `/api/admin/sites` (GET, POST, DELETE), `/api/admin/queue`. Admin calls need `X-Admin-Token` from `BROWSERSEARCH_ADMIN_TOKEN`; without a token they answer 401. The service refuses to start when the URL is not loopback. Contract and formula: `docs/API.md`.
+
+Owner limits are kept: the API does not start a crawl, so no network traffic starts on its own. Crawling stays in the CLI.
+
+Verified on 2026-12-11:
+
+- `dotnet test`: 58 passed, 0 failed (29 stage C + 29 stage D).
+- Live run: 6 pages of `www.w3.org` indexed, API started on `http://127.0.0.1:5180`.
+  - `q=html`: 1 result in 51 ms.
+  - `q=standards`: 5 results.
+  - `q=accesibility`: corrected to `accessibility`, 3 results.
+  - `q=` → 400, `lang=de` → 400, admin without token → 401, unknown path → 404.
+  - `BROWSERSEARCH_URL=http://0.0.0.0:5199` → startup refused.
+- Windows cross-publish `-r win-x64` succeeded (`browsersearch-api.exe`, `e_sqlite3.dll`).
+
+Known stage D limits:
+
+- An empty index returns zero results; the index is filled only by the CLI.
+- Stored text is normalized to lower case, so snippets are lower case.
+- At most 1000 ranked documents per query.
+- The HTML page and API are not tested in the Linux sandbox on Windows; the Windows CI workflow was added but its run result is not confirmed from this sandbox.
+- The BK-tree is rebuilt when the term count changes or after 5 minutes.
 
 ### Audit of external search usage
 
@@ -85,10 +118,11 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 - `NewWindowRequested` is not handled: `target=_blank` links do not open an app tab.
 - Navigation buttons refresh on `NavigationCompleted` only; SPA route changes may leave them stale.
 - The search backend will ship with an empty index; first results appear only after a crawl.
+- The search API has no crawl trigger; a user must run the CLI to add documents.
+- Search results were checked on a 6-document index only; behaviour on 100k+ documents is unmeasured.
 
 ## Next steps
 
-1. Stage C: SQLite storage, crawler (robots.txt, sitemap, delays, limits), indexer, xUnit tests. No browser changes.
-2. Stage D: Search API, BM25F ranking, typo correction, HTML results page.
-3. Stage E: replace DuckDuckGo with the local Search API, add the error page.
-4. Stage F: tests in CI, `docs/API.md`, run instructions.
+1. Stage E: replace DuckDuckGo with the local Search API, add the error page, handle `NewWindowRequested`. No crawler inside the browser.
+2. Stage F: confirm the `search-engine.yml` run on GitHub Actions, add full run instructions to `README.md`, publish the API in the browser release if the owner agrees.
+3. Owner decision needed: whether the browser starts the backend on demand, or the user starts it.

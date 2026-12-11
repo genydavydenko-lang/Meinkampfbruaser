@@ -32,7 +32,7 @@ Updated: 2026-12-11, Freebuff.
 - Custom frameless window chrome, compact tab strip, separate address row, local new-tab page.
 - Text search currently routes to DuckDuckGo at `MainForm.cs:169` and `MainForm.cs:287`. Temporary; must be removed.
 - Best-effort inactive-tab suspension; not media-aware.
-- Search backend: none yet. Architecture approved, stage C in progress.
+- Search backend: stages C and D are done on the agent branch. The API serves the local index on `127.0.0.1:5180`. The browser does not use it yet.
 
 ## Audit baseline
 
@@ -47,9 +47,9 @@ Updated: 2026-12-11, Freebuff.
 | A | repository audit | done |
 | B | architecture | done, approved |
 | C | storage, crawler, indexer, tests | done |
-| D | Search API, BM25F, typos, HTML page | not started |
+| D | Search API, BM25F, typos, HTML page | done |
 | E | browser integration, remove DuckDuckGo | not started |
-| F | tests, docs, CI | not started |
+| F | tests, docs, CI | partial: `docs/API.md` and CI workflow done |
 
 Owner decisions:
 
@@ -79,11 +79,30 @@ Rules that matter for stage D:
 - The browser must not start the crawler. Start the backend as a separate process on demand.
 - Do not change tab behavior, Smart Sleep, GPU or SmartScreen settings.
 
+## Stage D handoff (Freebuff)
+
+Done on branch `freebuff/91802d4502b2341bd93d5b86`, no browser files changed.
+
+- `BrowserSearch.Search` — `QueryParser` (512 chars, 16 tokens, stop words), `Bm25F` (weights 3.0/2.0/1.5/1.0, k1 1.2, b 0.75, bonuses), `BkTree`, `TypoCorrector` (1 edit for 3–5 letters, 2 for 6+), `SnippetBuilder`, `SearchService` (AND, OR fallback with `partial`, language filter, pagination).
+- `BrowserSearch.Api` — `/api/search`, `/search`, `/api/stats`, `/api/admin/sites` (GET/POST/DELETE), `/api/admin/queue`. JSON is snake_case. Admin needs `X-Admin-Token`. Startup refuses non-loopback URLs.
+- `SqliteStore` additions: `GetIndexStatisticsAsync`, `GetLivePostingsAsync`, `GetDocumentLengthsAsync`, `GetSearchDocumentsAsync`, `GetDictionaryAsync`, `GetHostDocumentCountsAsync`, `GetLastIndexedAtAsync`, `GetQueueAsync`.
+- Tests: `cd SearchEngine && dotnet test tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj` → 58 passed.
+- Live check: 6 pages of `www.w3.org`, API queries `html`, `standards`, typo `accesibility`; error paths 400/401/404 verified.
+- CI: `.github/workflows/search-engine.yml` (Windows, restore/build/test/publish win-x64). Its Actions result is not confirmed from the Linux sandbox.
+
+Notes for stage E:
+
+- Response fields are snake_case: `per_page`, `took_ms`, `partial`, `corrected`, `indexed_at`.
+- The API does not crawl. Do not add crawler start to the browser.
+- `/search` already renders a full results page; the browser can navigate to it directly.
+- If the API is off, WebView2 shows a connection error; stage E still needs the project error page.
+
 ## Technical context
 
 - Browser build: `build.bat` or `dotnet publish NeonBrowser.csproj -c Release -r win-x64`.
-- Search engine build: `SearchEngine/BrowserSearch.sln` (`dotnet build`, `dotnet test`).
+- Search engine build: `dotnet build SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj`; tests: `dotnet test SearchEngine/tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj`.
 - Browser CI: `.github/workflows/build.yml`, Windows runner.
+- SearchEngine CI: `.github/workflows/search-engine.yml`, Windows runner, triggers on `SearchEngine/**` changes.
 - Agent sandbox is Linux: WinForms cannot be built there; the search backend can be built and tested.
 
 ## Traps
@@ -102,3 +121,4 @@ Rules that matter for stage D:
 | --- | --- | --- |
 | 2026-12-11 | ChatGPT | neutral naming, custom chrome, tab strip, self-contained publish, CI artifact, temporary DuckDuckGo fallback |
 | 2026-12-11 | Freebuff | audit, architecture proposal, `docs/ARCHITECTURE.md`, `NOTES/`, merge with main, stage C (crawler, indexer, storage, 29 tests) |
+| 2026-12-11 | Freebuff | stage D: search, BM25F, BK-tree typos, HTML page, API, admin token, 58 tests, `docs/API.md`, SearchEngine CI |

@@ -1,4 +1,5 @@
 using BrowserSearch.Core;
+using BrowserSearch.Index;
 using BrowserSearch.Storage;
 
 namespace BrowserSearch.Tests;
@@ -62,6 +63,31 @@ internal sealed class FakeFetcher : IPageFetcher
     {
         Requests.Add(url);
         return Task.FromResult(Pages.TryGetValue(url, out var page) ? page : null);
+    }
+}
+
+internal static class SearchFixture
+{
+    /// <summary>Minimal page: no h1 and no nav, so title text is not repeated in the body.</summary>
+    public static string Raw(string title, string text) =>
+        $"<!doctype html><html><head><title>{title}</title></head><body><main><p>{text}</p></main></body></html>";
+
+    public static async Task<SqliteStore> SeedAsync(
+        TempDatabase temp,
+        params (string Url, string Title, string Text)[] documents)
+    {
+        var store = await temp.InitAsync();
+        var indexer = new Indexer(store);
+
+        foreach (var (url, title, text) in documents)
+        {
+            var page = new FetchedPage(url, url, 200, "text/html; charset=utf-8", Raw(title, text));
+            var result = await indexer.IndexAsync(page);
+            if (result.Outcome != IndexOutcome.Indexed)
+                throw new InvalidOperationException($"test document was not indexed: {url} ({result.Outcome})");
+        }
+
+        return store;
     }
 }
 

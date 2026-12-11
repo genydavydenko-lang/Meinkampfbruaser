@@ -161,6 +161,40 @@ public sealed class SqliteStore
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
     }
 
+    public async Task<IReadOnlyList<(long Id, string Url, string Host, int Depth, string State, int Attempts, string? LastError)>> GetQueueAsync(
+        string? state,
+        int limit = 50,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, url, host, depth, state, attempts, last_error
+            FROM crawl_queue
+            WHERE $state IS NULL OR state = $state
+            ORDER BY id DESC
+            LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$state", (object?)state ?? DBNull.Value);
+        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 500));
+
+        var result = new List<(long, string, string, int, string, int, string?)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add((
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt32(3),
+                reader.GetString(4),
+                reader.GetInt32(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)));
+        }
+
+        return result;
+    }
+
     public async Task ClearQueueAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
@@ -630,6 +664,204 @@ public sealed class SqliteStore
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM terms;";
         return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+    }
+
+    // ---------- search ----------
+
+    public async Task<IndexStatistics> GetIndexStatisticsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*),
+                   COALESCE(AVG(COALESCE(t.title_len, 0)), 0),
+                   COALESCE(AVG(COALESCE(t.url_len, 0)), 0),
+                   COALESCE(AVG(COALESCE(t.desc_len, 0)), 0),
+                   COALESCE(AVG(COALESCE(t.body_len, 0)), 0)
+            FROM documents d
+            LEFT JOIN document_text t ON t.doc_id = d.id
+            WHERE d.is_deleted = 0;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return new IndexStatistics(0, 0, 0, 0, 0);
+
+        return new IndexStatistics(
+            reader.GetInt64(0),
+            reader.GetDouble(1),
+            reader.GetDouble(2),
+            reader.GetDouble(3),
+            reader.GetDouble(4));
+    }
+
+    /// <summary>Postings for one term, live documents only. DocumentFrequency is the count.</summary>
+    public async Task<IReadOnlyList<(long DocumentId, FieldTerm TermFrequency)>> GetLivePostingsAsync(string term, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT p.doc_id, p.tf_title, p.tf_url, p.tf_desc, p.tf_body
+            FROM postings p
+            JOIN terms t ON t.term_id = p.term_id
+            JOIN documents d ON d.id = p.doc_id
+            WHERE t.term = $term AND d.is_deleted = 0
+            ORDER BY p.doc_id;
+            """;
+        command.Parameters.AddWithValue("$term", term);
+
+        var result = new List<(long, FieldTerm)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add((
+                reader.GetInt64(0),
+                new FieldTerm(reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3), reader.GetInt32(4))));
+        }
+
+        return result;
+    }
+
+    /// <summary>Document length in tokens, used for BM25 length normalization.</summary>
+    public async Task<IReadOnlyDictionary<long, int>> GetDocumentLengthsAsync(IReadOnlyCollection<long> documentIds, CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<long, int>();
+        if (documentIds.Count == 0)
+            return result;
+
+        await using var connection = await OpenAsync(cancellationToken);
+        foreach (var chunk in Chunk(documentIds))
+        {
+            await using var command = connection.CreateCommand();
+            var names = new List<string>(chunk.Count);
+            for (var i = 0; i < chunk.Count; i++)
+            {
+                var name = "$id" + i;
+                names.Add(name);
+                command.Parameters.AddWithValue(name, chunk[i]);
+            }
+
+            command.CommandText = $"""
+                SELECT d.id, COALESCE(t.body_len, 0)
+                FROM documents d
+                LEFT JOIN document_text t ON t.doc_id = d.id
+                WHERE d.id IN ({string.Join(", ", names)});
+                """;
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                result[reader.GetInt64(0)] = reader.GetInt32(1);
+        }
+
+        return result;
+    }
+
+    /// <summary>Document rows for search results. Body preview is optional and short.</summary>
+    public async Task<IReadOnlyList<SearchDocument>> GetSearchDocumentsAsync(
+        IReadOnlyCollection<long> documentIds,
+        bool includeBodyPreview = false,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new List<SearchDocument>();
+        if (documentIds.Count == 0)
+            return result;
+
+        var bodyColumn = includeBodyPreview ? "COALESCE(substr(t.body, 1, 4000), '')" : "''";
+        await using var connection = await OpenAsync(cancellationToken);
+
+        foreach (var chunk in Chunk(documentIds))
+        {
+            await using var command = connection.CreateCommand();
+            var names = new List<string>(chunk.Count);
+            for (var i = 0; i < chunk.Count; i++)
+            {
+                var name = "$id" + i;
+                names.Add(name);
+                command.Parameters.AddWithValue(name, chunk[i]);
+            }
+
+            command.CommandText = $"""
+                SELECT d.id, d.url, d.title, d.description, d.host, d.lang, d.indexed_at, {bodyColumn}
+                FROM documents d
+                LEFT JOIN document_text t ON t.doc_id = d.id
+                WHERE d.id IN ({string.Join(", ", names)}) AND d.is_deleted = 0;
+                """;
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                result.Add(new SearchDocument(
+                    reader.GetInt64(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    DateTimeOffset.Parse(reader.GetString(6), System.Globalization.CultureInfo.InvariantCulture),
+                    reader.GetString(7)));
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<TermEntry>> GetDictionaryAsync(int limit = 100_000, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT term, doc_count FROM terms WHERE doc_count > 0 ORDER BY doc_count DESC, term LIMIT $limit;";
+        command.Parameters.AddWithValue("$limit", Math.Max(1, limit));
+
+        var result = new List<TermEntry>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(new TermEntry(reader.GetString(0), reader.GetInt32(1)));
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<(string Host, long Documents)>> GetHostDocumentCountsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT host, COUNT(*) AS c
+            FROM documents
+            WHERE is_deleted = 0
+            GROUP BY host
+            ORDER BY c DESC, host;
+            """;
+
+        var result = new List<(string, long)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add((reader.GetString(0), reader.GetInt64(1)));
+
+        return result;
+    }
+
+    public async Task<string?> GetLastIndexedAtAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT MAX(indexed_at) FROM documents WHERE is_deleted = 0;";
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
+    }
+
+    private static IEnumerable<IReadOnlyList<long>> Chunk(IReadOnlyCollection<long> values, int size = 500)
+    {
+        var buffer = new List<long>(size);
+        foreach (var value in values)
+        {
+            buffer.Add(value);
+            if (buffer.Count < size)
+                continue;
+            yield return buffer;
+            buffer = new List<long>(size);
+        }
+
+        if (buffer.Count > 0)
+            yield return buffer;
     }
 
     // ---------- history ----------

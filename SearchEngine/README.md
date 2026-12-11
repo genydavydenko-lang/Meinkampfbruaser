@@ -1,7 +1,9 @@
 # BrowserSearch backend
 
-Собственный поисковый движок проекта: краулер, индексатор, SQLite-хранилище.
-Отдельный процесс, в браузере не запускается. HTTP API появится на этапе D.
+Собственный поисковый движок проекта: краулер, индексатор, SQLite-хранилище, поиск BM25F и HTTP API.
+Отдельные процессы, в браузере не запускаются. API слушает только `127.0.0.1`.
+
+Подробности API и ранжирования: `../docs/API.md`.
 
 ## Требования
 
@@ -11,9 +13,29 @@
 
 ```bash
 cd SearchEngine
+dotnet build src/BrowserSearch.Api/BrowserSearch.Api.csproj
 dotnet build src/BrowserSearch.Cli/BrowserSearch.Cli.csproj
 dotnet test tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj
 ```
+
+## Запуск API
+
+```bash
+# только loopback, порт 5180
+BROWSERSEARCH_ADMIN_TOKEN=<токен> dotnet run --project src/BrowserSearch.Api
+
+# другой путь к базе
+BROWSERSEARCH_DB=/path/to/search.db dotnet run --project src/BrowserSearch.Api -- --db /path/to/search.db
+```
+
+Проверка:
+
+```bash
+curl "http://127.0.0.1:5180/api/search?q=html"
+curl "http://127.0.0.1:5180/api/stats"
+```
+
+Страница результатов: `http://127.0.0.1:5180/search?q=html`.
 
 ## Запуск crawler
 
@@ -38,6 +60,9 @@ Ctrl+C останавливает обход. Очередь хранится в
 
 ## Что уже работает
 
+- Поиск по индексу: BM25F, AND с откатом на OR, исправление опечаток через BK-tree, пагинация, сниппеты.
+- JSON API, HTML-страница результатов, статистика индекса, админ-API по токену.
+
 - robots.txt: Disallow/Allow, `*` и `$`, Crawl-delay, Sitemap; при ошибке загрузки robots сайт не обходится.
 - sitemap.xml и sitemapindex.
 - Лимиты: документы, глубина, страницы на сайт, задержка на хост, 2 параллельные загрузки.
@@ -49,9 +74,9 @@ Ctrl+C останавливает обход. Очередь хранится в
 
 ## Что пока нет
 
-- HTTP API и поиск с ранжированием BM25F (этап D).
-- Страница результатов и интеграция с браузером (этап D/E).
-- Проверка `simhash` на больших индексах, реиндексация по расписанию, API-статистика.
+- Интеграция с браузером: адресная строка всё ещё уходит в DuckDuckGo (этап E).
+- Запуск обхода из API (обход остаётся в CLI).
+- Проверка `simhash` на больших индексах, реиндексация по расписанию.
 
 ## Структура
 
@@ -61,5 +86,7 @@ Ctrl+C останавливает обход. Очередь хранится в
 | `src/BrowserSearch.Storage` | SQLite: схема, очередь, документы, индекс |
 | `src/BrowserSearch.Crawl` | robots, sitemap, HTTP, очередь, crawler |
 | `src/BrowserSearch.Index` | извлечение текста, нормализация, SimHash, запись в индекс |
+| `src/BrowserSearch.Search` | запрос, BM25F, BK-tree, сниппеты |
+| `src/BrowserSearch.Api` | HTTP API, HTML-страница, админ-API |
 | `src/BrowserSearch.Cli` | локальный запуск seed/crawl/stats |
-| `tests/BrowserSearch.Tests` | xUnit тесты |
+| `tests/BrowserSearch.Tests` | xUnit тесты (включая API) |
