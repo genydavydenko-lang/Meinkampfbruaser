@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using Browser.Search;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -66,7 +67,11 @@ public sealed class MainForm : Form
         _maximize.Click += (_, _) => ToggleMaximize();
         _closeWindow.Click += (_, _) => Close();
         Shown += async (_, _) => await CreateTabAsync();
-        FormClosed += (_, _) => { foreach (var tab in _tabs) tab.View.Dispose(); };
+        FormClosed += (_, _) =>
+        {
+            foreach (var tab in _tabs) tab.View.Dispose();
+            SearchBackend.Instance.Shutdown();
+        };
     }
 
     private void BuildChrome()
@@ -159,26 +164,15 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
-            core.NavigationStarting += (_, e) =>
-            {
-                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var requested) &&
-                    requested.Scheme.Equals("browser-search", StringComparison.OrdinalIgnoreCase))
-                {
-                    e.Cancel = true;
-                    var query = Uri.UnescapeDataString(requested.AbsolutePath.TrimStart('/'));
-                    core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query));
-                    return;
-                }
-                tab.Url = e.Uri;
-                if (_active == tab) SetAddress(e.Uri);
-            };
+            core.NavigationStarting += (_, e) => OnNavigationStarting(tab, core, e);
+            core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += async (_, _) =>
             {
                 try
                 {
-                    using var stream = await core.GetFaviconAsync();
+                    using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
                     if (stream is null || tab.Button.IsDisposed) return;
                     using var source = new Bitmap(stream);
                     var image = new Bitmap(source, new Size(16, 16));
@@ -278,13 +272,92 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     {
         var value = input.Trim();
         if (string.IsNullOrWhiteSpace(value)) return;
-        if (_active?.View.CoreWebView2 is not { } core) return;
+        if (_active is not { } tab || tab.View.CoreWebView2 is not { } core) return;
         if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             core.Navigate(value);
-        else if (value.Contains('.') && !value.Contains(' '))
-            core.Navigate("https://" + value);
+        else if (LooksLikeAddress(value))
+            core.Navigate(ResolveAddress(value));
         else
-            core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(value));
+            _ = RunLocalSearchAsync(tab, core, value);
+    }
+
+    private void OnNavigationStarting(BrowserTab tab, CoreWebView2 core, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (TryGetLocalSearchQuery(e.Uri, out var query))
+        {
+            e.Cancel = true;
+            _ = RunLocalSearchAsync(tab, core, query);
+            return;
+        }
+
+        tab.Url = e.Uri;
+        if (_active == tab) SetAddress(e.Uri);
+    }
+
+    private void OnNewWindowRequested(CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var requested)) return;
+        if (!requested.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !requested.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return;
+        _ = CreateTabAsync(requested.AbsoluteUri);
+    }
+
+    private static bool TryGetLocalSearchQuery(string? uri, out string query)
+    {
+        query = string.Empty;
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var requested)) return false;
+        if (!requested.Scheme.Equals("browser-search", StringComparison.OrdinalIgnoreCase)) return false;
+        query = Uri.UnescapeDataString(requested.AbsolutePath.TrimStart('/'));
+        return true;
+    }
+
+    /// <summary>Asks the local backend for a results page. Never falls back to an external engine.</summary>
+    private async Task RunLocalSearchAsync(BrowserTab tab, CoreWebView2 core, string query)
+    {
+        var value = query.Trim();
+        if (value.Length == 0) return;
+
+        if (_active == tab) SetAddress(SearchBackend.SearchUri(value).AbsoluteUri);
+
+        SearchBackendStatus status;
+        try
+        {
+            status = await SearchBackend.Instance.EnsureReadyAsync();
+        }
+        catch
+        {
+            status = SearchBackendStatus.StartFailed;
+        }
+
+        if (tab.View.IsDisposed) return;
+        try
+        {
+            if (status == SearchBackendStatus.Ready)
+                core.Navigate(SearchBackend.SearchUri(value).AbsoluteUri);
+            else
+                core.NavigateToString(SearchPages.BackendError(value, status, SearchBackend.Instance.LastLog));
+        }
+        catch
+        {
+            // The tab was closed while the backend was starting.
+        }
+    }
+
+    private static bool LooksLikeAddress(string value)
+    {
+        if (value.Any(char.IsWhiteSpace)) return false;
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+            (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals(Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals("about", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        var host = value;
+        var slash = host.IndexOf('/');
+        if (slash >= 0) host = host[..slash];
+        return host.Contains('.') || host.StartsWith("localhost", StringComparison.OrdinalIgnoreCase);
     }
 
     private void GoHome()
@@ -363,7 +436,9 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     private static string ResolveAddress(string value) =>
         value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             ? value
-            : "https://" + value;
+            : LooksLikeAddress(value) && (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || value.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
+                ? value
+                : "https://" + value;
 }
 
 internal static class ControlExtensions

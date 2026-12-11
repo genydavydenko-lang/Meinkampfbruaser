@@ -30,7 +30,7 @@ Updated: 2026-12-11, Freebuff.
 
 - Windows desktop browser prototype: C# WinForms + WebView2, .NET 10, x64.
 - Custom frameless window chrome, compact tab strip, separate address row, local new-tab page.
-- Text search currently routes to DuckDuckGo at `MainForm.cs:169` and `MainForm.cs:287`. Temporary; must be removed.
+- Text search uses the project's own backend on `127.0.0.1:5180`. The browser starts `search\browsersearch-api.exe` on the first query and stops it on exit. No external engine is used.
 - Best-effort inactive-tab suspension; not media-aware.
 - Search backend: stages C and D are done on the agent branch. The API serves the local index on `127.0.0.1:5180`. The browser does not use it yet.
 
@@ -48,8 +48,8 @@ Updated: 2026-12-11, Freebuff.
 | B | architecture | done, approved |
 | C | storage, crawler, indexer, tests | done |
 | D | Search API, BM25F, typos, HTML page | done |
-| E | browser integration, remove DuckDuckGo | not started |
-| F | tests, docs, CI | partial: `docs/API.md` and CI workflow done |
+| E | browser integration, remove DuckDuckGo | done |
+| F | tests, docs, CI | partial: docs, `docs/API.md`, backend CI and branch browser CI done; real index not crawled |
 
 Owner decisions:
 
@@ -97,11 +97,25 @@ Notes for stage E:
 - `/search` already renders a full results page; the browser can navigate to it directly.
 - If the API is off, WebView2 shows a connection error; stage E still needs the project error page.
 
+## Stage E handoff (Freebuff)
+
+Done on branch `freebuff/91802d4502b2341bd93d5b86`. DuckDuckGo is removed from the browser.
+
+- `Search/SearchBackend.cs` — backend lifecycle: locate the exe, probe `GET /api/stats`, start the process, single-instance gate, `Shutdown()` with `Kill(entireProcessTree: true)` for the process this browser started only. 20 s ready timeout. `BROWSERSEARCH_API_PATH` overrides the path.
+- `Search/SearchPages.cs` — internal dark error page for missing backend, busy port 5180 and failed start. Retry link uses the internal `browser-search://query/<text>` route.
+- `MainForm.cs` — `OnNavigationStarting` (internal query route → `RunLocalSearchAsync`), `OnNewWindowRequested` (http/https → new app tab), `LooksLikeAddress` (http/https/file/about, or a host with a dot or `localhost`), `ResolveAddress` keeps `file:`/`about:`, `RunLocalSearchAsync` waits for the backend then navigates to `/search?q=...`, `FormClosed` calls `SearchBackend.Instance.Shutdown()`.
+- `NeonBrowser.csproj` — `<Compile Remove="SearchEngine/**/*.cs" />`. Without it the browser build swallows the backend sources and fails.
+- `MainForm.cs` favicon call now passes `CoreWebView2FaviconImageFormat.Png`; the parameterless overload does not exist in WebView2 1.0.4370.26.
+- CI: `.github/workflows/browser-check.yml` (branch build + backend tests + package `browser-win-x64-branch`), `.github/workflows/build.yml` now publishes the backend into `search\`, `search-engine.yml` publishes it self-contained single file.
+- Sizes for `win-x64`: self-contained single file 108 MB on disk / 45 MB in ZIP; framework-dependent 4.3 MB / 1.9 MB plus an installed .NET 10 Runtime.
+
+Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTargeting=true`; backend tests 58 passed; fresh database answers `/api/stats` in 1.6 s. The browser itself was not run: WinForms needs Windows.
+
 ## Technical context
 
 - Browser build: `build.bat` or `dotnet publish NeonBrowser.csproj -c Release -r win-x64`.
 - Search engine build: `dotnet build SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj`; tests: `dotnet test SearchEngine/tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj`.
-- Browser CI: `.github/workflows/build.yml`, Windows runner.
+- Browser CI: `.github/workflows/build.yml` (main, with release) and `.github/workflows/browser-check.yml` (branch check, no release), Windows runners.
 - SearchEngine CI: `.github/workflows/search-engine.yml`, Windows runner, triggers on `SearchEngine/**` changes.
 - Agent sandbox is Linux: WinForms cannot be built there; the search backend can be built and tested.
 
@@ -114,6 +128,10 @@ Notes for stage E:
 - SQLite: enable WAL and `foreign_keys`. One writer; parallel readers.
 - Suspend/resume of tabs is best-effort; never suspend a tab that plays media.
 - Do not put crawler startup into the browser `Program.cs`.
+- The backend must not start at browser startup. It starts on the first query, through `SearchBackend.EnsureReadyAsync()`. Do not add another start path.
+- `browser-search://query/<text>` is an internal route from the start page and the error page. It is cancelled in `NavigationStarting`; it never leaves the machine.
+- The address bar shows `http://127.0.0.1:5180/search?q=...` while results are open. That is intended.
+- Do not add DuckDuckGo, Google, Bing, Brave or SearXNG back as a fallback. The error page is the only fallback.
 
 ## History
 
@@ -122,3 +140,4 @@ Notes for stage E:
 | 2026-12-11 | ChatGPT | neutral naming, custom chrome, tab strip, self-contained publish, CI artifact, temporary DuckDuckGo fallback |
 | 2026-12-11 | Freebuff | audit, architecture proposal, `docs/ARCHITECTURE.md`, `NOTES/`, merge with main, stage C (crawler, indexer, storage, 29 tests) |
 | 2026-12-11 | Freebuff | stage D: search, BM25F, BK-tree typos, HTML page, API, admin token, 58 tests, `docs/API.md`, SearchEngine CI |
+| 2026-12-11 | Freebuff | stage E: local backend launch and shutdown, internal error page, URL vs query routing, `NewWindowRequested`, backend in the browser package, branch browser CI |

@@ -18,7 +18,7 @@ Updated: 2026-12-11, Freebuff.
 - Create tab, close active tab, close all tabs; Ctrl+L, Ctrl+T, Ctrl+W.
 - Local custom new-tab start page.
 - URL navigation, back, forward, reload.
-- Text search currently routes to DuckDuckGo (`html.duckduckgo.com`) as a temporary external fallback. This is NOT a project-owned search engine and must be removed at stage E.
+- Text search goes to the project's own local backend on `127.0.0.1:5180`. No external search engine is used, not even as a fallback.
 - CI publishes a self-contained ZIP artifact `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend
@@ -27,7 +27,32 @@ Updated: 2026-12-11, Freebuff.
 - Architecture proposal: `docs/ARCHITECTURE.md`.
 - Stage C (crawler, indexer, SQLite storage, tests) is **done** on branch `freebuff/91802d4502b2341bd93d5b86`.
 - Stage D (Search API, BM25F, typo fix, HTML results page) is **done** on the same branch. Backend runs on its own; the browser still uses DuckDuckGo.
-- Stage E (browser integration) and the remaining parts of stage F (full run instructions) are not started. The SearchEngine CI workflow exists.
+- Stage E (browser integration, error page, `NewWindowRequested`, backend launch and shutdown) is **done** on the same branch.
+- Stage F is partly done: run instructions are in `README.md` and `docs/API.md`; the new branch CI workflow must still be confirmed on GitHub.
+
+### Stage E result
+
+Browser files changed:
+
+| File | Change |
+| --- | --- |
+| `Search/SearchBackend.cs` | finds `browsersearch-api.exe` (packaged `search\` folder, next to `Browser.exe`, build output, or `BROWSERSEARCH_API_PATH`), starts it on demand, probes `/api/stats`, blocks a second instance, stops only the process it started |
+| `Search/SearchPages.cs` | internal error page: backend missing, port 5180 busy, backend did not start; retry link, recent backend output |
+| `MainForm.cs` | address bar resolves URL vs query, start page queries the local backend, `NewWindowRequested` opens an app tab, backend stops on `FormClosed`, favicon call fixed |
+| `NeonBrowser.csproj` | excludes `SearchEngine/**` from the browser build |
+
+The backend starts only on the first search request. Port conflicts and a missing backend show the internal page. No crawler call was added to the browser.
+
+Verified on 2026-12-11 in the Linux sandbox (browser itself cannot run here):
+
+- `dotnet build NeonBrowser.csproj -c Release -p:EnableWindowsTargeting=true`: succeeded.
+- `dotnet test` for the backend: 58 passed, 0 failed.
+- Fresh empty database: `/api/stats` answered 1.6 s after start; `/search?q=test` returned the page with «Найдено документов: 0».
+- Self-contained backend publish for `win-x64`: one file `browsersearch-api.exe`, 108 MB on disk, 45 MB inside a ZIP. Framework-dependent publish: 4.3 MB folder, 1.9 MB ZIP, but it needs the .NET 10 Runtime on the user machine.
+
+Not verified yet: the browser behaviour on Windows (backend start from the app, error page, retry, shutdown, port conflict). The branch CI workflow `browser-check.yml` builds and packages the browser and uploads `browser-win-x64-branch` for that test.
+
+Two old problems were found and fixed while building: the browser project compiled `SearchEngine/**/*.cs` into itself, and `MainForm.cs` called `GetFaviconAsync()` without the format argument that WebView2 1.0.4370.26 requires. The browser code did not compile before these two fixes.
 
 ### Stage C result
 
@@ -95,9 +120,9 @@ Audit was done on main at commit `7af1157` (`ci: add Windows build verification`
 
 | Where | What | Status |
 | --- | --- | --- |
-| `MainForm.cs:169` | internal `browser-search://query/` route → `html.duckduckgo.com` | replace at stage E |
-| `MainForm.cs:287` | address bar text → `html.duckduckgo.com` | replace at stage E |
-| `README.md:32` | text says temporary search uses DuckDuckGo | update at stage E |
+| `MainForm.cs:169` | internal `browser-search://query/` route → `html.duckduckgo.com` | removed at stage E |
+| `MainForm.cs:287` | address bar text → `html.duckduckgo.com` | removed at stage E |
+| `README.md:32` | text says temporary search uses DuckDuckGo | updated at stage E |
 | `docs/PROJECT_STATUS.md` | this file, same fallback note | update at stage E |
 
 Google, Bing, Brave and SearXNG are not used in the browser code on main.
@@ -105,7 +130,8 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 ## Build and distribution
 
 - GitHub Actions workflow: `.github/workflows/build.yml`.
-- On a successful main-branch build the workflow publishes a self-contained Windows x64 app and uploads `browser-win-x64.zip` as artifact `browser-win-x64`.
+- On a successful main-branch build the workflow publishes a self-contained Windows x64 app, publishes the search backend into `search\` inside the package, and uploads `browser-win-x64.zip` as artifact `browser-win-x64`.
+- `.github/workflows/browser-check.yml` builds the browser, runs the backend tests and uploads `browser-win-x64-branch` for branch testing. It does not publish a release.
 - Artifact retention: 14 days. Download from Actions → successful run → Artifacts.
 - The ZIP is a self-contained test build, not a signed installer. It includes the .NET runtime but still requires WebView2 Runtime.
 
@@ -117,12 +143,17 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 - No custom domain reputation/security layer is implemented. Keep WebView2 security checks enabled.
 - `NewWindowRequested` is not handled: `target=_blank` links do not open an app tab.
 - Navigation buttons refresh on `NavigationCompleted` only; SPA route changes may leave them stale.
-- The search backend will ship with an empty index; first results appear only after a crawl.
+- The search backend ships with an empty index; first results appear only after a crawl.
 - The search API has no crawl trigger; a user must run the CLI to add documents.
+- The browser behaviour of stage E is not verified on Windows yet, and the `browser-check.yml` result is not confirmed from the sandbox.
+- The package grows by about 45 MB (compressed) because the backend is self-contained. Alternatives are listed in the next-steps section.
 - Search results were checked on a 6-document index only; behaviour on 100k+ documents is unmeasured.
 
 ## Next steps
 
-1. Stage E: replace DuckDuckGo with the local Search API, add the error page, handle `NewWindowRequested`. No crawler inside the browser.
-2. Stage F: confirm the `search-engine.yml` run on GitHub Actions, add full run instructions to `README.md`, publish the API in the browser release if the owner agrees.
-3. Owner decision needed: whether the browser starts the backend on demand, or the user starts it.
+1. Owner test of stage E on Windows from `browser-win-x64-branch`.
+2. Owner decision on backend publication size:
+   - now: self-contained single file, 45 MB compressed in the ZIP, no .NET Runtime needed;
+   - small: framework-dependent, 1.9 MB compressed, but the user must install the .NET 10 Runtime;
+   - middle: trimmed self-contained, about 30 MB expected, but trimming ASP.NET Core + reflection JSON is risky and untested.
+3. Stage F remaining: confirm the new `browser-check.yml` run on GitHub Actions, decide whether the 12 start sites are crawled for a first real index.

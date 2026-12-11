@@ -18,9 +18,14 @@ echo Building browser...
 dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained true
 if errorlevel 1 goto failed
 
+echo Publishing search backend...
+dotnet publish SearchEngine\src\BrowserSearch.Api\BrowserSearch.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o bin\Release\net10.0-windows\win-x64\publish\search
+if errorlevel 1 goto failed
+
 echo.
 echo Build complete.
 echo Output: bin\Release\net10.0-windows\win-x64\publish\Browser.exe
+echo Backend: bin\Release\net10.0-windows\win-x64\publish\search\browsersearch-api.exe
 pause
 exit /b 0
 

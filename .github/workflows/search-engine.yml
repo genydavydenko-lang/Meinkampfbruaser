@@ -38,7 +38,7 @@ jobs:
         run: dotnet test SearchEngine/tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj --configuration Release --no-build --logger "console;verbosity=normal"
 
       - name: Publish search backend
-        run: dotnet publish SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj --configuration Release --runtime win-x64 --self-contained false --output ./artifacts/search-api-win-x64
+        run: dotnet publish SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output ./artifacts/search-api-win-x64
 
       - name: Upload search backend
         uses: actions/upload-artifact@v4

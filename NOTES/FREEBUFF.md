@@ -3,6 +3,32 @@
 Дата: 2026-12-11
 Ветка: `freebuff/91802d4502b2341bd93d5b86`
 
+## Заход 5: этап E — браузер и свой поиск
+
+DuckDuckGo убран из `MainForm.cs`. Текст уходит на `http://127.0.0.1:5180/search?q=...`, адрес открывается как адрес.
+Добавил `Search/SearchBackend.cs` (запуск и остановка `browsersearch-api.exe`, проверка `/api/stats`, защита от второго
+экземпляра) и `Search/SearchPages.cs` (своя страница ошибки с кнопкой «Повторить поиск»). Новая вкладка (`target=_blank`)
+теперь открывается в приложении.
+
+Два старых дефекта, которые нашлись при сборке и исправлены:
+
+1. `NeonBrowser.csproj` подхватывал `SearchEngine/**/*.cs` в сборку браузера — сборка падала. Добавил `Compile Remove`.
+2. `MainForm.cs` вызывал `GetFaviconAsync()` без аргумента. В WebView2 1.0.4370.26 параметра по умолчанию нет —
+   сборка браузера падала. Теперь передаётся `CoreWebView2FaviconImageFormat.Png`.
+
+То есть до этого захода код браузера в ветке не собирался. Windows CI это не ловил: `search-engine.yml` собирает
+только `SearchEngine`, а `build.yml` работает только на `main`.
+
+Проверено: сборка браузера (`-p:EnableWindowsTargeting=true` на Linux), 58 тестов backend, пустая база отвечает
+`/api/stats` за 1.6 с. Браузер вживую не запускал — здесь нет Windows.
+
+Размер публикации backend: self-contained single file 108 МБ на диске / 45 МБ в ZIP; framework-dependent 4.3 МБ / 1.9 МБ,
+но нужен установленный .NET 10 Runtime. Сейчас в CI выбран self-contained.
+
+Что проверить на Windows: `browser-win-x64-branch` из Actions → `Windows browser check`. Запуск backend из браузера,
+поиск со стартовой страницы и из адресной строки, обычные URL, повторный поиск, ошибка при занятом порте 5180,
+закрытие браузера (процесс `browsersearch-api.exe` должен исчезнуть), повторный запуск.
+
 ## Заход 4: этап D — поиск и API
 
 Сделал `BrowserSearch.Search` (BM25F, BK-tree, сниппеты) и `BrowserSearch.Api` (minimal API, HTML-страница,

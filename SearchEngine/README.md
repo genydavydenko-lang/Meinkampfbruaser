@@ -20,6 +20,8 @@ dotnet test tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj
 
 ## Запуск API
 
+Браузер запускает API сам. Ручной запуск нужен для отладки и для админ-API.
+
 ```bash
 # только loopback, порт 5180
 BROWSERSEARCH_ADMIN_TOKEN=<токен> dotnet run --project src/BrowserSearch.Api
@@ -74,7 +76,7 @@ Ctrl+C останавливает обход. Очередь хранится в
 
 ## Что пока нет
 
-- Интеграция с браузером: адресная строка всё ещё уходит в DuckDuckGo (этап E).
+- Интеграция с браузером сделана в этапе E: браузер запускает `browsersearch-api.exe` из папки `search` при первом поиске. См. `../docs/API.md`.
 - Запуск обхода из API (обход остаётся в CLI).
 - Проверка `simhash` на больших индексах, реиндексация по расписанию.
 
