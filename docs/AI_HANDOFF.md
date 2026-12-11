@@ -26,6 +26,9 @@ Shared coordination file for all coding agents.
 - .NET 10, x64; CI publish is self-contained so end users do not need to install .NET separately.
 - Shared WebView2 Environment/profile.
 - Basic navigation and tabs.
+- Custom frameless window chrome, compact hover-responsive tab strip, separate address row, favicon/title tab labels, close active/all tabs.
+- Local custom new-tab page.
+- Text search currently routes to DuckDuckGo as a temporary non-Google fallback; this is NOT a project-owned search engine.
 - Best-effort inactive-tab suspension.
 - CI is configured to publish a self-contained ZIP artifact named `browser-win-x64` after a successful build. WebView2 Evergreen Runtime remains an external prerequisite.
 
@@ -58,3 +61,15 @@ Shared coordination file for all coding agents.
 ### For other agents
 
 Append a dated section with agent name, commit SHA, files changed, implementation summary, actual test/build result, known issues and next handoff.
+
+
+### ChatGPT — 2026-12-11 (custom browser chrome)
+
+- Replaced the stock TabControl/ToolStrip layout with a custom frameless WinForms window.
+- Added an integrated compact tab strip: tabs are visually quiet at rest, gain a subtle border on hover/selection, show title when space allows, load site favicon when exposed by WebView2, and close from the hover-side X area.
+- Added new-tab and close-all controls, window minimize/maximize/close controls, a separate navigation/address row, and a local custom new-tab page.
+- Removed Google navigation. Text search currently uses DuckDuckGo as a temporary external fallback so the address bar remains usable. The UI is ours; the search index/backend is not. Do not call this our own search engine.
+- Added this limitation and next-step plan to README and PROJECT_STATUS.
+- Build has NOT yet been verified after these changes. Run GitHub Actions and fix compile/runtime issues before claiming the UI works.
+- Manual test checklist: window resize from all edges/corners, maximize/restore, tab hover and X click, favicon/title updates, plus, close-all, Ctrl+T/Ctrl+W/Ctrl+L, new-tab search field, direct URL and text search.
+- Next: decide and build a project-owned search backend. SearXNG is a possible self-hosted metasearch starting point; a genuinely independent index requires crawler, storage, ranking and ongoing operations.
