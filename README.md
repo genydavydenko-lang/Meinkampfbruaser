@@ -1,49 +1,85 @@
-# Browser prototype
+# Браузер — рабочий прототип
 
-A minimal Windows browser prototype built with **C# WinForms** and **Microsoft Edge WebView2** (Chromium).
+Минималистичный браузер для Windows на **C# WinForms + Microsoft Edge WebView2 (Chromium)**.
 
-## Current baseline
+Название продукта и внешний дизайн пока не выбраны. Не добавлять временный бренд в интерфейс.
 
-- Chromium page rendering through the installed WebView2 Runtime.
-- Address bar with URL detection and search fallback.
-- Back, forward and reload.
-- New and close tab.
-- Ctrl+L, Ctrl+T and Ctrl+W shortcuts.
-- A shared WebView2 environment and browser profile.
-- Best-effort suspension of inactive tabs; the selected tab is resumed when activated.
+## Скачать и запустить
 
-## Requirements
+**Готовая сборка появляется только после успешного GitHub Actions.**
 
-- Windows 10/11 x64.
-- .NET 10 SDK to build.
-- Microsoft Edge WebView2 Runtime to run. Install it if missing:
-  https://developer.microsoft.com/microsoft-edge/webview2/
+1. Открой вкладку **Actions** в репозитории.
+2. Выбери последний успешный запуск **Windows build**.
+3. Внизу страницы найди **Artifacts**.
+4. Скачай архив **browser-win-x64** и распакуй его.
+5. Запусти `Browser.exe`.
 
-## Build
+Если Windows попросит WebView2 Runtime, установи его с официальной страницы:
+https://developer.microsoft.com/microsoft-edge/webview2/
 
-Run `build.bat`, or:
+Для framework-dependent сборки также нужен **.NET 10 Desktop Runtime x64**:
+https://dotnet.microsoft.com/download/dotnet/10.0
+
+> Не скачивай исходный архив Code → Download ZIP в расчёте найти там готовую программу. Это исходники, а не собранный браузер.
+
+## Что уже работает в базовой версии
+
+- Отображение сайтов через Chromium/WebView2.
+- Адресная строка и поиск через Google.
+- Назад, вперёд и обновление страницы.
+- Создание и закрытие вкладок.
+- Горячие клавиши Ctrl+L, Ctrl+T, Ctrl+W.
+- Общий профиль WebView2 для вкладок.
+- Попытка приостанавливать неактивные вкладки.
+
+## Как проверить первую сборку
+
+После запуска проверь по порядку:
+
+1. Открывается ли окно без ошибки.
+2. Загружается ли Google.
+3. Открывается ли другой сайт через адресную строку.
+4. Работают ли назад, вперёд и обновление.
+5. Создаются и закрываются ли вкладки.
+6. Работают ли Ctrl+L, Ctrl+T и Ctrl+W.
+7. Не зависает ли браузер при переключении между вкладками.
+
+Если что-то сломалось, пришли скриншот и текст ошибки. Не удаляй папку профиля браузера: там будут храниться пользовательские данные.
+
+## Собрать самостоятельно
+
+Требуется Windows 10/11 x64 и .NET 10 SDK.
+
+Запусти `build.bat` или выполни:
 
 ```powershell
 dotnet restore NeonBrowser.csproj
 dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained false
 ```
 
-Output: `bin/Release/net10.0-windows/win-x64/publish/Browser.exe`
+Результат: `bin/Release/net10.0-windows/win-x64/publish/`.
 
-## Resource strategy
+## Архитектура и правила разработки
 
-- Reuse one WebView2 environment/profile rather than creating separate browser environments.
-- Do not run background polling, telemetry, custom animations, AI services or optional modules unless explicitly needed.
-- Suspend inactive tabs on a best-effort basis and resume the selected tab.
-- Keep the WebView2 Runtime external to the app package. This avoids shipping a second Chromium engine, but means the runtime must be installed on the machine.
-- Actual memory/CPU use still depends heavily on websites and their own scripts/media.
+- WinForms отвечает за оболочку и вкладки.
+- WebView2 Runtime предоставляет Chromium; движок не упаковывается повторно.
+- Вкладки используют общий WebView2 Environment и профиль.
+- Не добавлять фоновые опросы, телеметрию, анимации и необязательные службы без необходимости.
+- Не отключать GPU-ускорение и встроенные проверки безопасности ради сомнительной «оптимизации».
+- Не заявлять, что функция работает, пока это не подтверждено сборкой или тестом.
 
-## Not implemented yet
+## Карта репозитория
 
-Site Pool, live previews, media-aware tab lifecycle, custom DNS, per-site routing, extension support, security reputation layer, settings and the final visual design.
+| Путь | Назначение |
+|---|---|
+| `MainForm.cs` | Окно, панель управления и вкладки |
+| `Program.cs` | Точка входа |
+| `NeonBrowser.csproj` | Настройки проекта и зависимости |
+| `build.bat` | Локальная сборка |
+| `.github/workflows/build.yml` | CI-сборка и ZIP-артефакт |
+| `docs/PROJECT_STATUS.md` | Текущее состояние и известные проблемы |
+| `docs/AI_HANDOFF.md` | Общие правила и передача задач между ИИ |
 
-The product name and GUI identity are intentionally undecided. Do not introduce temporary project names into visible UI.
+## Пока не реализовано
 
-## Project notes
-
-See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) and [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md).
+Site Pool, живые превью сайтов, определение воспроизведения аудио/видео для Smart Sleep, Unified View, собственная система репутации доменов, настройки, расширения и менеджер паролей.
