@@ -16,10 +16,13 @@
 
 После скачивания распакуй архив и запусти **Browser.exe**.
 
-**Требования:** Windows 10/11 x64, Microsoft Edge WebView2 Runtime и .NET 10 Desktop Runtime x64.
+**Требования:** Windows 10/11 x64 и Microsoft Edge WebView2 Runtime. .NET 10 уже включён в архив, отдельно устанавливать его не нужно.
 
-- [Установить WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
-- [Установить .NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Установить WebView2 Runtime, если его нет](https://developer.microsoft.com/microsoft-edge/webview2/)
+
+Архив стал больше, потому что содержит .NET. Это переносимая публикация, а не установщик: распакуй ZIP и запусти `Browser.exe`.
+
+**Предупреждение Windows:** пока приложение не подписано доверенным сертификатом издателя, SmartScreen может показывать предупреждение о неизвестном приложении. Убрать его одной настройкой программы нельзя.
 - [Посмотреть сборки и ошибки](https://github.com/genydavydenko-lang/Meinkampfbruaser/actions)
 
 ## Что уже есть
@@ -49,7 +52,7 @@
 
 ```powershell
 dotnet restore NeonBrowser.csproj
-dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained false
+dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained true
 ```
 
 ## Структура репозитория
