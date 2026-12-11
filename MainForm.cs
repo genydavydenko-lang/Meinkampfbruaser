@@ -2,7 +2,7 @@ using System.Drawing;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace NeonBrowser;
+namespace Browser;
 
 public sealed class MainForm : Form
 {
@@ -39,7 +39,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "NEON Browser Alpha 0.1";
+        Text = "Browser";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 520);
         Size = new Size(1280, 800);
@@ -160,7 +160,7 @@ public sealed class MainForm : Form
 
         var userDataFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NEONBrowser",
+            "Browser",
             "WebView2");
 
         Directory.CreateDirectory(userDataFolder);
@@ -179,7 +179,18 @@ public sealed class MainForm : Form
         UpdateNavigationButtons();
 
         if (ActiveView?.CoreWebView2 is { } activeCore)
+        {
+            try
+            {
+                if (activeCore.IsSuspended)
+                    activeCore.Resume();
+            }
+            catch (Exception)
+            {
+                // Resume is best-effort; do not break tab switching.
+            }
             SetAddress(activeCore.Source);
+        }
         else
             SetAddress(string.Empty);
 
