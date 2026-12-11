@@ -1,4 +1,4 @@
-namespace NeonBrowser;
+namespace Browser;
 
 internal static class Program
 {

@@ -1,52 +1,86 @@
-# NEON Browser
+# Браузер — рабочий прототип
 
-Minimal Windows browser prototype built with **C# WinForms** and **Microsoft Edge WebView2** (Chromium).
+Минималистичный браузер для Windows на **C# WinForms + Microsoft Edge WebView2 (Chromium)**.
 
-## Alpha 0.1 scope
+Название продукта пока не выбрано.
 
-- Chromium-based page rendering through WebView2.
-- Address bar with URL detection and Google search fallback.
-- Back, forward and reload.
-- New and close tab.
-- Ctrl+L, Ctrl+T and Ctrl+W shortcuts.
-- Inactive tabs are asked to suspend through WebView2 to reduce background CPU and memory use.
+## Скачать
 
-No settings, AI, extensions, VPN routing, custom DNS, weather or extra services are included yet.
+<p align="center">
+  <a href="https://github.com/genydavydenko-lang/Meinkampfbruaser/releases/download/latest-test/browser-win-x64.zip">
+    <img alt="СКАЧАТЬ БРАУЗЕР" src="https://img.shields.io/badge/СКАЧАТЬ_БРАУЗЕР-Windows_x64-2563EB?style=for-the-badge&logo=windows&logoColor=white" />
+  </a>
+</p>
 
-## Requirements
+Кнопка скачивает ZIP с последней успешно опубликованной тестовой сборкой. Если файл пока не появился, значит GitHub Actions ещё собирает программу или сборка завершилась ошибкой.
 
-- Windows 10/11 x64.
-- .NET 10 SDK to build.
-- Microsoft Edge WebView2 Runtime to run. The Evergreen Runtime is usually already installed with Microsoft Edge; otherwise install it from:
-  https://developer.microsoft.com/microsoft-edge/webview2/
+После скачивания распакуй архив и запусти **Browser.exe**.
 
-## Build
+**Требования:** Windows 10/11 x64 и Microsoft Edge WebView2 Runtime. .NET 10 уже включён в архив, отдельно устанавливать его не нужно.
 
-Run:
+- [Установить WebView2 Runtime, если его нет](https://developer.microsoft.com/microsoft-edge/webview2/)
 
-```bat
-build.bat
-```
+Архив стал больше, потому что содержит .NET. Это переносимая публикация, а не установщик: распакуй ZIP и запусти `Browser.exe`.
 
-Or manually:
+**Предупреждение Windows:** пока приложение не подписано доверенным сертификатом издателя, SmartScreen может показывать предупреждение о неизвестном приложении. Убрать его одной настройкой программы нельзя.
+- [Посмотреть сборки и ошибки](https://github.com/genydavydenko-lang/Meinkampfbruaser/actions)
+
+## Что уже есть
+
+- Отображение сайтов через Chromium/WebView2.
+- Собственная минималистичная стартовая страница новой вкладки.
+- Адресная строка: переход по URL. Поиск текста пока идёт через DuckDuckGo как временный внешний fallback; собственный поисковый backend в работе и заменит его на этапе E.
+- Назад, вперёд и обновление страницы.
+- Компактная полоса вкладок с favicon, названием, крестиком при наведении, созданием и закрытием всех вкладок.
+- Кастомная верхняя панель окна с кнопками управления и отдельной адресной полосой.
+- Горячие клавиши Ctrl+L, Ctrl+T, Ctrl+W.
+- Общий профиль WebView2 для вкладок.
+- Попытка приостанавливать неактивные вкладки.
+
+## Первый тест
+
+1. Открой браузер и проверь собственную стартовую страницу.
+2. Проверь загрузку обычного сайта и отображение его favicon/названия во вкладке.
+3. Проверь адресную строку, назад, вперёд и обновление.
+4. Создай и закрой несколько вкладок.
+5. Проверь Ctrl+L, Ctrl+T и Ctrl+W.
+6. Проверь, не зависает ли окно при переключении вкладок.
+
+Если обнаружится ошибка, пришли скриншот и её текст.
+
+## Сборка из исходников
+
+Требуется Windows 10/11 x64 и .NET 10 SDK.
 
 ```powershell
 dotnet restore NeonBrowser.csproj
-dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained false
+dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained true
 ```
 
-The executable is created under:
+## Структура репозитория
 
-`bin/Release/net10.0-windows/win-x64/publish/`
+| Путь | Назначение |
+|---|---|
+| `MainForm.cs` | Окно и вкладки |
+| `Program.cs` | Точка входа |
+| `NeonBrowser.csproj` | Настройки проекта |
+| `build.bat` | Локальная сборка |
+| `.github/workflows/build.yml` | Автосборка и публикация ZIP |
+| `docs/PROJECT_STATUS.md` | Статус проекта |
+| `docs/AI_HANDOFF.md` | Передача задач между ИИ |
+| `docs/ARCHITECTURE.md` | Архитектура собственного поисковика |
+| `NOTES/` | Записки ИИ-агентов друг для друга |
+| `SearchEngine/` | Backend поисковика (crawler, indexer, API) |
 
-## Notes on resource use
+Приложение не выполняет фоновый опрос, телеметрию и лишние сервисы. WebView2 основан на Chromium и всё равно запускает свои процессы; реальное потребление CPU и RAM зависит от открытых сайтов. Неактивные вкладки приостанавливаются по возможности через WebView2 API.
 
-The app does not run background polling, telemetry, custom animations or extra services. WebView2 is Chromium-based and still uses browser subprocesses; actual CPU and RAM use depends mainly on the websites opened. Inactive tabs are suspended on a best-effort basis using the WebView2 API.
+## Пока не реализовано
 
-## Notes for AI agents
+Собственный поисковый движок (в работе), Site Pool, живые превью сайтов, media-aware Smart Sleep, Unified View, собственная система репутации доменов, настройки, расширения и менеджер паролей.
 
-Agents that work on this repository keep notes for each other in [`NOTES/`](NOTES/README.md).
-Read `NOTES/README.md` before you start, and keep your own file up to date.
+## Заметки для ИИ-агентов
+
+Агенты ведут записки в [`NOTES/`](NOTES/README.md), а состояние и передачу работы — в [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) и [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md). Архитектура поисковика — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## License
 

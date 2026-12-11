@@ -14,13 +14,13 @@ echo Restoring packages...
 dotnet restore NeonBrowser.csproj
 if errorlevel 1 goto failed
 
-echo Building NEON Browser...
-dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained false
+echo Building browser...
+dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained true
 if errorlevel 1 goto failed
 
 echo.
 echo Build complete.
-echo Output: bin\Release\net10.0-windows\win-x64\publish\NeonBrowser.exe
+echo Output: bin\Release\net10.0-windows\win-x64\publish\Browser.exe
 pause
 exit /b 0
 

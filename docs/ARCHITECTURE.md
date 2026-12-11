@@ -5,28 +5,38 @@
 
 ## 1. Что есть сейчас (этап A)
 
+Аудит сделан на `main` в коммите `7af1157` (`ci: add Windows build verification`), ветка `freebuff/91802d4502b2341bd93d5b86`. Позже `main` ушёл на `3c5d3e6` и код поиска там другой: Google убран, вместо него DuckDuckGo. Это не ошибка аудита: разные коммиты.
+
+Состояние на `main@3c5d3e6` после слияния:
+
 | Файл | Роль | Использование чужих поисковиков |
 | --- | --- | --- |
-| `MainForm.cs` | всё окно браузера: панель, вкладки, навигация, разбор адреса | строки 62, 250, 260, 265, 293 — `https://www.google.com` |
-| `README.md` | описание Alpha 0.1 | строка 8 — «Google search fallback» |
+| `MainForm.cs` | окно, вкладки, навигация, разбор адреса | строки 169 и 287 — `html.duckduckgo.com` |
+| `README.md` | описание прототипа | строка 32 — «временный поиск через DuckDuckGo» |
 | `Program.cs` | точка входа | нет |
 | `NeonBrowser.csproj` | .NET 10 WinForms, WebView2 1.0.4370.26 | нет |
-| `.github/workflows/build.yml` | сборка на Windows | нет |
+| `.github/workflows/build.yml` | сборка и публикация ZIP на Windows | нет |
 
-DuckDuckGo, Bing, Brave, SearXNG в коде **не найдены**. Единственная зависимость — Google.
+Google на `main@3c5d3e6` нет. Bing, Brave, SearXNG не используются.
 
-Все точки замены:
+Все точки замены на этапе E:
 
-1. `MainForm.cs:62` — стартовая страница после запуска.
-2. `MainForm.cs:250` — пустой ввод.
-3. `MainForm.cs:260` — ввод похож на текст, а не на хост.
-4. `MainForm.cs:265` — хост не разобрался.
-5. `MainForm.cs:293` — открытие вкладки после закрытия последней.
-6. `ResolveAddress` — единственное место, где решается «URL или запрос». Строку 260 и 265 надо заменить на `BuildSearchUrl(query)`.
+1. `MainForm.cs:169` — внутренний маршрут `browser-search://query/` уводит на DuckDuckGo.
+2. `MainForm.cs:287` — текст в адресной строке уводит на DuckDuckGo.
+3. `MainForm.cs:363` — `ResolveAddress` склеивает `https` перед текстом; на этапе E это станет `BuildSearchUrl`.
+4. `MainForm.cs:206` и `StartPageHtml` — стартовая страница уже своя, на ней поле поиска; его отправку надо направлять на наш API.
 
 В браузере нет ни одного сетевого запроса, кроме загрузки страниц WebView2. Поиск целиком уходит на сайт.
 
 ## 2. Решения (этап B)
+
+### 2.0 Решения владельца (одобрено)
+
+- Backend работает на компьютере пользователя, отдельный процесс, только `127.0.0.1`. Не держать его после закрытия браузера.
+- SQLite — в `%LOCALAPPDATA%\BrowserSearch`, отдельно от каталога приложения.
+- Стартовые сайты (12): `ru.wikipedia.org`, `en.wikipedia.org`, `developer.mozilla.org`, `learn.microsoft.com`, `docs.python.org`, `docs.github.com`, `www.rfc-editor.org`, `www.w3.org`, `www.loc.gov`, `www.gutenberg.org`, `archive.org`, `www.nasa.gov`.
+- Лимиты первого прогона: 2000 документов, 2 параллельные загрузки, не более 1 запроса в секунду к одному домену, глубина 2.
+- robots.txt и правила сайта проверяются перед каждым запросом.
 
 ### 2.1 Разделение процессов
 
@@ -82,7 +92,7 @@ DuckDuckGo, Bing, Brave, SearXNG в коде **не найдены**. Единс
 
 ### 2.4 Схема данных (SQLite)
 
-Файл `data/search.db`, WAL включён.
+Файл `%LOCALAPPDATA%\BrowserSearch\search.db`, WAL включён. Путь переопределяется переменной окружения `BROWSERSEARCH_DB` (нужно для тестов).
 
 ```sql
 -- сайты, которые разрешено обходить

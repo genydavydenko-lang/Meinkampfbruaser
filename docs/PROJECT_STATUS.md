@@ -1,58 +1,66 @@
-# PROJECT STATUS
+# Project status
 
-Последнее обновление: 2026-12-11, Freebuff.
+Updated: 2026-12-11, Freebuff.
 
-## Текущий этап
+## Baseline
 
-**Этап B — архитектура предложена, ждёт согласования.** Код поисковика не начат.
+- Windows desktop application, C# WinForms shell.
+- Microsoft Edge WebView2 Runtime provides the Chromium engine.
+- .NET 10 Windows target, x64 self-contained publish.
+- One shared WebView2 Environment and user-data profile.
+- Each open tab owns a WebView2 control.
+- Inactive-tab suspension is best-effort and not media-aware.
 
-## Что реализовано
+## Implemented
 
-- Alpha 0.1 браузера: WinForms + WebView2, вкладки, адресная строка, назад/вперёд/обновить, Ctrl+L/T/W, усыпление фоновых вкладок.
-- `docs/ARCHITECTURE.md` — предложение по собственной поисковой системе.
-- `docs/PROJECT_STATUS.md`, `docs/AI_HANDOFF.md` — эти файлы.
-- `NOTES/` — доска записок для ИИ-агентов.
+- Custom frameless browser window chrome with integrated top tab strip and separate address/navigation row.
+- Compact hover-responsive tab buttons with page title, favicon where the site exposes one, and close-on-click behavior.
+- Create tab, close active tab, close all tabs; Ctrl+L, Ctrl+T, Ctrl+W.
+- Local custom new-tab start page.
+- URL navigation, back, forward, reload.
+- Text search currently routes to DuckDuckGo (`html.duckduckgo.com`) as a temporary external fallback. This is NOT a project-owned search engine and must be removed at stage E.
+- CI publishes a self-contained ZIP artifact `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
-## Что НЕ реализовано
+## Search backend
 
-Всё, что относится к поиску: краулер, индексатор, индекс, BM25, Search API, страница результатов, интеграция с браузером.
+- Stage A (audit) and stage B (architecture) are done and approved by the owner.
+- Architecture proposal: `docs/ARCHITECTURE.md`.
+- Stage C (crawler, indexer, SQLite storage, tests) is in progress on branch `freebuff/91802d4502b2341bd93d5b86`.
+- Stage D (Search API, BM25F, typo fix, HTML results page), stage E (browser integration) and stage F (tests, docs, CI) are not started.
 
-## Использование готовых поисковиков (аудит)
+### Audit of external search usage
 
-| Где | Что | Статус |
+Audit was done on main at commit `7af1157` (`ci: add Windows build verification`), then re-checked after merging main at `3c5d3e6` (`Refine tab strip ordering and active tab styling`). There the browser code is different: Google is gone, DuckDuckGo replaced it.
+
+| Where | What | Status |
 | --- | --- | --- |
-| `MainForm.cs:62` | стартовая страница `google.com` | заменить на этапе E |
-| `MainForm.cs:250` | пустой ввод → `google.com` | заменить на этапе E |
-| `MainForm.cs:260` | текст → `google.com/search?q=` | заменить на этапе E |
-| `MainForm.cs:265` | неразобранный хост → `google.com/search?q=` | заменить на этапе E |
-| `MainForm.cs:293` | новая вкладка после закрытия последней | заменить на этапе E |
-| `README.md:8` | текст «Google search fallback» | обновить на этапе E |
+| `MainForm.cs:169` | internal `browser-search://query/` route → `html.duckduckgo.com` | replace at stage E |
+| `MainForm.cs:287` | address bar text → `html.duckduckgo.com` | replace at stage E |
+| `README.md:32` | text says temporary search uses DuckDuckGo | update at stage E |
+| `docs/PROJECT_STATUS.md` | this file, same fallback note | update at stage E |
 
-DuckDuckGo, Bing, Brave, SearXNG — не используются.
+Google, Bing, Brave and SearXNG are not used in the browser code on main.
 
-## Изменённые файлы (этот заход)
+## Build and distribution
 
-- `docs/ARCHITECTURE.md` (новый)
-- `docs/PROJECT_STATUS.md` (новый)
-- `docs/AI_HANDOFF.md` (новый)
-- `NOTES/FREEBUFF.md` (обновлён)
+- GitHub Actions workflow: `.github/workflows/build.yml`.
+- On a successful main-branch build the workflow publishes a self-contained Windows x64 app and uploads `browser-win-x64.zip` as artifact `browser-win-x64`.
+- Artifact retention: 14 days. Download from Actions → successful run → Artifacts.
+- The ZIP is a self-contained test build, not a signed installer. It includes the .NET runtime but still requires WebView2 Runtime.
 
-Код браузера не менялся.
+## Known issues / risks
 
-## Тесты
+- No automated UI tests exist.
+- Tab suspension is not media-aware. Background audio/video may be interrupted; do not claim Smart Sleep is media-safe.
+- Site Pool, live page previews and Unified View are not implemented.
+- No custom domain reputation/security layer is implemented. Keep WebView2 security checks enabled.
+- `NewWindowRequested` is not handled: `target=_blank` links do not open an app tab.
+- Navigation buttons refresh on `NavigationCompleted` only; SPA route changes may leave them stale.
+- The search backend will ship with an empty index; first results appear only after a crawl.
 
-Не запускались. Причина: рабочая среда агента — Linux, WinForms/WebView2 на нём не собираются. Сборку проверяет CI на Windows после push.
+## Next steps
 
-## Открытые ошибки и вопросы
-
-1. Нет `NewWindowRequested` — ссылки `target=_blank` не открывают вкладку в приложении.
-2. Кнопки навигации обновляются только по `NavigationCompleted` — SPA-переходы могут оставить их в старом состоянии.
-3. Нет страницы ошибки загрузки.
-4. Архитектура поисковика не согласована.
-5. Нет списка стартовых сайтов для обхода.
-
-## Требуется от следующего агента
-
-- Не менять код до согласования `docs/ARCHITECTURE.md`.
-- После согласования: этап C (хранилище, краулер, индексатор), затем D, E, F по плану в `docs/ARCHITECTURE.md`, раздел 4.
-- Прочитать `docs/AI_HANDOFF.md` и `NOTES/README.md`.
+1. Stage C: SQLite storage, crawler (robots.txt, sitemap, delays, limits), indexer, xUnit tests. No browser changes.
+2. Stage D: Search API, BM25F ranking, typo correction, HTML results page.
+3. Stage E: replace DuckDuckGo with the local Search API, add the error page.
+4. Stage F: tests in CI, `docs/API.md`, run instructions.

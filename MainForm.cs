@@ -1,303 +1,352 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace NeonBrowser;
+namespace Browser;
 
 public sealed class MainForm : Form
 {
-    private readonly TabControl _tabs = new()
+    private sealed class BrowserTab
     {
-        Dock = DockStyle.Fill,
-        HotTrack = true
-    };
+        public required WebView2 View { get; init; }
+        public required Button Button { get; init; }
+        public string Title { get; set; } = "Новая вкладка";
+        public string Url { get; set; } = string.Empty;
+    }
 
-    private readonly ToolStrip _toolbar = new()
-    {
-        Dock = DockStyle.Top,
-        GripStyle = ToolStripGripStyle.Hidden,
-        Stretch = true,
-        Padding = new Padding(6, 4, 6, 4)
-    };
-
-    private readonly ToolStripTextBox _address = new()
-    {
-        AutoSize = false,
-        Width = 620,
-        ToolTipText = "Введите адрес сайта или поисковый запрос"
-    };
-
-    private readonly ToolStripButton _backButton = new("←") { ToolTipText = "Назад" };
-    private readonly ToolStripButton _forwardButton = new("→") { ToolTipText = "Вперёд" };
-    private readonly ToolStripButton _reloadButton = new("↻") { ToolTipText = "Обновить" };
-    private readonly ToolStripButton _newTabButton = new("+") { ToolTipText = "Новая вкладка" };
-    private readonly ToolStripButton _closeTabButton = new("×") { ToolTipText = "Закрыть вкладку" };
-
-    private readonly Dictionary<TabPage, WebView2> _views = new();
+    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
+    private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
+    private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
+    private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
+    private readonly Button _back = MakeButton("‹", "Назад");
+    private readonly Button _forward = MakeButton("›", "Вперёд");
+    private readonly Button _reload = MakeButton("⟳", "Обновить");
+    private readonly Button _home = MakeButton("⌂", "Новая вкладка");
+    private readonly Button _newTab = MakeButton("+", "Новая вкладка");
+    private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
+    private readonly Button _minimize = MakeButton("—", "Свернуть");
+    private readonly Button _maximize = MakeButton("□", "Развернуть");
+    private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
+    private readonly Label _appMark = new() { Text = "◈", ForeColor = Color.FromArgb(180, 155, 255), Font = new Font("Segoe UI", 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Width = 36, Dock = DockStyle.Left };
+    private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly List<BrowserTab> _tabs = new();
+    private BrowserTab? _active;
     private static Task<CoreWebView2Environment>? _environmentTask;
     private bool _changingAddress;
+    private const int WmNcHitTest = 0x84;
+    private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
+
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     public MainForm()
     {
-        Text = "NEON Browser Alpha 0.1";
+        Text = "Browser";
+        FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 520);
         Size = new Size(1280, 800);
         KeyPreview = true;
+        BuildChrome();
+        Controls.Add(_content);
+        Controls.Add(_addressBar);
+        Controls.Add(_topBar);
 
-        BuildToolbar();
-
-        Controls.Add(_tabs);
-        Controls.Add(_toolbar);
-
-        _tabs.SelectedIndexChanged += async (_, _) => await OnSelectedTabChangedAsync();
-        _newTabButton.Click += async (_, _) => await CreateTabAsync();
-        _closeTabButton.Click += (_, _) => CloseCurrentTab();
-        _backButton.Click += (_, _) => NavigateHistory(-1);
-        _forwardButton.Click += (_, _) => NavigateHistory(1);
-        _reloadButton.Click += (_, _) => ActiveView?.CoreWebView2?.Reload();
+        _newTab.Click += async (_, _) => await CreateTabAsync();
+        _closeAll.Click += async (_, _) => await CloseAllTabsAsync();
+        _back.Click += (_, _) => NavigateHistory(-1);
+        _forward.Click += (_, _) => NavigateHistory(1);
+        _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
+        _home.Click += (_, _) => GoHome();
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
-
-        Shown += async (_, _) => await CreateTabAsync("https://www.google.com");
-        FormClosed += (_, _) =>
-        {
-            foreach (var view in _views.Values)
-                view.Dispose();
-
-            _views.Clear();
-        };
+        _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _maximize.Click += (_, _) => ToggleMaximize();
+        _closeWindow.Click += (_, _) => Close();
+        Shown += async (_, _) => await CreateTabAsync();
+        FormClosed += (_, _) => { foreach (var tab in _tabs) tab.View.Dispose(); };
     }
 
-    private WebView2? ActiveView =>
-        _tabs.SelectedTab is { } page && _views.TryGetValue(page, out var view)
-            ? view
-            : null;
-
-    private void BuildToolbar()
+    private void BuildChrome()
     {
-        _toolbar.Items.Add(_backButton);
-        _toolbar.Items.Add(_forwardButton);
-        _toolbar.Items.Add(_reloadButton);
-        _toolbar.Items.Add(new ToolStripSeparator());
-        _toolbar.Items.Add(_address);
-        _toolbar.Items.Add(new ToolStripSeparator());
-        _toolbar.Items.Add(_newTabButton);
-        _toolbar.Items.Add(_closeTabButton);
+        _tabStrip.Controls.Add(_newTab);
+        _tabStrip.Controls.Add(_closeAll);
+        _topBar.Controls.Add(_tabStrip);
+        _topBar.Controls.Add(_appMark);
+        _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
+        _topBar.Controls.Add(_windowButtons);
+        foreach (var control in new Control[] { _appMark, _tabStrip })
+        {
+            control.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
+        }
+
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 154, WrapContents = false, Padding = new Padding(0), BackColor = _addressBar.BackColor };
+        nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home });
+        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(43, 47, 56), Padding = new Padding(12, 8, 12, 6) };
+        addressFrame.Controls.Add(_address);
+        _addressBar.Controls.Add(addressFrame);
+        _addressBar.Controls.Add(nav);
     }
 
-    private async Task CreateTabAsync(string? initialAddress = null)
+    private static Button MakeButton(string text, string tooltip)
     {
-        var page = new TabPage("Новая вкладка");
-        var webView = new WebView2
-        {
-            Dock = DockStyle.Fill,
-            DefaultBackgroundColor = Color.White
-        };
+        var button = new Button { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 11), Margin = new Padding(0), Cursor = Cursors.Hand, TabStop = false };
+        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
+        button.AccessibleDescription = tooltip;
+        var tip = new ToolTip();
+        tip.SetToolTip(button, tooltip);
+        return button;
+    }
 
-        page.Controls.Add(webView);
-        _views.Add(page, webView);
-        _tabs.TabPages.Add(page);
-        _tabs.SelectedTab = page;
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcHitTest)
+        {
+            base.WndProc(ref m);
+            if ((int)m.Result == 1)
+            {
+                var p = PointToClient(new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF));
+                const int grip = 7;
+                if (p.X <= grip && p.Y <= grip) m.Result = (IntPtr)HtTopLeft;
+                else if (p.X >= Width - grip && p.Y <= grip) m.Result = (IntPtr)HtTopRight;
+                else if (p.X <= grip && p.Y >= Height - grip) m.Result = (IntPtr)HtBottomLeft;
+                else if (p.X >= Width - grip && p.Y >= Height - grip) m.Result = (IntPtr)HtBottomRight;
+                else if (p.X <= grip) m.Result = (IntPtr)HtLeft;
+                else if (p.X >= Width - grip) m.Result = (IntPtr)HtRight;
+                else if (p.Y <= grip) m.Result = (IntPtr)HtTop;
+                else if (p.Y >= Height - grip) m.Result = (IntPtr)HtBottom;
+            }
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+        _maximize.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
+    }
+
+    private async Task CreateTabAsync(string? address = null)
+    {
+        var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
+        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        tabButton.FlatAppearance.BorderSize = 0;
+        tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
+        var tab = new BrowserTab { View = view, Button = tabButton };
+        tabButton.Tag = tab;
+        tabButton.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            if (e.X >= tabButton.Width - 30) CloseTab(tab);
+            else SelectTab(tab);
+        };
+        tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
+        tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
+        _tabs.Add(tab);
+        _tabStrip.Controls.Add(tabButton);
+        _tabStrip.Controls.SetChildIndex(tabButton, 0);
+        _content.Controls.Add(view);
+        SelectTab(tab);
 
         try
         {
             var environment = await GetEnvironmentAsync();
-            await webView.EnsureCoreWebView2Async(environment);
-
-            var core = webView.CoreWebView2;
+            await view.EnsureCoreWebView2Async(environment);
+            var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
-
-            core.NavigationStarting += (_, args) =>
+            core.NavigationStarting += (_, e) =>
             {
-                if (_tabs.SelectedTab == page)
-                    SetAddress(args.Uri);
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var requested) &&
+                    requested.Scheme.Equals("browser-search", StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Cancel = true;
+                    var query = Uri.UnescapeDataString(requested.AbsolutePath.TrimStart('/'));
+                    core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query));
+                    return;
+                }
+                tab.Url = e.Uri;
+                if (_active == tab) SetAddress(e.Uri);
             };
-
-            core.SourceChanged += (_, _) =>
+            core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
+            core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
+            core.FaviconChanged += async (_, _) =>
             {
-                if (_tabs.SelectedTab == page)
-                    SetAddress(core.Source);
+                try
+                {
+                    using var stream = await core.GetFaviconAsync();
+                    if (stream is null || tab.Button.IsDisposed) return;
+                    using var source = new Bitmap(stream);
+                    var image = new Bitmap(source, new Size(16, 16));
+                    var old = tab.Button.Image;
+                    tab.Button.Image = image;
+                    old?.Dispose();
+                    UpdateTabLabel(tab);
+                }
+                catch { }
             };
-
-            core.DocumentTitleChanged += (_, _) =>
-            {
-                var title = string.IsNullOrWhiteSpace(core.DocumentTitle)
-                    ? "Новая вкладка"
-                    : core.DocumentTitle;
-
-                page.Text = title.Length > 28 ? title[..25] + "..." : title;
-                page.ToolTipText = title;
-            };
-
-            core.NavigationCompleted += (_, _) =>
-            {
-                if (_tabs.SelectedTab == page)
-                    UpdateNavigationButtons();
-            };
-
-            if (!string.IsNullOrWhiteSpace(initialAddress))
-                core.Navigate(ResolveAddress(initialAddress));
+            core.NavigationCompleted += (_, _) => { if (_active == tab) UpdateNavigationButtons(); };
+            if (string.IsNullOrWhiteSpace(address))
+                ShowStartPage(core);
             else
-                SetAddress(string.Empty);
+                core.Navigate(ResolveAddress(address));
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
-                this,
-                "Не удалось запустить Chromium WebView2. Установите Microsoft Edge WebView2 Runtime.\n\n" + ex.Message,
-                "Ошибка запуска браузера",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+            MessageBox.Show(this, "Не удалось запустить WebView2. Установите Microsoft Edge WebView2 Runtime.\n\n" + ex.Message, "Ошибка запуска", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
+
+    private static void ShowStartPage(CoreWebView2 core)
+    {
+        core.NavigateToString(StartPageHtml);
+    }
+
+    private const string StartPageHtml = """
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
+main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid #444052;border-radius:17px;background:#242632;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
+</style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
+<script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)location.href='browser-search://query/'+encodeURIComponent(q)});</script></body></html>
+""";
 
     private static Task<CoreWebView2Environment> GetEnvironmentAsync()
     {
-        if (_environmentTask is not null)
-            return _environmentTask;
-
-        var userDataFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NEONBrowser",
-            "WebView2");
-
-        Directory.CreateDirectory(userDataFolder);
-
-        var options = new CoreWebView2EnvironmentOptions();
-        _environmentTask = CoreWebView2Environment.CreateAsync(
-            browserExecutableFolder: null,
-            userDataFolder: userDataFolder,
-            options: options);
-
+        if (_environmentTask is not null) return _environmentTask;
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browser", "WebView2");
+        Directory.CreateDirectory(folder);
+        _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, new CoreWebView2EnvironmentOptions());
         return _environmentTask;
     }
 
-    private async Task OnSelectedTabChangedAsync()
+    private void SelectTab(BrowserTab tab)
     {
-        UpdateNavigationButtons();
-
-        if (ActiveView?.CoreWebView2 is { } activeCore)
-            SetAddress(activeCore.Source);
-        else
-            SetAddress(string.Empty);
-
-        // Give WinForms/WebView2 a moment to update controller visibility.
-        await Task.Yield();
-
-        foreach (var entry in _views)
+        _active = tab;
+        foreach (var item in _tabs)
         {
-            if (_tabs.SelectedTab == entry.Key || entry.Value.CoreWebView2 is not { } core)
-                continue;
-
-            try
-            {
-                if (!core.IsSuspended)
-                    await core.TrySuspendAsync();
-            }
-            catch (InvalidOperationException)
-            {
-                // The controller may still be changing visibility during a tab switch.
-            }
-            catch (Exception)
-            {
-                // Suspension is best-effort; browsing must continue if it fails.
-            }
+            item.View.Visible = item == tab;
+            StyleTab(item, item == tab || item.Button.ClientRectangle.Contains(item.Button.PointToClient(Cursor.Position)));
+            item.View.BringToFrontIfVisible();
         }
+        SetAddress(tab.Url);
+        UpdateNavigationButtons();
+    }
+
+    private void StyleTab(BrowserTab tab, bool highlighted)
+    {
+        highlighted = highlighted || tab == _active;
+        tab.Button.FlatAppearance.BorderSize = highlighted ? 1 : 0;
+        tab.Button.FlatAppearance.BorderColor = Color.FromArgb(105, 91, 139);
+        tab.Button.BackColor = highlighted ? Color.FromArgb(43, 40, 54) : Color.FromArgb(25, 27, 33);
+        UpdateTabLabel(tab);
+    }
+
+    private static void UpdateTabLabel(BrowserTab tab)
+    {
+        var title = tab.Title;
+        var available = Math.Max(0, tab.Button.Width - 64);
+        var max = Math.Clamp(available / 8, 0, 22);
+        var label = max >= 5 ? (title.Length > max ? title[..(max - 1)] + "…" : title) : string.Empty;
+        var hovered = tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
+        var prefix = tab.Button.Image is null ? "🌐 " : string.Empty;
+        tab.Button.Text = hovered ? prefix + label + "   ×" : (label.Length > 0 ? prefix + label : "🌐");
+        tab.Button.AccessibleName = title;
+ 
     }
 
     private void AddressKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.KeyCode != Keys.Enter)
-            return;
-
+        if (e.KeyCode != Keys.Enter) return;
         e.SuppressKeyPress = true;
         NavigateAddress(_address.Text);
     }
 
     private void MainFormKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Control && e.KeyCode == Keys.L)
-        {
-            _address.Focus();
-            _address.SelectAll();
-            e.SuppressKeyPress = true;
-        }
-        else if (e.Control && e.KeyCode == Keys.T)
-        {
-            _ = CreateTabAsync();
-            e.SuppressKeyPress = true;
-        }
-        else if (e.Control && e.KeyCode == Keys.W)
-        {
-            CloseCurrentTab();
-            e.SuppressKeyPress = true;
-        }
+        if (e.Control && e.KeyCode == Keys.L) { _address.Focus(); _address.SelectAll(); e.SuppressKeyPress = true; }
+        else if (e.Control && e.KeyCode == Keys.T) { _ = CreateTabAsync(); e.SuppressKeyPress = true; }
+        else if (e.Control && e.KeyCode == Keys.W) { CloseActiveTab(); e.SuppressKeyPress = true; }
     }
 
     private void NavigateAddress(string input)
     {
-        var target = ResolveAddress(input);
-        if (ActiveView?.CoreWebView2 is { } core)
-            core.Navigate(target);
+        var value = input.Trim();
+        if (string.IsNullOrWhiteSpace(value)) return;
+        if (_active?.View.CoreWebView2 is not { } core) return;
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            core.Navigate(value);
+        else if (value.Contains('.') && !value.Contains(' '))
+            core.Navigate("https://" + value);
+        else
+            core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(value));
     }
 
-    private static string ResolveAddress(string input)
+    private void GoHome()
     {
-        var value = input.Trim();
-        if (string.IsNullOrWhiteSpace(value))
-            return "https://www.google.com";
-
-        if (Uri.TryCreate(value, UriKind.Absolute, out var absolute) &&
-            (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps))
-            return absolute.ToString();
-
-        var looksLikeHost = value.Contains('.') ||
-                            value.StartsWith("localhost", StringComparison.OrdinalIgnoreCase);
-
-        if (!looksLikeHost || value.Contains(' '))
-            return "https://www.google.com/search?q=" + Uri.EscapeDataString(value);
-
-        var candidate = "https://" + value;
-        return Uri.TryCreate(candidate, UriKind.Absolute, out var parsed)
-            ? parsed.ToString()
-            : "https://www.google.com/search?q=" + Uri.EscapeDataString(value);
+        if (_active?.View.CoreWebView2 is { } core)
+        {
+            _active.Url = string.Empty;
+            _active.Title = "Новая вкладка";
+            ShowStartPage(core);
+            UpdateTabLabel(_active);
+            SetAddress(string.Empty);
+        }
+        else
+            _ = CreateTabAsync();
     }
 
     private void NavigateHistory(int direction)
     {
-        var core = ActiveView?.CoreWebView2;
-        if (core is null)
-            return;
-
-        if (direction < 0 && core.CanGoBack)
-            core.GoBack();
-        else if (direction > 0 && core.CanGoForward)
-            core.GoForward();
+        var core = _active?.View.CoreWebView2;
+        if (core is null) return;
+        if (direction < 0 && core.CanGoBack) core.GoBack();
+        else if (direction > 0 && core.CanGoForward) core.GoForward();
     }
 
-    private void CloseCurrentTab()
+    private void CloseActiveTab()
     {
-        if (_tabs.SelectedTab is not { } page)
-            return;
+        if (_active is not null) CloseTab(_active);
+    }
 
-        _tabs.TabPages.Remove(page);
+    private void CloseTab(BrowserTab tab)
+    {
+        var index = _tabs.IndexOf(tab);
+        if (index < 0) return;
+        var wasActive = _active == tab;
+        _tabs.Remove(tab);
+        _tabStrip.Controls.Remove(tab.Button);
+        _content.Controls.Remove(tab.View);
+        tab.View.Dispose();
+        tab.Button.Image?.Dispose();
+        tab.Button.Dispose();
+        if (_tabs.Count == 0) { _active = null; _ = CreateTabAsync(); return; }
+        if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
+    }
 
-        if (_views.Remove(page, out var view))
-            view.Dispose();
-
-        page.Dispose();
-
-        if (_tabs.TabPages.Count == 0)
-            _ = CreateTabAsync("https://www.google.com");
+    private async Task CloseAllTabsAsync()
+    {
+        foreach (var tab in _tabs.ToArray())
+        {
+            _content.Controls.Remove(tab.View);
+            _tabStrip.Controls.Remove(tab.Button);
+            tab.View.Dispose();
+            tab.Button.Image?.Dispose();
+            tab.Button.Dispose();
+        }
+        _tabs.Clear();
+        _active = null;
+        await CreateTabAsync();
     }
 
     private void SetAddress(string value)
     {
-        if (_changingAddress || IsDisposed)
-            return;
-
+        if (_changingAddress || IsDisposed) return;
         _changingAddress = true;
         _address.Text = value;
         _changingAddress = false;
@@ -305,10 +354,22 @@ public sealed class MainForm : Form
 
     private void UpdateNavigationButtons()
     {
-        var core = ActiveView?.CoreWebView2;
-        _backButton.Enabled = core?.CanGoBack ?? false;
-        _forwardButton.Enabled = core?.CanGoForward ?? false;
-        _reloadButton.Enabled = core is not null;
-        _closeTabButton.Enabled = _tabs.TabPages.Count > 0;
+        var core = _active?.View.CoreWebView2;
+        _back.Enabled = core?.CanGoBack ?? false;
+        _forward.Enabled = core?.CanGoForward ?? false;
+        _reload.Enabled = core is not null;
+    }
+
+    private static string ResolveAddress(string value) =>
+        value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? value
+            : "https://" + value;
+}
+
+internal static class ControlExtensions
+{
+    public static void BringToFrontIfVisible(this Control control)
+    {
+        if (control.Visible) control.BringToFront();
     }
 }
