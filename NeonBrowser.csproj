@@ -7,10 +7,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyName>NeonBrowser</AssemblyName>
-    <RootNamespace>NeonBrowser</RootNamespace>
+    <AssemblyName>Browser</AssemblyName>
+    <RootNamespace>Browser</RootNamespace>
     <Version>0.1.0</Version>
-    <Authors>NEON Browser Team</Authors>
+    <Authors>Browser Project</Authors>
     <Description>Minimal Chromium-based browser prototype.</Description>
   </PropertyGroup>
 
