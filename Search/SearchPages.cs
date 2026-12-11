@@ -1,10 +1,19 @@
 using System.Net;
+using System.Text.Json;
 
 namespace Browser.Search;
 
-/// <summary>Internal pages shown when the local backend is not available. No external search is used.</summary>
+/// <summary>Internal pages shown while the local backend starts, or when it is not available. No external search is used.</summary>
 internal static class SearchPages
 {
+    /// <summary>Shown while the backend process starts, so the tab is not silent for up to 20 seconds.</summary>
+    public static string Preparing(string query) => Layout("Подготавливаем локальный поиск…", $"""
+        <h1>Подготавливаем локальный поиск…</h1>
+        <p>Запускаем локальный поисковый сервис. Первый запуск занимает несколько секунд.</p>
+        <p class="muted">Запрос: {Escape(query)}</p>
+        <div class="spin"></div>
+        """);
+
     public static string BackendError(string query, SearchBackendStatus status, string log)
     {
         var (title, message) = status switch
@@ -23,7 +32,10 @@ internal static class SearchPages
 
         var retry = string.IsNullOrWhiteSpace(query)
             ? string.Empty
-            : $"<p><a class=\"retry\" href=\"browser-search://query/{Escape(Uri.EscapeDataString(query))}\">Повторить поиск</a></p>";
+            : $$"""
+            <p><button class="retry" id="retry" type="button">Повторить поиск</button></p>
+            <script>document.getElementById('retry').addEventListener('click',()=>{ if(window.chrome&&chrome.webview){ chrome.webview.postMessage('search:'+{{JsString(query)}}); } });</script>
+            """;
 
         return Layout(title, $"""
             <h1>{Escape(title)}</h1>
@@ -46,8 +58,10 @@ internal static class SearchPages
         h1{font-size:24px;font-weight:600;margin:0 0 12px}
         p{margin:0 0 12px;line-height:1.5}
         .muted{color:#9a97ab;font-size:14px}
-        .retry{display:inline-block;margin-top:8px;padding:10px 18px;border:1px solid #6c5a99;border-radius:12px;color:#e8e2ff;text-decoration:none;background:#242632}
+        .retry{display:inline-block;margin-top:8px;padding:10px 18px;border:1px solid #6c5a99;border-radius:12px;color:#e8e2ff;text-decoration:none;background:#242632;font:inherit;cursor:pointer}
         .retry:hover{border-color:#a98bff}
+        .spin{width:34px;height:34px;border:3px solid #2c2f36;border-top-color:#a98bff;border-radius:50%;animation:spin 1s linear infinite;margin-top:10px}
+        @keyframes spin{to{transform:rotate(360deg) } }
         details{margin-top:20px;color:#9a97ab;font-size:13px}
         pre{white-space:pre-wrap;word-break:break-word;background:#191b22;border:1px solid #2c2f36;border-radius:10px;padding:12px;color:#c9c6d6}
         footer{margin-top:26px;color:#8a879a;font-size:12px}
@@ -59,4 +73,6 @@ internal static class SearchPages
         """;
 
     private static string Escape(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+
+    private static string JsString(string value) => JsonSerializer.Serialize(value);
 }

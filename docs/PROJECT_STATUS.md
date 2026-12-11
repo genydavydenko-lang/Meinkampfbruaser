@@ -9,7 +9,7 @@ Updated: 2026-12-11, Freebuff.
 - .NET 10 Windows target, x64 self-contained publish.
 - One shared WebView2 Environment and user-data profile.
 - Each open tab owns a WebView2 control.
-- Inactive-tab suspension is best-effort and not media-aware.
+- Smart Sleep (suspending inactive tabs) is **not implemented**. The tab suspension code was removed in `5a5c325` and is absent from the current tree. It needs its own stage and a real Windows test.
 
 ## Implemented
 
@@ -26,9 +26,33 @@ Updated: 2026-12-11, Freebuff.
 - Stage A (audit) and stage B (architecture) are done and approved by the owner.
 - Architecture proposal: `docs/ARCHITECTURE.md`.
 - Stage C (crawler, indexer, SQLite storage, tests) is **done** on branch `freebuff/91802d4502b2341bd93d5b86`.
-- Stage D (Search API, BM25F, typo fix, HTML results page) is **done** on the same branch. Backend runs on its own; the browser still uses DuckDuckGo.
+- Stage D (Search API, BM25F, typo fix, HTML results page) is **done** on the same branch. The backend runs on its own; since stage E the browser uses only this backend.
 - Stage E (browser integration, error page, `NewWindowRequested`, backend launch and shutdown) is **done** on the same branch.
-- Stage F is partly done: run instructions are in `README.md` and `docs/API.md`; the new branch CI workflow must still be confirmed on GitHub.
+- Stage F (full audit of the current version) is **done**: see the stage F section below.
+
+### Stage F result
+
+Audit of `c732214` on branch `freebuff/91802d4502b2341bd93d5b86`. No new features were added in the correction commit that follows it.
+
+Audit findings:
+
+- No external search engine is left in the browser code (`MainForm.cs`, `Program.cs`, `Search/*.cs`).
+- No admin token is used or shown by the browser.
+- The browser has no automated tests; only the backend has them (58).
+- The start page sent its query through the unregistered scheme `browser-search://`, which WebView2 does not guarantee to raise in `NavigationStarting`.
+
+Corrections in this stage:
+
+| File | Change |
+| --- | --- |
+| `MainForm.cs` | start page sends the query with `window.chrome.webview.postMessage` and the tab handles `WebMessageReceived`; only `about:` pages are accepted, the `browser-search://` route is gone |
+| `MainForm.cs` | «Подготавливаем локальный поиск…» page shows if the backend is not ready in 400 ms |
+| `MainForm.cs` | `NewWindowRequested` sets `Handled` only for http/https, so `mailto:` keeps working |
+| `Search/SearchPages.cs` | new preparing page; retry button uses `postMessage` instead of the custom scheme |
+| `SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj` | publish drops `*.pdb`, `web.config` and `*.staticwebassets.endpoints.json` |
+| `README.md`, this file | DuckDuckGo and Smart Sleep claims removed |
+
+Smart Sleep is not part of this stage. The function is absent and needs a separate stage with a real Windows test.
 
 ### Stage E result
 
@@ -138,10 +162,11 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 ## Known issues / risks
 
 - No automated UI tests exist.
-- Tab suspension is not media-aware. Background audio/video may be interrupted; do not claim Smart Sleep is media-safe.
+- Smart Sleep (suspending inactive tabs) is not implemented. All tabs run at the same time. Do not claim it exists or that it is media-safe.
 - Site Pool, live page previews and Unified View are not implemented.
 - No custom domain reputation/security layer is implemented. Keep WebView2 security checks enabled.
-- `NewWindowRequested` is not handled: `target=_blank` links do not open an app tab.
+- `NewWindowRequested` opens http/https links in an app tab; other schemes are left to the system.
+- Inactive tabs are never suspended, so many open tabs keep their full memory and CPU cost.
 - Navigation buttons refresh on `NavigationCompleted` only; SPA route changes may leave them stale.
 - The search backend ships with an empty index; first results appear only after a crawl.
 - The search API has no crawl trigger; a user must run the CLI to add documents.

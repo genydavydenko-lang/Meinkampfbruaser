@@ -49,6 +49,7 @@ Updated: 2026-12-11, Freebuff.
 | C | storage, crawler, indexer, tests | done |
 | D | Search API, BM25F, typos, HTML page | done |
 | E | browser integration, remove DuckDuckGo | done |
+| F | full audit of the current version and small corrections | done |
 | F | tests, docs, CI | partial: docs, `docs/API.md`, backend CI and branch browser CI done; real index not crawled |
 
 Owner decisions:
@@ -126,7 +127,7 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 - Do not create a second `CoreWebView2Environment`.
 - Tab removal order: remove from list and strip, then dispose view and button.
 - SQLite: enable WAL and `foreign_keys`. One writer; parallel readers.
-- Suspend/resume of tabs is best-effort; never suspend a tab that plays media.
+- Smart Sleep is not implemented: the tree has no tab suspension code (it was removed in `5a5c325`). Do not describe it as working. Restoring it needs its own stage and a real Windows test.
 - Do not put crawler startup into the browser `Program.cs`.
 - The backend must not start at browser startup. It starts on the first query, through `SearchBackend.EnsureReadyAsync()`. Do not add another start path.
 - `browser-search://query/<text>` is an internal route from the start page and the error page. It is cancelled in `NavigationStarting`; it never leaves the machine.

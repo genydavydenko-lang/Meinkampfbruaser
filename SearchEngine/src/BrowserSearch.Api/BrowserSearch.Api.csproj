@@ -10,4 +10,20 @@
     <ProjectReference Include="../BrowserSearch.Search/BrowserSearch.Search.csproj" />
     <ProjectReference Include="../BrowserSearch.Storage/BrowserSearch.Storage.csproj" />
   </ItemGroup>
+
+  <!-- The browser runs this exe directly, so IIS helper files and symbols are not needed in the package. -->
+  <PropertyGroup>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+  </PropertyGroup>
+
+  <Target Name="RemovePublishNoise" AfterTargets="Publish">
+    <ItemGroup>
+      <PublishNoise Include="$(PublishDir)*.pdb" />
+      <PublishNoise Include="$(PublishDir)*.staticwebassets.endpoints.json" />
+      <PublishNoise Include="$(PublishDir)web.config" />
+    </ItemGroup>
+    <Delete Files="@(PublishNoise)" />
+  </Target>
 </Project>

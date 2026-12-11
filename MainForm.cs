@@ -34,6 +34,8 @@ public sealed class MainForm : Form
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
     private BrowserTab? _active;
+    private const int PreparingDelayMs = 400;
+
     private static Task<CoreWebView2Environment>? _environmentTask;
     private bool _changingAddress;
     private const int WmNcHitTest = 0x84;
@@ -164,8 +166,9 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
-            core.NavigationStarting += (_, e) => OnNavigationStarting(tab, core, e);
+            core.NavigationStarting += (_, e) => { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); };
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
+            core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
             core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += async (_, _) =>
@@ -207,7 +210,7 @@ public sealed class MainForm : Form
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
 main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid #444052;border-radius:17px;background:#242632;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
 </style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
-<script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)location.href='browser-search://query/'+encodeURIComponent(q)});</script></body></html>
+<script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q)});</script></body></html>
 """;
 
     private static Task<CoreWebView2Environment> GetEnvironmentAsync()
@@ -281,35 +284,37 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             _ = RunLocalSearchAsync(tab, core, value);
     }
 
-    private void OnNavigationStarting(BrowserTab tab, CoreWebView2 core, CoreWebView2NavigationStartingEventArgs e)
-    {
-        if (TryGetLocalSearchQuery(e.Uri, out var query))
-        {
-            e.Cancel = true;
-            _ = RunLocalSearchAsync(tab, core, query);
-            return;
-        }
-
-        tab.Url = e.Uri;
-        if (_active == tab) SetAddress(e.Uri);
-    }
-
     private void OnNewWindowRequested(CoreWebView2NewWindowRequestedEventArgs e)
     {
-        e.Handled = true;
+        // Only http and https open an app tab. Other schemes (mailto:) go to the system default app.
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var requested)) return;
         if (!requested.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
             !requested.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return;
+
+        e.Handled = true;
         _ = CreateTabAsync(requested.AbsoluteUri);
     }
 
-    private static bool TryGetLocalSearchQuery(string? uri, out string query)
+    /// <summary>Internal pages loaded with NavigateToString send their search here. No custom scheme is used.</summary>
+    private void OnWebMessageReceived(BrowserTab tab, CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        query = string.Empty;
-        if (!Uri.TryCreate(uri, UriKind.Absolute, out var requested)) return false;
-        if (!requested.Scheme.Equals("browser-search", StringComparison.OrdinalIgnoreCase)) return false;
-        query = Uri.UnescapeDataString(requested.AbsolutePath.TrimStart('/'));
-        return true;
+        if (!string.IsNullOrEmpty(e.Source) && !e.Source.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
+
+        string message;
+        try
+        {
+            message = e.TryGetWebMessageAsString();
+        }
+        catch
+        {
+            return;
+        }
+
+        const string prefix = "search:";
+        if (message is null || !message.StartsWith(prefix, StringComparison.Ordinal)) return;
+        var query = message[prefix.Length..].Trim();
+        if (query.Length == 0) return;
+        _ = RunLocalSearchAsync(tab, core, query);
     }
 
     /// <summary>Asks the local backend for a results page. Never falls back to an external engine.</summary>
@@ -320,10 +325,14 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
 
         if (_active == tab) SetAddress(SearchBackend.SearchUri(value).AbsoluteUri);
 
+        var ready = SearchBackend.Instance.EnsureReadyAsync();
+        if (await Task.WhenAny(ready, Task.Delay(PreparingDelayMs)) != ready)
+            ShowPreparing(tab, core, value);
+
         SearchBackendStatus status;
         try
         {
-            status = await SearchBackend.Instance.EnsureReadyAsync();
+            status = await ready;
         }
         catch
         {
@@ -341,6 +350,19 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         catch
         {
             // The tab was closed while the backend was starting.
+        }
+    }
+
+    private static void ShowPreparing(BrowserTab tab, CoreWebView2 core, string query)
+    {
+        if (tab.View.IsDisposed) return;
+        try
+        {
+            core.NavigateToString(SearchPages.Preparing(query));
+        }
+        catch
+        {
+            // The tab was closed while the message was being posted.
         }
     }
 
