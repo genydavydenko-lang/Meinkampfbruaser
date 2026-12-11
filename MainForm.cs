@@ -147,7 +147,8 @@ public sealed class MainForm : Form
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
         tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
         _tabs.Add(tab);
-        _tabStrip.Controls.Add(tabButton, 0);
+        _tabStrip.Controls.Add(tabButton);
+        _tabStrip.Controls.SetChildIndex(tabButton, 0);
         _content.Controls.Add(view);
         SelectTab(tab);
 
@@ -237,8 +238,9 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         UpdateNavigationButtons();
     }
 
-    private static void StyleTab(BrowserTab tab, bool highlighted)
+    private void StyleTab(BrowserTab tab, bool highlighted)
     {
+        highlighted = highlighted || tab == _active;
         tab.Button.FlatAppearance.BorderSize = highlighted ? 1 : 0;
         tab.Button.FlatAppearance.BorderColor = Color.FromArgb(105, 91, 139);
         tab.Button.BackColor = highlighted ? Color.FromArgb(43, 40, 54) : Color.FromArgb(25, 27, 33);
