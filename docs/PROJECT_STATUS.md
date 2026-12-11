@@ -24,10 +24,10 @@ Updated: 2026-12-11
 ## Build and distribution
 
 - GitHub Actions workflow: `.github/workflows/build.yml`.
-- On successful main-branch build, workflow publishes a framework-dependent Windows x64 app and uploads `browser-win-x64.zip` as artifact `browser-win-x64`.
+- On successful main-branch build, workflow publishes a self-contained Windows x64 app and uploads `browser-win-x64.zip` as artifact `browser-win-x64`.
 - Artifact retention: 14 days. Download from Actions → successful run → Artifacts.
-- The ZIP is a test build, not a signed installer.
-- Runtime prerequisites: WebView2 Runtime and .NET 10 Desktop Runtime x64.
+- The ZIP is a self-contained test build, not a signed installer. It includes the .NET runtime but still requires WebView2 Runtime.
+- Runtime prerequisite: WebView2 Runtime. .NET 10 Desktop Runtime is bundled in the self-contained publish.
 
 ## Known issues / risks
 
