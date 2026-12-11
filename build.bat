@@ -15,7 +15,7 @@ dotnet restore NeonBrowser.csproj
 if errorlevel 1 goto failed
 
 echo Building browser...
-dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained false
+dotnet publish NeonBrowser.csproj -c Release -r win-x64 --self-contained true
 if errorlevel 1 goto failed
 
 echo.
