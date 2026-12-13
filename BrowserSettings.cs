@@ -11,7 +11,7 @@ internal sealed class BrowserSettings
     public string Theme { get; set; } = "Тёмная";
     public bool DohEnabled { get; set; }
     public string DohProvider { get; set; } = "Cloudflare";
-    public string CustomDohUrl { get; set; } = "https://dns.example/dns-query{?dns}";
+    public string CustomDohUrl { get; set; } = "https://dns.google/dns-query{?dns}";
     public string DefaultProtocol { get; set; } = "https";
 
     public static BrowserSettings Load()
