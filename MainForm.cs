@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
@@ -98,7 +99,41 @@ public sealed class MainForm : Form
         addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(addressFrame);
         _addressBar.Controls.Add(_nav);
+        _topBar.Paint += (_, e) =>
+        {
+            using var brush = new LinearGradientBrush(_topBar.ClientRectangle,
+                Color.FromArgb(43, 31, 65), Color.FromArgb(26, 28, 40), 0f);
+            e.Graphics.FillRectangle(brush, _topBar.ClientRectangle);
+        };
+        _addressBar.Paint += (_, e) =>
+        {
+            using var brush = new LinearGradientBrush(_addressBar.ClientRectangle,
+                Color.FromArgb(37, 31, 53), Color.FromArgb(25, 28, 39), 0f);
+            e.Graphics.FillRectangle(brush, _addressBar.ClientRectangle);
+        };
+        ApplyRoundedRegion(addressFrame, 18);
+        ApplyRoundedRegion(_address, 10);
+        foreach (var button in new[] { _back, _forward, _reload, _home, _newTab, _closeAll, _settingsButton })
+            ApplyRoundedRegion(button, 11);
         ApplyTheme();
+    }
+
+    private static void ApplyRoundedRegion(Control control, int radius)
+    {
+        void UpdateRegion()
+        {
+            if (control.Width < 2 || control.Height < 2) return;
+            var diameter = Math.Min(radius * 2, Math.Min(control.Width, control.Height));
+            using var path = new GraphicsPath();
+            path.AddArc(0, 0, diameter, diameter, 180, 90);
+            path.AddArc(control.Width - diameter, 0, diameter, diameter, 270, 90);
+            path.AddArc(control.Width - diameter, control.Height - diameter, diameter, diameter, 0, 90);
+            path.AddArc(0, control.Height - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            control.Region = new Region(path);
+        }
+        UpdateRegion();
+        control.Resize += (_, _) => UpdateRegion();
     }
 
     private static Button MakeButton(string text, string tooltip)
@@ -147,6 +182,7 @@ public sealed class MainForm : Form
         var tabButton = new Button { Text = "🌐  Новая вкладка   ×", Width = 184, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(35, 31, 48), ForeColor = Color.FromArgb(238, 233, 250), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 8, 0), Margin = new Padding(3, 2, 3, 2), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(67, 52, 91);
+        ApplyRoundedRegion(tabButton, 11);
         var tab = new BrowserTab { View = view, Button = tabButton };
         tabButton.Tag = tab;
         tabButton.MouseUp += (_, e) =>
