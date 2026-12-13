@@ -241,6 +241,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             {
                 "Google" => "https://dns.google/dns-query{?dns}",
                 "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
+                "Custom" => settings.CustomDohUrl,
                 _ => "https://cloudflare-dns.com/dns-query{?dns}"
             };
             options.AdditionalBrowserArguments = "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
@@ -386,10 +387,11 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     {
         var oldDoh = _settings.DohEnabled;
         var oldProvider = _settings.DohProvider;
+        var oldCustomDohUrl = _settings.CustomDohUrl;
         using var dialog = new SettingsForm(_settings, ApplyTheme);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         ApplyTheme();
-        if (oldDoh != _settings.DohEnabled || oldProvider != _settings.DohProvider)
+        if (oldDoh != _settings.DohEnabled || oldProvider != _settings.DohProvider || oldCustomDohUrl != _settings.CustomDohUrl)
         {
             MessageBox.Show(this,
                 "Настройки DNS через HTTPS сохранены. Чтобы они начали действовать, полностью перезапустите браузер.",
