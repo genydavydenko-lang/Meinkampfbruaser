@@ -100,7 +100,7 @@ internal sealed class SettingsForm : Form
         {
             Dock = DockStyle.Bottom,
             Height = 66,
-            BackColor = Color.White,
+            BackColor = _sidebar,
             Tag = "footer",
             Padding = new Padding(20, 12, 24, 10)
         };
@@ -307,7 +307,7 @@ internal sealed class SettingsForm : Form
         Text = title,
         ForeColor = _text,
         Font = new Font("Segoe UI Semibold", 10),
-        BackColor = Color.White,
+        BackColor = _window,
         Width = 690,
         Height = 260,
         Padding = new Padding(16, 18, 16, 12),
@@ -323,7 +323,7 @@ internal sealed class SettingsForm : Form
             Location = new Point(18, top),
             Width = parent.Width - 36,
             Height = isCustomUrl ? 104 : 76,
-            BackColor = Color.White,
+            BackColor = _window,
             Margin = new Padding(0, 8, 0, 8)
         };
         var name = new Label
@@ -388,22 +388,19 @@ internal sealed class SettingsForm : Form
 
     private void SetNavState(Button button, bool selected)
     {
-        button.BackColor = selected ? Color.FromArgb(230, 227, 250) : _sidebar;
+        button.BackColor = selected ? (_window.R > 100 ? Color.FromArgb(225, 220, 245) : Color.FromArgb(57, 48, 78)) : _sidebar;
         button.ForeColor = selected ? _accent : _text;
         button.FlatAppearance.BorderSize = 0;
     }
 
     private Button MakeActionButton(string text, bool primary)
     {
-        var button = new GradientButton
+        var button = new Button
         {
             Text = text,
             Width = 110,
             Height = 36,
-            CornerRadius = 10,
-            StartColor = primary ? Color.FromArgb(155, 112, 255) : Color.FromArgb(58, 52, 75),
-            EndColor = primary ? Color.FromArgb(91, 76, 190) : Color.FromArgb(34, 35, 48),
-            HoverColor = Color.FromArgb(177, 139, 255),
+            FlatStyle = FlatStyle.Flat,
             FlatStyle = FlatStyle.Flat,
             BackColor = primary ? _accent : Color.White,
             ForeColor = primary ? Color.White : _text,
@@ -440,10 +437,7 @@ internal sealed class SettingsForm : Form
         foreach (var button in new[] { _appearanceNav, _privacyNav, _aboutNav })
         {
             var selected = button == (_page == "appearance" ? _appearanceNav : _page == "privacy" ? _privacyNav : _aboutNav);
-            button.BackColor = selected ? Color.FromArgb(
-                Math.Min(255, _accent.R + (_window.R > 100 ? 135 : 20)),
-                Math.Min(255, _accent.G + (_window.R > 100 ? 135 : 20)),
-                Math.Min(255, _accent.B + (_window.R > 100 ? 135 : 20))) : _sidebar;
+            button.BackColor = selected ? (_window.R > 100 ? Color.FromArgb(225, 220, 245) : Color.FromArgb(57, 48, 78)) : _sidebar;
             button.ForeColor = selected ? _accent : _text;
         }
         foreach (var combo in new[] { _theme, _provider, _protocol })
