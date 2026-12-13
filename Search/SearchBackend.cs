@@ -91,9 +91,9 @@ internal sealed class SearchBackend
             process.WaitForExit(3000);
             CrashLogger.Info("SearchBackend", "Backend shutdown requested and process wait completed.");
         }
-        catch
+        catch (Exception ex)
         {
-            // A backend that is already gone is not an error.
+            CrashLogger.Exception("SearchBackend", ex, "Error while stopping the backend process.");
         }
         finally
         {
@@ -181,7 +181,9 @@ internal sealed class SearchBackend
         {
             if (HasExited(process))
             {
-                Log($"backend exited with code {SafeExitCode(process)}");
+                var exitCode = SafeExitCode(process);
+                Log($"backend exited with code {exitCode}");
+                CrashLogger.Error("SearchBackend", $"Backend exited before becoming ready. Exit code: {exitCode}.");
                 return false;
             }
 
