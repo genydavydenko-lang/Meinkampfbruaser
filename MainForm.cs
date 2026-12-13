@@ -216,7 +216,7 @@ public sealed class MainForm : Form
             _ => ("#171923", "#f1eff8", "#242632", "#444052")
         };
         return StartPageHtml.Replace("__BG__", background).Replace("__FG__", foreground)
-            .Replace("__SEARCH_BG__", searchBackground).Replace("__BORDER__", border).Replace("__FG__", foreground);
+            .Replace("__SEARCH_BG__", searchBackground).Replace("__BORDER__", border);
     }
 
     private const string StartPageHtml = """
@@ -442,7 +442,13 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             button.FlatAppearance.MouseOverBackColor = colors.Hover;
         }
         _appMark.ForeColor = colors.Accent;
-        foreach (var tab in _tabs) StyleTab(tab, tab == _active);
+        foreach (var tab in _tabs)
+        {
+            StyleTab(tab, tab == _active);
+            if (tab.View.CoreWebView2 is { } core &&
+                (string.IsNullOrEmpty(tab.Url) || tab.Url.Equals("about:blank", StringComparison.OrdinalIgnoreCase)))
+                ShowStartPage(core);
+        }
     }
 
     private void GoHome()
