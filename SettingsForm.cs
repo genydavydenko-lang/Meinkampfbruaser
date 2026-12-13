@@ -385,7 +385,7 @@ internal sealed class SettingsForm : Form
         {
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
                 theme = Convert.ToInt32(key?.GetValue("AppsUseLightTheme", 1)) == 0 ? "Тёмная" : "Светлая";
             }
             catch { theme = "Светлая"; }
