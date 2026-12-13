@@ -58,6 +58,9 @@ public static class SearchPage
             <footer>База данных: {Escape(databasePath)}</footer>
             """);
 
+    public static string Results(SearchResponse response, long indexDocuments, string? error) =>
+        Results(response, indexDocuments, null, false, error);
+
     public static string Results(SearchResponse response, long indexDocuments, IReadOnlyList<WebSearchHit>? webResults = null, bool fallbackFailed = false, string? error = null)
     {
         var body = new StringBuilder();
