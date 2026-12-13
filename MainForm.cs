@@ -234,6 +234,7 @@ public sealed class MainForm : Form
         _tabs.Add(tab);
         _tabStrip.Controls.Add(tabButton);
         _tabStrip.Controls.SetChildIndex(tabButton, 0);
+        _tabStrip.Controls.SetChildIndex(_newTab, _tabStrip.Controls.Count - 1);
         _content.Controls.Add(view);
         SelectTab(tab);
 
