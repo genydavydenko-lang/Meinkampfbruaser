@@ -46,4 +46,4 @@ jobs:
           name: search-api-win-x64
           path: ./artifacts/search-api-win-x64
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
