@@ -15,6 +15,7 @@ if (command == "help")
           seed   add the 12 start sites and their sitemap URLs to the queue
                  --host <host>     seed only one site
           crawl  run the crawler until the queue is empty or a limit is hit
+          index  seed the start sites, then crawl and build the local index
                  --max-docs 2000  --workers 2  --depth 2  --delay-ms 1000
                  --sitemap-urls 200  --host <host>
           stats  document, term and queue counts
@@ -32,6 +33,9 @@ switch (command)
         return await SeedAsync();
     case "crawl":
         return await CrawlAsync();
+    case "index":
+        var seedResult = await SeedAsync();
+        return seedResult == 0 ? await CrawlAsync() : seedResult;
     case "stats":
         return await StatsAsync();
     case "sites":
