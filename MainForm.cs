@@ -86,7 +86,7 @@ public sealed class MainForm : Form
         
         _topBar.Controls.Add(_tabStrip);
         _topBar.Controls.Add(_appMark);
-        _windowButtons.Controls.AddRange(new Control[] { _closeAll, _minimize, _maximize, _closeWindow });
+        _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeAll, _closeWindow });
         _topBar.Controls.Add(_windowButtons);
         foreach (var control in new Control[] { _appMark, _tabStrip })
         {
