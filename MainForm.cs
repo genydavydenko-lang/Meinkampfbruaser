@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using Browser.Search;
+using Browser.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -69,10 +70,13 @@ public sealed class MainForm : Form
         _maximize.Click += (_, _) => ToggleMaximize();
         _closeWindow.Click += (_, _) => Close();
         Shown += async (_, _) => await CreateTabAsync();
+        CrashLogger.Info("Browser", "Main window constructed.");
         FormClosed += (_, _) =>
         {
+            CrashLogger.Info("Browser", $"Main window closing; open tabs: {_tabs.Count}.");
             foreach (var tab in _tabs) tab.View.Dispose();
             SearchBackend.Instance.Shutdown();
+            CrashLogger.Info("Browser", "Main window closed.");
         };
     }
 
@@ -139,6 +143,7 @@ public sealed class MainForm : Form
 
     private async Task CreateTabAsync(string? address = null)
     {
+        CrashLogger.Info("Tabs", $"Creating tab. Existing tabs: {_tabs.Count}.");
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
         var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
@@ -164,6 +169,9 @@ public sealed class MainForm : Form
             var environment = await GetEnvironmentAsync();
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
+            CrashLogger.Info("WebView2", "CoreWebView2 initialized.");
+            core.ProcessFailed += (_, e) =>
+                CrashLogger.Error("WebView2", $"Browser process failed. Kind={e.ProcessFailedKind}; Description={e.ProcessDescription}; Reason={e.Reason}; ExitCode={e.ExitCode}.");
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) => { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); };
@@ -186,7 +194,12 @@ public sealed class MainForm : Form
                 }
                 catch { }
             };
-            core.NavigationCompleted += (_, _) => { if (_active == tab) UpdateNavigationButtons(); };
+            core.NavigationCompleted += (_, e) =>
+            {
+                if (!e.IsSuccess)
+                    CrashLogger.Warning("Navigation", $"Navigation failed. Url={CrashLogger.SafeUrl(tab.Url)}; WebError={e.WebErrorStatus}; HttpStatus={e.HttpStatusCode}.");
+                if (_active == tab) UpdateNavigationButtons();
+            };
             if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(core);
             else
@@ -194,6 +207,7 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
+            CrashLogger.Exception("WebView2", ex, "Could not initialize a new browser tab.");
             MessageBox.Show(this, "Не удалось запустить WebView2. Установите Microsoft Edge WebView2 Runtime.\n\n" + ex.Message, "Ошибка запуска", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -266,7 +280,8 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
 
     private void MainFormKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Control && e.KeyCode == Keys.L) { _address.Focus(); _address.SelectAll(); e.SuppressKeyPress = true; }
+        if (e.Control && e.Shift && e.KeyCode == Keys.L) { CrashLogger.OpenLogDirectory(); e.SuppressKeyPress = true; }
+        else if (e.Control && e.KeyCode == Keys.L) { _address.Focus(); _address.SelectAll(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.T) { _ = CreateTabAsync(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.W) { CloseActiveTab(); e.SuppressKeyPress = true; }
     }
@@ -323,6 +338,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         var value = query.Trim();
         if (value.Length == 0) return;
 
+        CrashLogger.Info("Search", $"Local search requested. Query length: {value.Length} characters.");
         if (_active == tab) SetAddress(SearchBackend.SearchUri(value).AbsoluteUri);
 
         var ready = SearchBackend.Instance.EnsureReadyAsync();
@@ -334,22 +350,24 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         {
             status = await ready;
         }
-        catch
+        catch (Exception ex)
         {
+            CrashLogger.Exception("Search", ex, "Unexpected error while waiting for local search backend.");
             status = SearchBackendStatus.StartFailed;
         }
 
         if (tab.View.IsDisposed) return;
         try
         {
+            CrashLogger.Info("Search", $"Backend readiness result: {status}.");
             if (status == SearchBackendStatus.Ready)
                 core.Navigate(SearchBackend.SearchUri(value).AbsoluteUri);
             else
                 core.NavigateToString(SearchPages.BackendError(value, status, SearchBackend.Instance.LastLog));
         }
-        catch
+        catch (Exception ex)
         {
-            // The tab was closed while the backend was starting.
+            CrashLogger.Exception("Search", ex, "Could not navigate to local search results or error page.");
         }
     }
 
@@ -360,9 +378,9 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         {
             core.NavigateToString(SearchPages.Preparing(query));
         }
-        catch
+        catch (Exception ex)
         {
-            // The tab was closed while the message was being posted.
+            CrashLogger.Exception("Search", ex, "Could not display the local-search preparing page.");
         }
     }
 
@@ -413,6 +431,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     {
         var index = _tabs.IndexOf(tab);
         if (index < 0) return;
+        CrashLogger.Info("Tabs", $"Closing tab at index {index}; total tabs: {_tabs.Count}.");
         var wasActive = _active == tab;
         _tabs.Remove(tab);
         _tabStrip.Controls.Remove(tab.Button);
