@@ -10,17 +10,16 @@ public static class SearchPage
     private const string Style = """
         :root {
           color-scheme: light dark;
-          --bg: #ffffff; --fg: #1a1a1a; --muted: #5f6368; --line: #e0e0e0;
-          --accent: #1a5fb4; --panel: #f6f7f9;
+          --bg: #14161c; --fg: #f0f1f5; --muted: #a4a8b5; --line: #343946;\n          --accent: #91b9ff; --panel: #20232c;
         }
         @media (prefers-color-scheme: dark) {
           :root { --bg: #16181c; --fg: #e8eaed; --muted: #9aa0a6; --line: #2c2f33;
                   --accent: #8ab4f8; --panel: #1e2025; }
         }
         * { box-sizing: border-box; }
-        body { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg);
+        body { margin: 0; padding: 30px 18px 64px; background: radial-gradient(ellipse at 50% 0%, #272d3b 0%, #191c24 42%, #121419 100%); color: var(--fg);
                font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
-        .page { max-width: 760px; margin: 0 auto; }
+        .page { max-width: 820px; margin: 0 auto; }
         h1 { font-size: 22px; margin: 0 0 16px; font-weight: 600; }
         form { display: flex; gap: 8px; margin: 0 0 20px; }
         input[type=search] { flex: 1; padding: 10px 12px; font-size: 16px; color: var(--fg);
@@ -30,14 +29,14 @@ public static class SearchPage
         .summary { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
         .notice { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
                padding: 10px 12px; margin: 0 0 16px; font-size: 14px; }
-        .result { margin: 0 0 24px; }
+        .result { margin: 0 0 15px; padding: 16px 18px; border: 1px solid #ffffff12; border-radius: 15px; background: linear-gradient(145deg,#222630,#1b1e26); box-shadow: 0 8px 22px #0002; }
         .result h2 { font-size: 18px; margin: 0 0 2px; font-weight: 600; }
         .result h2 a { color: var(--accent); text-decoration: none; }
         .result h2 a:hover { text-decoration: underline; }
         .site { font-size: 13px; color: var(--muted); }
         .url { font-size: 12px; color: var(--muted); word-break: break-all; margin: 0 0 6px; }
         .snippet { margin: 6px 0 0; }
-        .empty { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+        .empty { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; padding: 18px; background: linear-gradient(145deg,#242a36,#1b1f28); }
         .pager { display: flex; gap: 16px; align-items: center; margin-top: 28px; font-size: 14px; }
         .pager a { color: var(--accent); text-decoration: none; }
         .pager span { color: var(--muted); }
