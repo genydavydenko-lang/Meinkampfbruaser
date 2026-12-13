@@ -178,7 +178,7 @@ public sealed class MainForm : Form
             {
                 try
                 {
-                    using var stream = await core.GetFaviconAsync();
+                    using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
                     if (stream is null || tab.Button.IsDisposed) return;
                     using var source = new Bitmap(stream);
                     var image = new Bitmap(source, new Size(16, 16));
