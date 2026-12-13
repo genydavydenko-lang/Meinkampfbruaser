@@ -18,7 +18,7 @@ Updated: 2026-12-11, Freebuff.
 - Create tab, close active tab, close all tabs; Ctrl+L, Ctrl+T, Ctrl+W.
 - Local custom new-tab start page.
 - URL navigation, back, forward, reload.
-- Text search goes to the project's own local backend on `127.0.0.1:5180`. No external search engine is used, not even as a fallback.
+- Text search goes to the local backend on `127.0.0.1:5180`. It searches the local index first and uses Yandex Search as a web fallback only when the local index has no matches.
 - CI publishes a self-contained ZIP artifact `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend
@@ -36,7 +36,7 @@ Audit of `c732214` on branch `freebuff/91802d4502b2341bd93d5b86`. No new feature
 
 Audit findings:
 
-- No external search engine is left in the browser code (`MainForm.cs`, `Program.cs`, `Search/*.cs`).
+- No external search provider is embedded in the browser chrome. Yandex fallback is implemented inside the local search backend (`SearchEngine/src/BrowserSearch.Api/WebFallbackSearch.cs`).
 - No admin token is used or shown by the browser.
 - The browser has no automated tests; only the backend has them (58).
 - The start page sent its query through the unregistered scheme `browser-search://`, which WebView2 does not guarantee to raise in `NavigationStarting`.
@@ -50,7 +50,7 @@ Corrections in this stage:
 | `MainForm.cs` | `NewWindowRequested` sets `Handled` only for http/https, so `mailto:` keeps working |
 | `Search/SearchPages.cs` | new preparing page; retry button uses `postMessage` instead of the custom scheme |
 | `SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj` | publish drops `*.pdb`, `web.config` and `*.staticwebassets.endpoints.json` |
-| `README.md`, this file | DuckDuckGo and Smart Sleep claims removed |
+| `README.md`, this file | Outdated DuckDuckGo references removed; Smart Sleep remains absent. |
 
 Smart Sleep is not part of this stage. The function is absent and needs a separate stage with a real Windows test.
 
@@ -187,3 +187,12 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 ## Independent diagnostics logger
 
 A process-wide logger is initialized before WinForms startup. It writes one UTF-8 log per browser process to `%LOCALAPPDATA%\\Browser\\Logs\\`, with a fallback under `%TEMP%\\Browser\\Logs\\`. It records managed unhandled exceptions, UI-thread and unobserved-task exceptions, WebView2 process/navigation failures, tab lifecycle, and search-backend process output/exit. It intentionally avoids search terms and full URL query strings. The user can open the log folder with Ctrl+Shift+L. See `docs/DIAGNOSTICS.md`. This is not a native memory-dump collector and cannot guarantee a final entry after power loss, forced termination, or OS/native crashes.
+
+
+## Web fallback provider
+
+- The local SQLite index is always queried first.
+- Only when the local index returns zero results, the backend requests Yandex Search HTML and extracts up to 10 organic links.
+- The browser address bar continues to show the local backend URL; the search provider is not opened as a separate browser tab.
+- The query is sent to Yandex in that fallback case, so it is not private/local-only. This behaviour requires internet access and may be affected by Yandex anti-bot or markup changes.
+- DuckDuckGo is no longer used.
