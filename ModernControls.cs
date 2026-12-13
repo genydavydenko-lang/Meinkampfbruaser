@@ -1,12 +1,16 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.ComponentModel;
 
 namespace Browser;
 
 internal sealed class GradientPanel : Panel
 {
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color StartColor { get; set; } = Color.FromArgb(43, 39, 61);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color EndColor { get; set; } = Color.FromArgb(27, 29, 42);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int CornerRadius { get; set; } = 14;
 
     public GradientPanel()
@@ -49,6 +53,7 @@ internal sealed class GradientButton : Button
 {
     public Color StartColor { get; set; } = Color.FromArgb(70, 57, 103);
     public Color EndColor { get; set; } = Color.FromArgb(39, 37, 59);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color HoverColor { get; set; } = Color.FromArgb(93, 70, 145);
     public int CornerRadius { get; set; } = 10;
     private bool _hovered;
