@@ -36,6 +36,8 @@ public sealed class WebFallbackSearch
             var href = anchor?.GetAttribute("href");
             var title = anchor?.TextContent.Trim();
             if (string.IsNullOrWhiteSpace(href) || string.IsNullOrWhiteSpace(title)) continue;
+            if (href.StartsWith("//", StringComparison.Ordinal)) href = "https:" + href;
+            else if (href.StartsWith("/", StringComparison.Ordinal)) href = "https://duckduckgo.com" + href;
             if (!Uri.TryCreate(href, UriKind.Absolute, out var uri)) continue;
 
             if (uri.Host.Contains("duckduckgo.com", StringComparison.OrdinalIgnoreCase) &&
