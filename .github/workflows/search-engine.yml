@@ -2,6 +2,8 @@ name: Search engine
 
 on:
   push:
+    branches:
+      - chatgpt/search-fallback-ui
     paths:
       - 'SearchEngine/**'
       - '.github/workflows/search-engine.yml'
