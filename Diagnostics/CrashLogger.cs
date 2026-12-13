@@ -40,7 +40,7 @@ internal static class CrashLogger
                 try
                 {
                     Directory.CreateDirectory(root);
-                    var file = $"browser-{DateTime.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}.log";
+                    var file = $"browser-{DateTime.Now:yyyyMMdd-HHmmssfff}-{Environment.ProcessId}-{Guid.NewGuid():N}.log";
                     var path = Path.Combine(root, file);
                     var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
                     _writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
