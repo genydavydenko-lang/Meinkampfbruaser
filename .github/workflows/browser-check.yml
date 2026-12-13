@@ -74,4 +74,4 @@ jobs:
           name: browser-win-x64-branch
           path: ./artifacts/browser-win-x64.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
