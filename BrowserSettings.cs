@@ -11,13 +11,16 @@ internal sealed class BrowserSettings
     public string Theme { get; set; } = "Тёмная";
     public bool DohEnabled { get; set; }
     public string DohProvider { get; set; } = "Cloudflare";
+    public string DefaultProtocol { get; set; } = "https";
 
     public static BrowserSettings Load()
     {
         try
         {
             if (File.Exists(SettingsPath))
-                return JsonSerializer.Deserialize<BrowserSettings>(File.ReadAllText(SettingsPath)) ?? new BrowserSettings();
+                var settings = JsonSerializer.Deserialize<BrowserSettings>(File.ReadAllText(SettingsPath)) ?? new BrowserSettings();
+                if (settings.DefaultProtocol is not ("http" or "https")) settings.DefaultProtocol = "https";
+                return settings;
         }
         catch { }
         return new BrowserSettings();
