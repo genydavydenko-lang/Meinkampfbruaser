@@ -96,10 +96,14 @@ internal sealed class SettingsForm : Form
         CancelButton = cancel;
     }
 
-    private static Panel CreateSection(string title)
+    private static FlowLayoutPanel CreateSection(string title)
     {
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = Color.FromArgb(35, 37, 46), AutoScroll = true };
-        var header = new Label { Text = title, Dock = DockStyle.Top, Height = 25, ForeColor = Color.FromArgb(177, 157, 224), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+        var panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = Color.FromArgb(35, 37, 46),
+            AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false
+        };
+        var header = new Label { Text = title, AutoSize = true, ForeColor = Color.FromArgb(177, 157, 224), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 8) };
         panel.Controls.Add(header);
         return panel;
     }
