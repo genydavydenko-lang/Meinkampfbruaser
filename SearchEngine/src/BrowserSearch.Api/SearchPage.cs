@@ -59,7 +59,7 @@ public static class SearchPage
             <footer>База данных: {Escape(databasePath)}</footer>
             """);
 
-    public static string Results(SearchResponse response, long indexDocuments, string? error = null)
+    public static string Results(SearchResponse response, long indexDocuments, IReadOnlyList<WebSearchHit>? webResults = null, bool fallbackFailed = false, string? error = null)
     {
         var body = new StringBuilder();
         body.Append("<h1>Поиск по локальному индексу</h1>");
@@ -81,11 +81,26 @@ public static class SearchPage
         if (response.Partial)
             body.Append("<div class=\"notice\">Полного совпадения нет. Показаны частичные результаты.</div>");
 
-        if (response.Results.Count == 0)
+        if (response.Results.Count == 0 && webResults is { Count: > 0 })
+        {
+            body.Append("<p class=\"summary\">Локальный индекс пока не содержит совпадений. Показаны результаты из интернета.</p>");
+            foreach (var hit in webResults)
+            {
+                body.Append("<div class=\"result\">");
+                body.Append($"<h2><a href=\"{Escape(hit.Url)}\">{Escape(hit.Title)}</a></h2>");
+                body.Append($"<div class=\"site\">{Escape(hit.Host)}</div>");
+                if (!string.IsNullOrWhiteSpace(hit.Snippet))
+                    body.Append($"<p class=\"snippet\">{Escape(hit.Snippet)}</p>");
+                body.Append("</div>");
+            }
+        }
+        else if (response.Results.Count == 0)
         {
             body.Append("<div class=\"empty\">");
-            body.Append($"<p>По запросу ничего не найдено. Документов в индексе: {indexDocuments}.</p>");
-            body.Append("<p>Проверьте индекс или добавьте сайты через консольную утилиту.</p>");
+            body.Append($"<p>По запросу ничего не найдено. Документов в локальном индексе: {indexDocuments}.</p>");
+            body.Append(fallbackFailed
+                ? "<p>Веб-поиск временно недоступен. Попробуйте ещё раз позже.</p>"
+                : "<p>Попробуйте изменить запрос.</p>");
             body.Append("</div>");
         }
         else
@@ -138,7 +153,7 @@ public static class SearchPage
         $"/search?q={Uri.EscapeDataString(query)}&amp;page={page}&amp;per_page={perPage}";
 
     private static string LayoutFooter() =>
-        "<footer>Локальный поиск. Свой индекс, без внешних поисковых систем.</footer>";
+        "<footer>Локальный поиск с дополнительными веб-результатами при необходимости.</footer>";
 
     private static string Layout(string title, string body) => $"""
         <!doctype html>
