@@ -53,8 +53,8 @@ public static class SearchPage
             <p class="summary">Документов в индексе: {statistics.DocumentCount} · слов: {terms} · средняя длина текста: {Math.Round(statistics.AverageBodyLength, 1)} токенов</p>
             <div class="empty">
               <p>Эта страница работает только через локальный поисковый backend.</p>
-              <p>Если индекс пуст, добавьте сайты и запустите обход через консольную утилиту:</p>
-              <p><code>browsersearch seed</code><br /><code>browsersearch crawl --max-docs 2000 --workers 2 --depth 2 --delay-ms 1000</code></p>
+              <p>При первом поиске браузер автоматически добавляет стартовые источники и начинает наполнять индекс.</p>
+              <p>Первые результаты появятся по мере обхода сайтов. Индекс сохраняется на этом компьютере и пополняется в фоне.</p>
             </div>
             <footer>База данных: {Escape(databasePath)}</footer>
             """);
@@ -85,7 +85,7 @@ public static class SearchPage
         {
             body.Append("<div class=\"empty\">");
             body.Append($"<p>По запросу ничего не найдено. Документов в индексе: {indexDocuments}.</p>");
-            body.Append("<p>Проверьте индекс или добавьте сайты через консольную утилиту.</p>");
+            body.Append("<p>Если браузер только что установлен, локальный индекс ещё может наполняться. Подождите немного и повторите запрос.</p>");
             body.Append("</div>");
         }
         else
