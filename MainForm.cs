@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
-using Browser.Search;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -72,7 +71,6 @@ public sealed class MainForm : Form
         FormClosed += (_, _) =>
         {
             foreach (var tab in _tabs) tab.View.Dispose();
-            SearchBackend.Instance.Shutdown();
         };
     }
 
@@ -317,53 +315,24 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         _ = RunLocalSearchAsync(tab, core, query);
     }
 
-    /// <summary>Asks the local backend for a results page. Never falls back to an external engine.</summary>
-    private async Task RunLocalSearchAsync(BrowserTab tab, CoreWebView2 core, string query)
+    /// <summary>Runs searches directly on Yandex. No local index or backend is required.</summary>
+    private Task RunLocalSearchAsync(BrowserTab tab, CoreWebView2 core, string query)
     {
         var value = query.Trim();
-        if (value.Length == 0) return;
+        if (value.Length == 0 || tab.View.IsDisposed) return Task.CompletedTask;
 
-        if (_active == tab) SetAddress(SearchBackend.SearchUri(value).AbsoluteUri);
-
-        var ready = SearchBackend.Instance.EnsureReadyAsync();
-        if (await Task.WhenAny(ready, Task.Delay(PreparingDelayMs)) != ready)
-            ShowPreparing(tab, core, value);
-
-        SearchBackendStatus status;
+        var searchUrl = "https://yandex.ru/search/?text=" + Uri.EscapeDataString(value);
         try
         {
-            status = await ready;
+            if (_active == tab) SetAddress(searchUrl);
+            core.Navigate(searchUrl);
         }
         catch
         {
-            status = SearchBackendStatus.StartFailed;
+            // The tab may have been closed during navigation.
         }
 
-        if (tab.View.IsDisposed) return;
-        try
-        {
-            if (status == SearchBackendStatus.Ready)
-                core.Navigate(SearchBackend.SearchUri(value).AbsoluteUri);
-            else
-                core.NavigateToString(SearchPages.BackendError(value, status, SearchBackend.Instance.LastLog));
-        }
-        catch
-        {
-            // The tab was closed while the backend was starting.
-        }
-    }
-
-    private static void ShowPreparing(BrowserTab tab, CoreWebView2 core, string query)
-    {
-        if (tab.View.IsDisposed) return;
-        try
-        {
-            core.NavigateToString(SearchPages.Preparing(query));
-        }
-        catch
-        {
-            // The tab was closed while the message was being posted.
-        }
+        return Task.CompletedTask;
     }
 
     private static bool LooksLikeAddress(string value)
