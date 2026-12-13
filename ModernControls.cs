@@ -51,10 +51,13 @@ internal sealed class GradientPanel : Panel
 
 internal sealed class GradientButton : Button
 {
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color StartColor { get; set; } = Color.FromArgb(70, 57, 103);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color EndColor { get; set; } = Color.FromArgb(39, 37, 59);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color HoverColor { get; set; } = Color.FromArgb(93, 70, 145);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int CornerRadius { get; set; } = 10;
     private bool _hovered;
 
