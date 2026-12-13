@@ -1,4 +1,4 @@
-name: Windows browser check # Yandex fallback, tab order and start-page verification
+name: Windows browser check # Verify designer-warning fix and updated new-tab page
 
 on:
   push:
