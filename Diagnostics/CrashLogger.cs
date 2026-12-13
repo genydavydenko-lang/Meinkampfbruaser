@@ -92,7 +92,8 @@ internal static class CrashLogger
         if (string.IsNullOrWhiteSpace(value)) return "(empty)";
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return "(non-absolute URL)";
         if (uri.IsFile) return "file://(local file)";
-        return uri.GetLeftPart(UriPartial.Authority);
+        var builder = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty, Path = string.Empty, Query = string.Empty, Fragment = string.Empty };
+        return builder.Uri.GetLeftPart(UriPartial.Authority);
     }
 
     public static void OpenLogDirectory()
