@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -192,7 +193,7 @@ public sealed class MainForm : Form
             if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(core);
             else
-                core.Navigate(ResolveAddress(address));
+                core.Navigate(ResolveAddress(address, _settings.DefaultProtocol));
         }
         catch (Exception ex)
         {
@@ -207,16 +208,15 @@ public sealed class MainForm : Form
 
     private string BuildStartPageHtml()
     {
-        var (background, foreground, searchBackground, border) = _settings.Theme switch
+        var resolvedTheme = _settings.Theme == "Системная" ? (IsSystemDarkTheme() ? "Тёмная" : "Светлая") : _settings.Theme;
+        var (background, foreground, searchBackground, border) = resolvedTheme switch
         {
             "Светлая" => ("#f1f3f8", "#20232b", "#ffffff", "#c9ced9"),
-            "Системная" when SystemInformation.HighContrast => ("#000000", "#ffffff", "#111111", "#ffffff"),
-            "Системная" => ("#f1f3f8", "#20232b", "#ffffff", "#c9ced9"),
-            "Фиолетовая" => ("#171323", "#f4efff", "#29213a", "#594875"),
+            "Фиолетовая" => ("#1e172d", "#f4efff", "#34294a", "#594875"),
             _ => ("#171923", "#f1eff8", "#242632", "#444052")
         };
         return StartPageHtml.Replace("__BG__", background).Replace("__FG__", foreground)
-            .Replace("__SEARCH_BG__", searchBackground).Replace("__BORDER__", border);
+            .Replace("__SEARCH_BG__", searchBackground).Replace("__BORDER__", border).Replace("__FG__", foreground);
     }
 
     private const string StartPageHtml = """
@@ -266,8 +266,10 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     {
         highlighted = highlighted || tab == _active;
         tab.Button.FlatAppearance.BorderSize = highlighted ? 1 : 0;
-        tab.Button.FlatAppearance.BorderColor = Color.FromArgb(105, 91, 139);
-        tab.Button.BackColor = highlighted ? Color.FromArgb(43, 40, 54) : Color.FromArgb(25, 27, 33);
+        var colors = GetThemeColors();
+        tab.Button.FlatAppearance.BorderColor = colors.Accent;
+        tab.Button.BackColor = highlighted ? colors.Hover : colors.Background;
+        tab.Button.ForeColor = colors.Foreground;
         UpdateTabLabel(tab);
     }
 
@@ -306,7 +308,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             core.Navigate(value);
         else if (LooksLikeAddress(value))
-            core.Navigate(ResolveAddress(value));
+            core.Navigate(ResolveAddress(value, _settings.DefaultProtocol));
         else
             _ = RunLocalSearchAsync(tab, core, value);
     }
@@ -384,7 +386,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     {
         var oldDoh = _settings.DohEnabled;
         var oldProvider = _settings.DohProvider;
-        using var dialog = new SettingsForm(_settings);
+        using var dialog = new SettingsForm(_settings, ApplyTheme);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         ApplyTheme();
         if (oldDoh != _settings.DohEnabled || oldProvider != _settings.DohProvider)
@@ -395,33 +397,51 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         }
     }
 
+    private bool IsSystemDarkTheme()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+            return Convert.ToInt32(key?.GetValue("AppsUseLightTheme", 1)) == 0;
+        }
+        catch { return false; }
+    }
+
+    private (Color Background, Color Panel, Color Input, Color Foreground, Color Accent, Color Hover, Color Content) GetThemeColors()
+    {
+        var theme = _settings.Theme == "Системная" ? (IsSystemDarkTheme() ? "Тёмная" : "Светлая") : _settings.Theme;
+        return theme switch
+        {
+            "Светлая" => (Color.FromArgb(235,238,244), Color.FromArgb(248,249,252), Color.White, Color.FromArgb(35,38,48), Color.FromArgb(91,76,190), Color.FromArgb(222,226,235), Color.White),
+            "Фиолетовая" => (Color.FromArgb(30,23,45), Color.FromArgb(40,31,59), Color.FromArgb(52,41,74), Color.FromArgb(244,239,255), Color.FromArgb(177,139,255), Color.FromArgb(65,50,91), Color.FromArgb(24,18,37)),
+            _ => (Color.FromArgb(25,27,33), Color.FromArgb(31,34,41), Color.FromArgb(43,47,56), Color.FromArgb(220,222,230), Color.FromArgb(180,155,255), Color.FromArgb(54,58,69), Color.FromArgb(18,20,25))
+        };
+    }
+
     private void ApplyTheme()
     {
-        var light = _settings.Theme == "Светлая" || _settings.Theme == "Системная" && !SystemInformation.HighContrast;
-        var background = light ? Color.FromArgb(235, 238, 244) : Color.FromArgb(25, 27, 33);
-        var panel = light ? Color.FromArgb(248, 249, 252) : Color.FromArgb(31, 34, 41);
-        var input = light ? Color.White : Color.FromArgb(43, 47, 56);
-        var foreground = light ? Color.FromArgb(35, 38, 48) : Color.FromArgb(220, 222, 230);
-        _topBar.BackColor = background;
-        _tabStrip.BackColor = background;
-        _windowButtons.BackColor = background;
-        _addressBar.BackColor = panel;
-        _nav.BackColor = panel;
-        _content.BackColor = light ? Color.White : Color.FromArgb(18, 20, 25);
-        _address.BackColor = input;
-        _address.ForeColor = foreground;
+        var colors = GetThemeColors();
+        _topBar.BackColor = colors.Background;
+        _tabStrip.BackColor = colors.Background;
+        _windowButtons.BackColor = colors.Background;
+        _addressBar.BackColor = colors.Panel;
+        _nav.BackColor = colors.Panel;
+        _content.BackColor = colors.Content;
+        _address.BackColor = colors.Input;
+        _address.ForeColor = colors.Foreground;
         foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton })
         {
-            button.BackColor = panel;
-            button.ForeColor = foreground;
-            button.FlatAppearance.MouseOverBackColor = light ? Color.FromArgb(222, 226, 235) : Color.FromArgb(54, 58, 69);
+            button.BackColor = colors.Panel;
+            button.ForeColor = colors.Foreground;
+            button.FlatAppearance.MouseOverBackColor = colors.Hover;
         }
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
-            button.BackColor = background;
-            button.ForeColor = foreground;
+            button.BackColor = colors.Background;
+            button.ForeColor = colors.Foreground;
+            button.FlatAppearance.MouseOverBackColor = colors.Hover;
         }
-        _appMark.ForeColor = light ? Color.FromArgb(110, 75, 190) : Color.FromArgb(180, 155, 255);
+        _appMark.ForeColor = colors.Accent;
         foreach (var tab in _tabs) StyleTab(tab, tab == _active);
     }
 
@@ -498,12 +518,12 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         _reload.Enabled = core is not null;
     }
 
-    private static string ResolveAddress(string value) =>
+    private static string ResolveAddress(string value, string defaultProtocol = "https") =>
         value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             ? value
             : LooksLikeAddress(value) && (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || value.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
                 ? value
-                : "https://" + value;
+                : (defaultProtocol.Equals("http", StringComparison.OrdinalIgnoreCase) ? "http://" : "https://") + value;
 }
 
 internal static class ControlExtensions
