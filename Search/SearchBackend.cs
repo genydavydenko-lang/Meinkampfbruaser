@@ -27,6 +27,9 @@ internal sealed class SearchBackend
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly StringBuilder _log = new();
     private Process? _process;
+    private Process? _indexerProcess;
+    private string? _apiExecutablePath;
+    private bool _indexerStarted;
 
     public static SearchBackend Instance { get; } = new();
 
@@ -42,16 +45,28 @@ internal sealed class SearchBackend
 
     public async Task<SearchBackendStatus> EnsureReadyAsync()
     {
-        if (await ProbeAsync()) return SearchBackendStatus.Ready;
+        if (await ProbeAsync())
+        {
+            StartIndexerIfNeeded();
+            return SearchBackendStatus.Ready;
+        }
 
         await _gate.WaitAsync();
         try
         {
             // Another search or another browser window may have started it while we waited.
-            if (await ProbeAsync()) return SearchBackendStatus.Ready;
+            if (await ProbeAsync())
+            {
+                StartIndexerIfNeeded();
+                return SearchBackendStatus.Ready;
+            }
 
             if (_process is { } existing && !HasExited(existing))
-                return await WaitForReadyAsync(existing) ? SearchBackendStatus.Ready : SearchBackendStatus.StartFailed;
+            {
+                if (!await WaitForReadyAsync(existing)) return SearchBackendStatus.StartFailed;
+                StartIndexerIfNeeded();
+                return SearchBackendStatus.Ready;
+            }
 
             var executable = FindExecutable();
             if (executable is null)
@@ -66,8 +81,11 @@ internal sealed class SearchBackend
                 return SearchBackendStatus.PortBusy;
             }
 
+            _apiExecutablePath = executable;
             if (!TryStart(executable)) return SearchBackendStatus.StartFailed;
-            return await WaitForReadyAsync(_process!) ? SearchBackendStatus.Ready : SearchBackendStatus.StartFailed;
+            if (!await WaitForReadyAsync(_process!)) return SearchBackendStatus.StartFailed;
+            StartIndexerIfNeeded();
+            return SearchBackendStatus.Ready;
         }
         finally
         {
@@ -78,21 +96,76 @@ internal sealed class SearchBackend
     /// <summary>Stops the backend only when this browser process started it.</summary>
     public void Shutdown()
     {
-        var process = _process;
-        _process = null;
-        if (process is null) return;
+        StopProcess(ref _indexerProcess);
+        StopProcess(ref _process);
+    }
+
+    private static void StopProcess(ref Process? process)
+    {
+        var current = process;
+        process = null;
+        if (current is null) return;
         try
         {
-            if (!HasExited(process)) process.Kill(entireProcessTree: true);
-            process.WaitForExit(3000);
+            if (!HasExited(current)) current.Kill(entireProcessTree: true);
+            current.WaitForExit(3000);
         }
         catch
         {
-            // A backend that is already gone is not an error.
+            // A child process that has already exited is not an error.
         }
         finally
         {
-            process.Dispose();
+            current.Dispose();
+        }
+    }
+
+    private void StartIndexerIfNeeded()
+    {
+        if (_indexerStarted) return;
+
+        var api = _apiExecutablePath ?? FindExecutable();
+        var folder = api is null ? null : Path.GetDirectoryName(api);
+        var executable = folder is null ? null : Path.Combine(folder, "browsersearch.exe");
+        if (executable is null || !File.Exists(executable))
+        {
+            Log("browsersearch.exe not found next to the API; automatic indexing is unavailable");
+            return;
+        }
+
+        try
+        {
+            var start = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = folder!,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            start.ArgumentList.Add("index");
+            start.Environment["DOTNET_NOLOGO"] = "1";
+            start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+
+            var process = new Process { StartInfo = start, EnableRaisingEvents = true };
+            process.OutputDataReceived += (_, e) => Log("indexer: " + e.Data);
+            process.ErrorDataReceived += (_, e) => Log("indexer error: " + e.Data);
+            if (!process.Start())
+            {
+                Log("indexer process did not start");
+                process.Dispose();
+                return;
+            }
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            _indexerProcess = process;
+            _indexerStarted = true;
+            Log("automatic indexing started");
+        }
+        catch (Exception ex)
+        {
+            Log("cannot start indexer: " + ex.Message);
         }
     }
 
