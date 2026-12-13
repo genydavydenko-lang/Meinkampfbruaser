@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../BrowserSearch.Core/BrowserSearch.Core.csproj" />
     <ProjectReference Include="../BrowserSearch.Search/BrowserSearch.Search.csproj" />
     <ProjectReference Include="../BrowserSearch.Storage/BrowserSearch.Storage.csproj" />
