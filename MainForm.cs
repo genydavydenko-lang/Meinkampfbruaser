@@ -192,7 +192,7 @@ public sealed class MainForm : Form
                     old?.Dispose();
                     UpdateTabLabel(tab);
                 }
-                catch { }
+                catch (Exception ex) { CrashLogger.Exception("WebView2.Favicon", ex, "Could not retrieve or display page favicon."); }
             };
             core.NavigationCompleted += (_, e) =>
             {
