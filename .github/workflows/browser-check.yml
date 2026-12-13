@@ -2,6 +2,8 @@ name: Windows browser check # Verify designer-warning fix and updated new-tab pa
 
 on:
   push:
+    branches:
+      - chatgpt/search-fallback-ui
     paths:
       - 'MainForm.cs'
       - 'Program.cs'
