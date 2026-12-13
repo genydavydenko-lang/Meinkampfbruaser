@@ -46,7 +46,7 @@ public static class SearchPage
         Layout(
             "Поиск",
             $"""
-            <h1>Поиск по локальному индексу</h1>
+            <h1>Поиск</h1>
             {Form(string.Empty)}
             <p class="summary">Документов в индексе: {statistics.DocumentCount} · слов: {terms} · средняя длина текста: {Math.Round(statistics.AverageBodyLength, 1)} токенов</p>
             <div class="empty">
@@ -84,7 +84,7 @@ public static class SearchPage
 
         if (response.Results.Count == 0 && webResults is { Count: > 0 })
         {
-            body.Append("<p class=\"summary\">Локальный индекс пока не содержит совпадений. Показаны результаты из интернета.</p>");
+            body.Append("<p class=\"summary\">В локальном индексе совпадений нет. Показаны веб-результаты.</p>");
             foreach (var hit in webResults)
             {
                 body.Append("<div class=\"result\">");
@@ -154,7 +154,7 @@ public static class SearchPage
         $"/search?q={Uri.EscapeDataString(query)}&amp;page={page}&amp;per_page={perPage}";
 
     private static string LayoutFooter() =>
-        "<footer>Локальный поиск с дополнительными веб-результатами при необходимости.</footer>";
+        "<footer>Сначала проверяется локальный индекс; если совпадений нет, выполняется веб-поиск.</footer>";
 
     private static string Layout(string title, string body) => $"""
         <!doctype html>
