@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
+using Browser.Diagnostics;
 
 namespace Browser.Search;
 
@@ -57,12 +58,14 @@ internal sealed class SearchBackend
             if (executable is null)
             {
                 Log($"{ExecutableName} not found in the search folder next to the browser");
+                CrashLogger.Error("SearchBackend", "Backend executable was not found.");
                 return SearchBackendStatus.NotInstalled;
             }
 
             if (await IsPortListeningAsync())
             {
                 Log($"port {Port} is used by another program that does not answer /api/stats");
+                CrashLogger.Error("SearchBackend", $"Port {Port} is occupied by a process that does not answer the health probe.");
                 return SearchBackendStatus.PortBusy;
             }
 
@@ -81,10 +84,12 @@ internal sealed class SearchBackend
         var process = _process;
         _process = null;
         if (process is null) return;
+        CrashLogger.Info("SearchBackend", "Stopping backend process started by this browser.");
         try
         {
             if (!HasExited(process)) process.Kill(entireProcessTree: true);
             process.WaitForExit(3000);
+            CrashLogger.Info("SearchBackend", "Backend shutdown requested and process wait completed.");
         }
         catch
         {
@@ -142,6 +147,11 @@ internal sealed class SearchBackend
             var process = new Process { StartInfo = start, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, e) => Log(e.Data);
             process.ErrorDataReceived += (_, e) => Log(e.Data);
+            process.Exited += (_, _) =>
+            {
+                try { CrashLogger.Warning("SearchBackend", $"Backend process exited. Exit code: {process.ExitCode}."); }
+                catch (Exception ex) { CrashLogger.Exception("SearchBackend", ex, "Could not read backend exit code."); }
+            };
 
             if (!process.Start())
             {
@@ -153,11 +163,13 @@ internal sealed class SearchBackend
             process.BeginErrorReadLine();
             _process = process;
             Log($"started {executable}");
+            CrashLogger.Info("SearchBackend", $"Started backend process. PID={process.Id}; executable={Path.GetFileName(executable)}.");
             return true;
         }
         catch (Exception ex)
         {
             Log("cannot start backend: " + ex.Message);
+            CrashLogger.Exception("SearchBackend", ex, "Failed to start backend executable.");
             return false;
         }
     }
@@ -173,11 +185,16 @@ internal sealed class SearchBackend
                 return false;
             }
 
-            if (await ProbeAsync()) return true;
+            if (await ProbeAsync())
+            {
+                CrashLogger.Info("SearchBackend", "Backend health probe succeeded.");
+                return true;
+            }
             await Task.Delay(250);
         }
 
         Log($"backend did not answer {BaseUrl}/api/stats in time");
+        CrashLogger.Error("SearchBackend", $"Backend readiness timed out after {ReadyTimeout.TotalSeconds:0} seconds.");
         return false;
     }
 
@@ -240,5 +257,6 @@ internal sealed class SearchBackend
             _log.AppendLine(line.Trim());
             if (_log.Length > 4000) _log.Remove(0, _log.Length - 4000);
         }
+        CrashLogger.BackendOutput(line);
     }
 }
