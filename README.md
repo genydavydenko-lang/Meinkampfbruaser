@@ -126,3 +126,8 @@ Private project. License to be decided.
 ## Веб-резерв поиска
 
 Если локальный индекс не находит совпадений, страница результатов запрашивает резервные веб-результаты через локальный backend. Это помогает искать сразу после установки, когда локальная база ещё пуста. Резервный источник требует подключения к интернету и может временно ограничивать запросы. Он не заменяет собственный индекс; запросы локального индекса продолжают обрабатываться первым. В документации проекта источник указан явно.
+
+
+## Search behavior
+
+The browser queries its local search index first. If the index has no matches, the local backend requests up to 10 web results from Yandex Search and renders them inside the browser's own results page. The provider is not opened as a separate tab, but the query is sent to Yandex when this fallback is used. Internet access is required, and upstream anti-bot protections or markup changes can temporarily affect results. DuckDuckGo is not used.
