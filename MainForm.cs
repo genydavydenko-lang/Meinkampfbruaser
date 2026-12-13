@@ -241,7 +241,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             {
                 "Google" => "https://dns.google/dns-query{?dns}",
                 "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
-                "Custom" => settings.CustomDohUrl,
+                "Custom" => settings.CustomDohUrl.Contains("{?dns}", StringComparison.Ordinal) ? settings.CustomDohUrl : settings.CustomDohUrl.TrimEnd('/') + "/{?dns}",
                 _ => "https://cloudflare-dns.com/dns-query{?dns}"
             };
             options.AdditionalBrowserArguments = "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
