@@ -214,6 +214,7 @@ public sealed class MainForm : Form
 
     private static void ShowStartPage(CoreWebView2 core)
     {
+        CrashLogger.Info("Tabs", "Internal start page displayed.");
         core.NavigateToString(StartPageHtml);
     }
 
