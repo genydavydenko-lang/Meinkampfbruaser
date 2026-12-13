@@ -367,15 +367,11 @@ internal sealed class SettingsForm : Form
             : "DNS over HTTPS выключен. Используется системный DNS.";
     }
 
-    private Button MakeNavButton(string text) => new GradientButton
+    private Button MakeNavButton(string text) => new Button
     {
         Text = text,
         Width = 178,
         Height = 40,
-        CornerRadius = 11,
-        StartColor = Color.FromArgb(49, 43, 69),
-        EndColor = Color.FromArgb(30, 32, 43),
-        HoverColor = Color.FromArgb(83, 66, 126),
         TextAlign = ContentAlignment.MiddleLeft,
         Padding = new Padding(12, 0, 0, 0),
         FlatStyle = FlatStyle.Flat,
@@ -400,7 +396,6 @@ internal sealed class SettingsForm : Form
             Text = text,
             Width = 110,
             Height = 36,
-            FlatStyle = FlatStyle.Flat,
             FlatStyle = FlatStyle.Flat,
             BackColor = primary ? _accent : Color.White,
             ForeColor = primary ? Color.White : _text,
