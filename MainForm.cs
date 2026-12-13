@@ -26,6 +26,9 @@ public sealed class MainForm : Form
     private readonly Button _home = MakeButton("⌂", "Новая вкладка");
     private readonly Button _newTab = MakeButton("+", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
+    private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 196, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(31, 34, 41) };
+    private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
     private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
@@ -62,6 +65,7 @@ public sealed class MainForm : Form
         _forward.Click += (_, _) => NavigateHistory(1);
         _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
         _home.Click += (_, _) => GoHome();
+        _settingsButton.Click += (_, _) => OpenSettings();
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -87,12 +91,12 @@ public sealed class MainForm : Form
             control.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
         }
 
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 154, WrapContents = false, Padding = new Padding(0), BackColor = _addressBar.BackColor };
-        nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home });
+        _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _settingsButton });
         var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(43, 47, 56), Padding = new Padding(12, 8, 12, 6) };
         addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(addressFrame);
-        _addressBar.Controls.Add(nav);
+        _addressBar.Controls.Add(_nav);
+        ApplyTheme();
     }
 
     private static Button MakeButton(string text, string tooltip)
@@ -159,7 +163,7 @@ public sealed class MainForm : Form
 
         try
         {
-            var environment = await GetEnvironmentAsync();
+            var environment = await GetEnvironmentAsync(_settings);
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
@@ -196,27 +200,52 @@ public sealed class MainForm : Form
         }
     }
 
-    private static void ShowStartPage(CoreWebView2 core)
+    private void ShowStartPage(CoreWebView2 core)
     {
-        core.NavigateToString(StartPageHtml);
+        core.NavigateToString(BuildStartPageHtml());
+    }
+
+    private string BuildStartPageHtml()
+    {
+        var (background, foreground, searchBackground, border) = _settings.Theme switch
+        {
+            "Светлая" => ("#f1f3f8", "#20232b", "#ffffff", "#c9ced9"),
+            "Системная" when SystemInformation.HighContrast => ("#000000", "#ffffff", "#111111", "#ffffff"),
+            "Системная" => ("#f1f3f8", "#20232b", "#ffffff", "#c9ced9"),
+            "Фиолетовая" => ("#171323", "#f4efff", "#29213a", "#594875"),
+            _ => ("#171923", "#f1eff8", "#242632", "#444052")
+        };
+        return StartPageHtml.Replace("__BG__", background).Replace("__FG__", foreground)
+            .Replace("__SEARCH_BG__", searchBackground).Replace("__BORDER__", border);
     }
 
     private const string StartPageHtml = """
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
-main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid #444052;border-radius:17px;background:#242632;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:__BG__;color:__FG__;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
+main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid __BORDER__;border-radius:17px;background:__SEARCH_BG__;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
 </style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
 <script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q)});</script></body></html>
 """;
 
-    private static Task<CoreWebView2Environment> GetEnvironmentAsync()
+    private static Task<CoreWebView2Environment> GetEnvironmentAsync(BrowserSettings settings)
     {
         if (_environmentTask is not null) return _environmentTask;
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browser", "WebView2");
         Directory.CreateDirectory(folder);
-        _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, new CoreWebView2EnvironmentOptions());
+        var options = new CoreWebView2EnvironmentOptions();
+        if (settings.DohEnabled)
+        {
+            var template = settings.DohProvider switch
+            {
+                "Google" => "https://dns.google/dns-query{?dns}",
+                "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
+                _ => "https://cloudflare-dns.com/dns-query{?dns}"
+            };
+            options.AdditionalBrowserArguments = "--dns-over-https-mode=secure --dns-over-https-templates=\\\"" + template + "\\\"";
+        }
+        _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, options);
         return _environmentTask;
     }
 
@@ -349,6 +378,51 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         var slash = host.IndexOf('/');
         if (slash >= 0) host = host[..slash];
         return host.Contains('.') || host.StartsWith("localhost", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void OpenSettings()
+    {
+        var oldDoh = _settings.DohEnabled;
+        var oldProvider = _settings.DohProvider;
+        using var dialog = new SettingsForm(_settings);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        ApplyTheme();
+        if (oldDoh != _settings.DohEnabled || oldProvider != _settings.DohProvider)
+        {
+            MessageBox.Show(this,
+                "Настройки DNS через HTTPS сохранены. Чтобы они начали действовать, полностью перезапустите браузер.",
+                "Требуется перезапуск", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
+    private void ApplyTheme()
+    {
+        var light = _settings.Theme == "Светлая" || _settings.Theme == "Системная" && !SystemInformation.HighContrast;
+        var background = light ? Color.FromArgb(235, 238, 244) : Color.FromArgb(25, 27, 33);
+        var panel = light ? Color.FromArgb(248, 249, 252) : Color.FromArgb(31, 34, 41);
+        var input = light ? Color.White : Color.FromArgb(43, 47, 56);
+        var foreground = light ? Color.FromArgb(35, 38, 48) : Color.FromArgb(220, 222, 230);
+        _topBar.BackColor = background;
+        _tabStrip.BackColor = background;
+        _windowButtons.BackColor = background;
+        _addressBar.BackColor = panel;
+        _nav.BackColor = panel;
+        _content.BackColor = light ? Color.White : Color.FromArgb(18, 20, 25);
+        _address.BackColor = input;
+        _address.ForeColor = foreground;
+        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton })
+        {
+            button.BackColor = panel;
+            button.ForeColor = foreground;
+            button.FlatAppearance.MouseOverBackColor = light ? Color.FromArgb(222, 226, 235) : Color.FromArgb(54, 58, 69);
+        }
+        foreach (var button in new[] { _minimize, _maximize, _closeWindow })
+        {
+            button.BackColor = background;
+            button.ForeColor = foreground;
+        }
+        _appMark.ForeColor = light ? Color.FromArgb(110, 75, 190) : Color.FromArgb(180, 155, 255);
+        foreach (var tab in _tabs) StyleTab(tab, tab == _active);
     }
 
     private void GoHome()
