@@ -44,6 +44,7 @@ public sealed class MainForm : Form
     private const int WmNcHitTest = 0x84;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
 
+    [DllImport("user32.dll")] private static extern short GetKeyState(int keyCode);
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
@@ -168,6 +169,15 @@ public sealed class MainForm : Form
             var environment = await GetEnvironmentAsync(_settings);
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
+            view.CoreWebView2Controller.AcceleratorKeyPressed += (_, e) =>
+            {
+                if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown && e.KeyEventKind != CoreWebView2KeyEventKind.SystemKeyDown) return;
+                var key = (Keys)e.VirtualKey;
+                var control = (GetKeyState((int)Keys.ControlKey) & 0x8000) != 0;
+                var shift = (GetKeyState((int)Keys.ShiftKey) & 0x8000) != 0;
+                var alt = (GetKeyState((int)Keys.Menu) & 0x8000) != 0;
+                if (HandleShortcut(key, control, shift, alt)) e.Handled = true;
+            };
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); } };
@@ -315,9 +325,9 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     private bool HandleShortcut(Keys key, bool control, bool shift, bool alt)
     {
         if (control && key == Keys.L) { _address.Focus(); _address.SelectAll(); return true; }
+        if (control && shift && key == Keys.T) { if (_closedTabs.Count > 0) _ = CreateTabAsync(_closedTabs.Pop()); return true; }
         if (control && key == Keys.T) { _ = CreateTabAsync(); return true; }
         if (control && key == Keys.W) { CloseActiveTab(); return true; }
-        if (control && shift && key == Keys.T) { if (_closedTabs.Count > 0) _ = CreateTabAsync(_closedTabs.Pop()); return true; }
         if (control && key == Keys.Tab) { SelectRelativeTab(shift ? -1 : 1); return true; }
         if (control && key >= Keys.D1 && key <= Keys.D8) { SelectTabByIndex((int)key - (int)Keys.D1); return true; }
         if (control && key == Keys.D9) { if (_tabs.Count > 0) SelectTab(_tabs[^1]); return true; }
