@@ -169,15 +169,7 @@ public sealed class MainForm : Form
             var environment = await GetEnvironmentAsync(_settings);
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
-            view.CoreWebView2Controller.AcceleratorKeyPressed += (_, e) =>
-            {
-                if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown && e.KeyEventKind != CoreWebView2KeyEventKind.SystemKeyDown) return;
-                var key = (Keys)e.VirtualKey;
-                var control = (GetKeyState((int)Keys.ControlKey) & 0x8000) != 0;
-                var shift = (GetKeyState((int)Keys.ShiftKey) & 0x8000) != 0;
-                var alt = (GetKeyState((int)Keys.Menu) & 0x8000) != 0;
-                if (HandleShortcut(key, control, shift, alt)) e.Handled = true;
-            };
+            view.KeyDown += (_, e) => { if (HandleShortcut(e.KeyCode, e.Control, e.Shift, e.Alt)) e.Handled = true; };
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); } };
@@ -341,7 +333,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:26p
         if (key == Keys.F5 || (control && key == Keys.R)) { _active?.View.CoreWebView2?.Reload(); return true; }
         if (alt && key == Keys.Left) { NavigateHistory(-1); return true; }
         if (alt && key == Keys.Right) { NavigateHistory(1); return true; }
-        if (control && key == Keys.D0 && _active?.View.CoreWebView2 is { } core) { core.ZoomFactor = 1; return true; }
+        if (control && key == Keys.D0 && _active is not null) { _active.View.ZoomFactor = 1; return true; }
         return false;
     }
 
