@@ -1,4 +1,4 @@
-name: Windows browser check # Verify designer-warning fix and updated new-tab page
+name: Windows browser + search bundle
 
 on:
   push:
@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   check:
-    name: Build browser and test search backend on Windows
+    name: Build, test and package browser with search backend
     runs-on: windows-latest
 
     steps:
@@ -70,10 +70,10 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath ./artifacts/browser-win-x64.zip -Force
 
-      - name: Upload workflow artifact
+      - name: Upload combined browser package
         uses: actions/upload-artifact@v4
         with:
-          name: browser-win-x64-branch
+          name: browser-win-x64
           path: ./artifacts/browser-win-x64.zip
           if-no-files-found: error
           retention-days: 3
