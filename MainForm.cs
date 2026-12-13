@@ -17,9 +17,9 @@ public sealed class MainForm : Form
         public string Url { get; set; } = string.Empty;
     }
 
-    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly GradientPanel _topBar = new() { Dock = DockStyle.Top, Height = 42, StartColor = Color.FromArgb(34, 37, 46), EndColor = Color.FromArgb(18, 20, 26) };
     private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
-    private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
+    private readonly GradientPanel _addressBar = new() { Dock = DockStyle.Top, Height = 48, StartColor = Color.FromArgb(29, 32, 40), EndColor = Color.FromArgb(21, 23, 29), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -27,12 +27,12 @@ public sealed class MainForm : Form
     private readonly Button _reload = MakeButton("⟳", "Обновить");
     private readonly Button _home = MakeButton("⌂", "Новая вкладка");
     private readonly Button _newTab = MakeButton("+", "Новая вкладка");
-    private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
+    private readonly Button _closeAll = MakeButton("×", "Закрыть все вкладки");
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
     private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
     private readonly Label _appMark = new() { Text = "◈", ForeColor = Color.FromArgb(180, 155, 255), Font = new Font("Segoe UI", 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Width = 36, Dock = DockStyle.Left };
-    private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 184, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.Transparent };
     private readonly List<BrowserTab> _tabs = new();
     private BrowserTab? _active;
     private const int PreparingDelayMs = 400;
@@ -83,19 +83,21 @@ public sealed class MainForm : Form
     private void BuildChrome()
     {
         _tabStrip.Controls.Add(_newTab);
-        _tabStrip.Controls.Add(_closeAll);
+        
         _topBar.Controls.Add(_tabStrip);
         _topBar.Controls.Add(_appMark);
-        _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
+        _windowButtons.Controls.AddRange(new Control[] { _closeAll, _minimize, _maximize, _closeWindow });
         _topBar.Controls.Add(_windowButtons);
         foreach (var control in new Control[] { _appMark, _tabStrip })
         {
             control.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
         }
 
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 154, WrapContents = false, Padding = new Padding(0), BackColor = _addressBar.BackColor };
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 174, WrapContents = false, Padding = new Padding(0), BackColor = Color.Transparent };
         nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home });
-        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(43, 47, 56), Padding = new Padding(12, 8, 12, 6) };
+        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(37, 41, 51), Padding = new Padding(12, 8, 12, 6) };
+        addressFrame.Region = RoundedButton.CreateRoundedRegion(14, addressFrame.Width, addressFrame.Height);
+        addressFrame.Resize += (_, _) => addressFrame.Region = RoundedButton.CreateRoundedRegion(14, addressFrame.Width, addressFrame.Height);
         addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(addressFrame);
         _addressBar.Controls.Add(nav);
@@ -103,13 +105,84 @@ public sealed class MainForm : Form
 
     private static Button MakeButton(string text, string tooltip)
     {
-        var button = new Button { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 11), Margin = new Padding(0), Cursor = Cursors.Hand, TabStop = false };
+        var button = new RoundedButton { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.Transparent, ForeColor = Color.FromArgb(232, 234, 240), Font = new Font("Segoe UI", 11), Margin = new Padding(0), Cursor = Cursors.Hand, TabStop = false, CornerRadius = 9 };
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
         button.AccessibleDescription = tooltip;
         var tip = new ToolTip();
         tip.SetToolTip(button, tooltip);
         return button;
+    }
+
+
+    private sealed class GradientPanel : Panel
+    {
+        public Color StartColor { get; set; } = Color.FromArgb(30, 32, 40);
+        public Color EndColor { get; set; } = Color.FromArgb(18, 20, 26);
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            using var brush = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, StartColor, EndColor, 0f);
+            e.Graphics.FillRectangle(brush, ClientRectangle);
+        }
+    }
+
+    private sealed class RoundedButton : Button
+    {
+        public int CornerRadius { get; set; } = 9;
+        public Color GradientStart { get; set; } = Color.FromArgb(65, 72, 88);
+        public Color GradientEnd { get; set; } = Color.FromArgb(42, 47, 60);
+
+        public RoundedButton()
+        {
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Resize += (_, _) => UpdateRegion();
+        }
+
+        public static Region CreateRoundedRegion(int radius, int width, int height)
+        {
+            var path = new System.Drawing.Drawing2D.GraphicsPath();
+            var d = Math.Max(2, radius * 2);
+            path.AddArc(0, 0, d, d, 180, 90);
+            path.AddArc(Math.Max(0, width - d), 0, d, d, 270, 90);
+            path.AddArc(Math.Max(0, width - d), Math.Max(0, height - d), d, d, 0, 90);
+            path.AddArc(0, Math.Max(0, height - d), d, d, 90, 90);
+            path.CloseFigure();
+            return new Region(path);
+        }
+
+        private void UpdateRegion()
+        {
+            if (Width > 0 && Height > 0) Region = CreateRoundedRegion(CornerRadius, Width, Height);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var bounds = ClientRectangle;
+            bounds.Inflate(-1, -1);
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            var d = CornerRadius * 2;
+            path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            var start = Enabled ? GradientStart : Color.FromArgb(45, 47, 53);
+            var end = Enabled ? GradientEnd : start;
+            if (Capture) { start = Color.FromArgb(86, 98, 122); end = Color.FromArgb(57, 67, 87); }
+            using var brush = new System.Drawing.Drawing2D.LinearGradientBrush(bounds, start, end, 90f);
+            e.Graphics.FillPath(brush, path);
+            if (Focused || Capture)
+            {
+                using var pen = new Pen(Color.FromArgb(90, 160, 178, 220), 1f);
+                e.Graphics.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
     }
 
     protected override void WndProc(ref Message m)
