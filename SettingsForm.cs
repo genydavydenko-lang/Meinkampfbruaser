@@ -238,7 +238,7 @@ internal sealed class SettingsForm : Form
         return button;
     }
 
-    private Panel MakeCard(int width) => new()
+    private FlowLayoutPanel MakeCard(int width) => new()
     {
         Width = width,
         AutoSize = true,
