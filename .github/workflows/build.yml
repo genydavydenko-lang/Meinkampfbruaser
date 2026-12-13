@@ -26,8 +26,11 @@ jobs:
       - name: Restore
         run: dotnet restore NeonBrowser.csproj
 
-      - name: Publish
+      - name: Publish browser
         run: dotnet publish NeonBrowser.csproj --configuration Release --runtime win-x64 --self-contained true --output ./artifacts/browser-win-x64
+
+      - name: Publish local search backend
+        run: dotnet publish SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output ./artifacts/browser-win-x64/search
 
       - name: Package
         shell: pwsh

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>BrowserSearch.Search</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BrowserSearch.Core/BrowserSearch.Core.csproj" />
+    <ProjectReference Include="../BrowserSearch.Index/BrowserSearch.Index.csproj" />
+    <ProjectReference Include="../BrowserSearch.Storage/BrowserSearch.Storage.csproj" />
+  </ItemGroup>
+</Project>
