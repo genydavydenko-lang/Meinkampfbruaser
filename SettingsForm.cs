@@ -8,6 +8,7 @@ internal sealed class SettingsForm : Form
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
     private bool _saved;
+    private string _page = "appearance";
     private readonly bool _originalDoh;
     private readonly string _originalProvider;
 
@@ -180,6 +181,7 @@ internal sealed class SettingsForm : Form
 
     private void ShowPage(string page)
     {
+        _page = page;
         _pageHost.Controls.Clear();
         SetNavState(_appearanceNav, page == "appearance");
         SetNavState(_privacyNav, page == "privacy");
