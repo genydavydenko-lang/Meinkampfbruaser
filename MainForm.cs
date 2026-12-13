@@ -28,7 +28,7 @@ public sealed class MainForm : Form
     private readonly Button _newTab = MakeButton("+", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 196, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(31, 34, 41) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 218, WrapContents = false, Padding = new Padding(3, 0, 3, 0), BackColor = Color.FromArgb(31, 34, 41) };
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
@@ -93,7 +93,7 @@ public sealed class MainForm : Form
         }
 
         _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _settingsButton });
-        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(43, 47, 56), Padding = new Padding(12, 8, 12, 6) };
+        var addressFrame = new GradientPanel { Dock = DockStyle.Fill, StartColor = Color.FromArgb(48, 45, 68), EndColor = Color.FromArgb(35, 38, 51), CornerRadius = 13, Padding = new Padding(14, 8, 14, 6), Margin = new Padding(8, 5, 8, 5) };
         addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(addressFrame);
         _addressBar.Controls.Add(_nav);
@@ -102,7 +102,7 @@ public sealed class MainForm : Form
 
     private static Button MakeButton(string text, string tooltip)
     {
-        var button = new Button { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 11), Margin = new Padding(0), Cursor = Cursors.Hand, TabStop = false };
+        var button = new GradientButton { Text = text, Width = 42, Height = 32, StartColor = Color.FromArgb(42, 43, 58), EndColor = Color.FromArgb(30, 32, 44), HoverColor = Color.FromArgb(76, 62, 112), ForeColor = Color.FromArgb(235, 231, 248), Font = new Font("Segoe UI", 11), Margin = new Padding(1), Cursor = Cursors.Hand, TabStop = false, CornerRadius = 10 };
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
         button.AccessibleDescription = tooltip;
@@ -229,6 +229,16 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
 <script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q)});</script></body></html>
 """;
 
+    private static string BuildCustomDohTemplate(string value)
+    {
+        var endpoint = value.Trim();
+        if (endpoint.Contains("{?dns}", StringComparison.Ordinal)) return endpoint;
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("Custom DNS должен быть корректным HTTPS URL.");
+        if (uri.AbsolutePath == "/") return uri.GetLeftPart(UriPartial.Authority) + "/dns-query{?dns}";
+        return endpoint.TrimEnd('/') + "{?dns}";
+    }
+
     private static Task<CoreWebView2Environment> GetEnvironmentAsync(BrowserSettings settings)
     {
         if (_environmentTask is not null) return _environmentTask;
@@ -241,7 +251,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             {
                 "Google" => "https://dns.google/dns-query{?dns}",
                 "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
-                "Custom" => settings.CustomDohUrl.Contains("{?dns}", StringComparison.Ordinal) ? settings.CustomDohUrl : settings.CustomDohUrl.TrimEnd('/') + "/{?dns}",
+                "Custom" => BuildCustomDohTemplate(settings.CustomDohUrl),
                 _ => "https://cloudflare-dns.com/dns-query{?dns}"
             };
             options.AdditionalBrowserArguments = "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
