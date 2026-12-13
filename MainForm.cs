@@ -16,9 +16,9 @@ public sealed class MainForm : Form
         public string Url { get; set; } = string.Empty;
     }
 
-    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly GradientPanel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33), StartColor = Color.FromArgb(31, 28, 46), EndColor = Color.FromArgb(23, 26, 37), CornerRadius = 0 };
     private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
-    private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
+    private readonly GradientPanel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), StartColor = Color.FromArgb(38, 35, 54), EndColor = Color.FromArgb(26, 30, 43), CornerRadius = 0, Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -28,7 +28,7 @@ public sealed class MainForm : Form
     private readonly Button _newTab = MakeButton("+", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 218, WrapContents = false, Padding = new Padding(3, 0, 3, 0), BackColor = Color.FromArgb(31, 34, 41) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 226, WrapContents = false, Padding = new Padding(3, 0, 3, 0), BackColor = Color.Transparent };
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
@@ -143,7 +143,7 @@ public sealed class MainForm : Form
     private async Task CreateTabAsync(string? address = null)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
-        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new GradientButton { Text = "🌐", Width = 150, Height = 31, StartColor = Color.FromArgb(43, 40, 60), EndColor = Color.FromArgb(28, 30, 42), HoverColor = Color.FromArgb(75, 59, 111), CornerRadius = 9, ForeColor = Color.FromArgb(225, 221, 239), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         var tab = new BrowserTab { View = view, Button = tabButton };
@@ -433,11 +433,15 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     private void ApplyTheme()
     {
         var colors = GetThemeColors();
+        _topBar.StartColor = colors.Background;
+        _topBar.EndColor = colors.Panel;
         _topBar.BackColor = colors.Background;
-        _tabStrip.BackColor = colors.Background;
+        _tabStrip.BackColor = Color.Transparent;
         _windowButtons.BackColor = colors.Background;
+        _addressBar.StartColor = colors.Panel;
+        _addressBar.EndColor = colors.Background;
         _addressBar.BackColor = colors.Panel;
-        _nav.BackColor = colors.Panel;
+        _nav.BackColor = Color.Transparent;
         _content.BackColor = colors.Content;
         _address.BackColor = colors.Input;
         _address.ForeColor = colors.Foreground;
