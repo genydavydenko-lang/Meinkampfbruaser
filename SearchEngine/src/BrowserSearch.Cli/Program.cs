@@ -34,8 +34,10 @@ switch (command)
     case "crawl":
         return await CrawlAsync();
     case "index":
+    {
         var seedResult = await SeedAsync();
         return seedResult == 0 ? await CrawlAsync() : seedResult;
+    }
     case "stats":
         return await StatsAsync();
     case "sites":
