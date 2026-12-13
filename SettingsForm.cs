@@ -26,6 +26,7 @@ internal sealed class SettingsForm : Form
     private readonly ComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly CheckBox _doh = new() { Text = "Использовать DNS over HTTPS", AutoSize = true };
     private readonly ComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
+    private readonly TextBox _customDohUrl = new() { Width = 250, Height = 28 };
     private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly Label _dohState = new() { AutoSize = true };
 
@@ -34,7 +35,6 @@ internal sealed class SettingsForm : Form
         _settings = settings;
         _originalTheme = settings.Theme;
         _themePreview = themePreview;
-        _originalTheme = settings.Theme;
         _originalDoh = settings.DohEnabled;
         _originalProvider = settings.DohProvider;
 
@@ -126,14 +126,16 @@ internal sealed class SettingsForm : Form
         _theme.SelectedItem = settings.Theme;
         if (_theme.SelectedIndex < 0) _theme.SelectedItem = "Тёмная";
 
-        _provider.Items.AddRange(new object[] { "Cloudflare", "Google", "Quad9" });
-        _provider.SelectedItem = settings.DohProvider;
+        _provider.Items.AddRange(new object[] { "Cloudflare", "Google", "Quad9", "Свой сервер" });
+        _provider.SelectedItem = settings.DohProvider == "Custom" ? "Свой сервер" : settings.DohProvider;
+        _customDohUrl.Text = settings.CustomDohUrl;
         _protocol.Items.AddRange(new object[] { "HTTPS", "HTTP" });
         _protocol.SelectedItem = settings.DefaultProtocol == "http" ? "HTTP" : "HTTPS";
         if (_provider.SelectedIndex < 0) _provider.SelectedItem = "Cloudflare";
 
         _doh.Checked = settings.DohEnabled;
         _provider.Enabled = _doh.Checked;
+        _customDohUrl.Enabled = _doh.Checked && _provider.SelectedItem?.ToString() == "Свой сервер";
         _theme.SelectedIndexChanged += (_, _) =>
         {
             _settings.Theme = _theme.SelectedItem?.ToString() ?? "Тёмная";
@@ -143,7 +145,12 @@ internal sealed class SettingsForm : Form
         _doh.CheckedChanged += (_, _) =>
         {
             _provider.Enabled = _doh.Checked;
+            _customDohUrl.Enabled = _doh.Checked && _provider.SelectedItem?.ToString() == "Свой сервер";
             UpdateDohState();
+        };
+        _provider.SelectedIndexChanged += (_, _) =>
+        {
+            _customDohUrl.Enabled = _doh.Checked && _provider.SelectedItem?.ToString() == "Свой сервер";
         };
 
         _appearanceNav.Click += (_, _) => ShowPage("appearance");
@@ -154,7 +161,14 @@ internal sealed class SettingsForm : Form
         {
             _settings.Theme = _theme.SelectedItem?.ToString() ?? "Тёмная";
             _settings.DohEnabled = _doh.Checked;
-            _settings.DohProvider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
+            _settings.DohProvider = _provider.SelectedItem?.ToString() == "Свой сервер" ? "Custom" : _provider.SelectedItem?.ToString() ?? "Cloudflare";
+            _settings.CustomDohUrl = _customDohUrl.Text.Trim();
+            if (_settings.DohEnabled && _settings.DohProvider == "Custom" && !IsValidCustomDohUrl(_settings.CustomDohUrl))
+            {
+                MessageBox.Show(this, "Укажи корректный HTTPS URL DNS-сервера. Пример: https://dns.example/dns-query{?dns}",
+                    "Некорректный адрес DNS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             _settings.DefaultProtocol = _protocol.SelectedItem?.ToString() == "HTTP" ? "http" : "https";
             try
             {
@@ -219,14 +233,15 @@ internal sealed class SettingsForm : Form
             _doh.Margin = new Padding(0, 5, 0, 8);
             _doh.Location = new Point(18, 34);
             group.Controls.Add(_doh);
-            AddSettingRow(group, "Поставщик DNS", "Выберите службу DNS over HTTPS.", _provider, 78);
+            AddSettingRow(group, "Поставщик DNS", "Выберите готовую службу или свой сервер.", _provider, 78);
             AddSettingRow(group, "Протокол по умолчанию", "Для адресов без http:// или https://.", _protocol, 164);
+            AddSettingRow(group, "Свой HTTPS-адрес DNS", "Например: https://dns.example/dns-query{?dns}", _customDohUrl, 250);
             _dohState.ForeColor = _muted;
             _dohState.MaximumSize = new Size(510, 0);
             _dohState.Margin = new Padding(0, 12, 0, 0);
-            _dohState.Location = new Point(18, 242);
+            _dohState.Location = new Point(18, 338);
             group.Controls.Add(_dohState);
-            group.Height = 280;
+            group.Height = 380;
             group.Location = new Point(0, 94);
             content.Controls.Add(group);
 
@@ -240,7 +255,7 @@ internal sealed class SettingsForm : Form
                 Font = new Font("Segoe UI", 9),
                 Margin = new Padding(2, 2, 2, 0)
             };
-            note.Location = new Point(2, 388);
+            note.Location = new Point(2, 488);
             content.Controls.Add(note);
         }
         else
@@ -335,6 +350,12 @@ internal sealed class SettingsForm : Form
         row.Controls.Add(hint);
         row.Controls.Add(input);
         parent.Controls.Add(row);
+    }
+
+    private static bool IsValidCustomDohUrl(string value)
+    {
+        if (!Uri.TryCreate(value.Replace("{?dns}", ""), UriKind.Absolute, out var uri)) return false;
+        return uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(uri.Host);
     }
 
     private void UpdateDohState()
@@ -441,6 +462,12 @@ internal sealed class SettingsForm : Form
         else if (control is Label label)
         {
             label.ForeColor = label == _dohState || Equals(label.Tag, "muted") ? _muted : Equals(label.Tag, "accent") ? _accent : _text;
+        }
+        else if (control is TextBox textBox)
+        {
+            textBox.BackColor = _window.R > 100 ? Color.White : Color.FromArgb(48, 43, 61);
+            textBox.ForeColor = _text;
+            textBox.BorderStyle = BorderStyle.FixedSingle;
         }
         else if (control is CheckBox check)
         {
