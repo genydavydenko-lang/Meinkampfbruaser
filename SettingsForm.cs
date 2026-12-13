@@ -53,12 +53,14 @@ internal sealed class SettingsForm : Form
             Dock = DockStyle.Left,
             Width = 205,
             BackColor = _sidebar,
+            Tag = "sidebar",
             Padding = new Padding(12, 16, 12, 12)
         };
 
         var brand = new Label
         {
             Text = "BROWSER",
+            Tag = "accent",
             Dock = DockStyle.Top,
             Height = 48,
             Font = new Font("Segoe UI Semibold", 13),
@@ -74,6 +76,7 @@ internal sealed class SettingsForm : Form
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = _sidebar,
+            Tag = "sidebar",
             Padding = new Padding(0, 10, 0, 0)
         };
 
@@ -88,6 +91,7 @@ internal sealed class SettingsForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = _window,
+            Tag = "main",
             Padding = new Padding(30, 25, 30, 18)
         };
         main.Controls.Add(_pageHost);
@@ -97,6 +101,7 @@ internal sealed class SettingsForm : Form
             Dock = DockStyle.Bottom,
             Height = 66,
             BackColor = Color.White,
+            Tag = "footer",
             Padding = new Padding(20, 12, 24, 10)
         };
         footer.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = _border });
@@ -421,10 +426,8 @@ internal sealed class SettingsForm : Form
     {
         if (control is Panel panel)
         {
-            if (panel == _pageHost) panel.BackColor = _window;
-            else if (panel == _sidebar) panel.BackColor = _sidebar;
-            else if (panel == _main) panel.BackColor = _window;
-            else if (panel == _footer) panel.BackColor = _sidebar;
+            if (panel == _pageHost || Equals(panel.Tag, "main")) panel.BackColor = _window;
+            else if (Equals(panel.Tag, "sidebar") || Equals(panel.Tag, "footer")) panel.BackColor = _sidebar;
             else panel.BackColor = Color.FromArgb(
                 Math.Min(255, _window.R + (_window.R > 100 ? 7 : 14)),
                 Math.Min(255, _window.G + (_window.R > 100 ? 7 : 14)),
@@ -437,7 +440,7 @@ internal sealed class SettingsForm : Form
         }
         else if (control is Label label)
         {
-            label.ForeColor = label == _dohState || Equals(label.Tag, "muted") ? _muted : _text;
+            label.ForeColor = label == _dohState || Equals(label.Tag, "muted") ? _muted : Equals(label.Tag, "accent") ? _accent : _text;
         }
         else if (control is CheckBox check)
         {
