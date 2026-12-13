@@ -6,15 +6,18 @@ internal sealed class SettingsForm : Form
 {
     private readonly BrowserSettings _settings;
     private readonly string _originalTheme;
+    private readonly Action? _themePreview;
+    private bool _saved;
+    private readonly string _originalTheme;
     private readonly bool _originalDoh;
     private readonly string _originalProvider;
 
-    private readonly Color _window = Color.FromArgb(248, 249, 251);
-    private readonly Color _sidebar = Color.FromArgb(242, 243, 246);
-    private readonly Color _border = Color.FromArgb(222, 225, 231);
-    private readonly Color _text = Color.FromArgb(32, 35, 42);
-    private readonly Color _muted = Color.FromArgb(103, 109, 120);
-    private readonly Color _accent = Color.FromArgb(91, 76, 190);
+    private Color _window = Color.FromArgb(248, 249, 251);
+    private Color _sidebar = Color.FromArgb(242, 243, 246);
+    private Color _border = Color.FromArgb(222, 225, 231);
+    private Color _text = Color.FromArgb(32, 35, 42);
+    private Color _muted = Color.FromArgb(103, 109, 120);
+    private Color _accent = Color.FromArgb(91, 76, 190);
 
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly Button _appearanceNav;
@@ -23,11 +26,14 @@ internal sealed class SettingsForm : Form
     private readonly ComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly CheckBox _doh = new() { Text = "Использовать DNS over HTTPS", AutoSize = true };
     private readonly ComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
+    private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly Label _dohState = new() { AutoSize = true };
 
-    public SettingsForm(BrowserSettings settings)
+    public SettingsForm(BrowserSettings settings, Action? themePreview = null)
     {
         _settings = settings;
+        _originalTheme = settings.Theme;
+        _themePreview = themePreview;
         _originalTheme = settings.Theme;
         _originalDoh = settings.DohEnabled;
         _originalProvider = settings.DohProvider;
@@ -117,10 +123,18 @@ internal sealed class SettingsForm : Form
 
         _provider.Items.AddRange(new object[] { "Cloudflare", "Google", "Quad9" });
         _provider.SelectedItem = settings.DohProvider;
+        _protocol.Items.AddRange(new object[] { "HTTPS", "HTTP" });
+        _protocol.SelectedItem = settings.DefaultProtocol == "http" ? "HTTP" : "HTTPS";
         if (_provider.SelectedIndex < 0) _provider.SelectedItem = "Cloudflare";
 
         _doh.Checked = settings.DohEnabled;
         _provider.Enabled = _doh.Checked;
+        _theme.SelectedIndexChanged += (_, _) =>
+        {
+            _settings.Theme = _theme.SelectedItem?.ToString() ?? "Тёмная";
+            ApplyDialogTheme();
+            _themePreview?.Invoke();
+        };
         _doh.CheckedChanged += (_, _) =>
         {
             _provider.Enabled = _doh.Checked;
@@ -136,9 +150,11 @@ internal sealed class SettingsForm : Form
             _settings.Theme = _theme.SelectedItem?.ToString() ?? "Тёмная";
             _settings.DohEnabled = _doh.Checked;
             _settings.DohProvider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
+            _settings.DefaultProtocol = _protocol.SelectedItem?.ToString() == "HTTP" ? "http" : "https";
             try
             {
                 _settings.Save();
+                _saved = true;
                 DialogResult = DialogResult.OK;
                 Close();
             }
@@ -152,6 +168,15 @@ internal sealed class SettingsForm : Form
 
         ShowPage("appearance");
         UpdateDohState();
+        FormClosing += (_, _) =>
+        {
+            if (!_saved)
+            {
+                _settings.Theme = _originalTheme;
+                _themePreview?.Invoke();
+            }
+        };
+        ApplyDialogTheme();
     }
 
     private void ShowPage(string page)
@@ -164,7 +189,8 @@ internal sealed class SettingsForm : Form
         var content = new Panel
         {
             Dock = DockStyle.Top,
-            AutoSize = true,
+            Height = 520,
+            Width = _pageHost.ClientSize.Width - 24,
             BackColor = _window,
             Padding = new Padding(0, 0, 8, 12)
         };
@@ -174,7 +200,9 @@ internal sealed class SettingsForm : Form
         {
             AddHeader(content, "Внешний вид", "Настройте внешний вид браузера.");
             var group = MakeGroup("Тема");
-            AddSettingRow(group, "Цветовая схема", "Изменяет оформление браузера и стартовой страницы.", _theme);
+            group.Height = 150;
+            AddSettingRow(group, "Цветовая схема", "Изменяет оформление браузера и стартовой страницы.", _theme, 42);
+            group.Location = new Point(0, 94);
             content.Controls.Add(group);
         }
         else if (page == "privacy")
@@ -184,12 +212,17 @@ internal sealed class SettingsForm : Form
             _doh.ForeColor = _text;
             _doh.Font = new Font("Segoe UI", 9.5f);
             _doh.Margin = new Padding(0, 5, 0, 8);
+            _doh.Location = new Point(18, 34);
             group.Controls.Add(_doh);
-            AddSettingRow(group, "Поставщик DNS", "Выберите службу, которая будет обрабатывать DNS-запросы.", _provider);
+            AddSettingRow(group, "Поставщик DNS", "Выберите службу DNS over HTTPS.", _provider, 78);
+            AddSettingRow(group, "Протокол по умолчанию", "Для адресов без http:// или https://.", _protocol, 164);
             _dohState.ForeColor = _muted;
             _dohState.MaximumSize = new Size(510, 0);
             _dohState.Margin = new Padding(0, 12, 0, 0);
+            _dohState.Location = new Point(18, 242);
             group.Controls.Add(_dohState);
+            group.Height = 280;
+            group.Location = new Point(0, 94);
             content.Controls.Add(group);
 
             var note = new Label
@@ -201,6 +234,7 @@ internal sealed class SettingsForm : Form
                 Font = new Font("Segoe UI", 9),
                 Margin = new Padding(2, 2, 2, 0)
             };
+            note.Location = new Point(2, 388);
             content.Controls.Add(note);
         }
         else
@@ -216,28 +250,34 @@ internal sealed class SettingsForm : Form
                 Font = new Font("Segoe UI", 9.5f),
                 Margin = new Padding(0, 4, 0, 4)
             });
+            group.Location = new Point(0, 94);
             content.Controls.Add(group);
         }
     }
 
     private void AddHeader(Control parent, string title, string subtitle)
     {
-        parent.Controls.Add(new Label
+        var heading = new Label
         {
             Text = title,
             AutoSize = true,
             ForeColor = _text,
             Font = new Font("Segoe UI Semibold", 21),
             Margin = new Padding(0, 0, 0, 3)
-        });
-        parent.Controls.Add(new Label
+        };
+        heading.Location = new Point(0, 0);
+        parent.Controls.Add(heading);
+        var subheading = new Label
         {
             Text = subtitle,
             AutoSize = true,
             ForeColor = _muted,
             Font = new Font("Segoe UI", 9.5f),
             Margin = new Padding(0, 0, 0, 22)
-        });
+        };
+        subheading.Location = new Point(2, 46);
+        subheading.ForeColor = _muted;
+        parent.Controls.Add(subheading);
     }
 
     private GroupBox MakeGroup(string title) => new()
@@ -247,16 +287,17 @@ internal sealed class SettingsForm : Form
         Font = new Font("Segoe UI Semibold", 10),
         BackColor = Color.White,
         Width = 590,
-        Height = 205,
+        Height = 260,
         Padding = new Padding(16, 18, 16, 12),
         Margin = new Padding(0, 0, 0, 18),
         Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
     };
 
-    private void AddSettingRow(Control parent, string title, string description, Control input)
+    private void AddSettingRow(Control parent, string title, string description, Control input, int top)
     {
         var row = new Panel
         {
+            Location = new Point(18, top),
             Width = 540,
             Height = 76,
             BackColor = Color.White,
@@ -335,10 +376,84 @@ internal sealed class SettingsForm : Form
         return button;
     }
 
+    private void ApplyDialogTheme()
+    {
+        var theme = _settings.Theme;
+        if (theme == "Системная")
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+                theme = Convert.ToInt32(key?.GetValue("AppsUseLightTheme", 1)) == 0 ? "Тёмная" : "Светлая";
+            }
+            catch { theme = "Светлая"; }
+        }
+        (_window, _sidebar, _border, _text, _muted, _accent) = theme switch
+        {
+            "Светлая" => (Color.FromArgb(245,247,251), Color.FromArgb(235,238,244), Color.FromArgb(220,224,232), Color.FromArgb(32,35,43), Color.FromArgb(105,111,123), Color.FromArgb(91,76,190)),
+            "Фиолетовая" => (Color.FromArgb(27,21,41), Color.FromArgb(35,27,52), Color.FromArgb(77,61,105), Color.FromArgb(244,239,255), Color.FromArgb(179,166,202), Color.FromArgb(177,139,255)),
+            _ => (Color.FromArgb(24,26,33), Color.FromArgb(30,32,41), Color.FromArgb(62,65,78), Color.FromArgb(231,232,240), Color.FromArgb(157,160,174), Color.FromArgb(166,139,250))
+        };
+        BackColor = _window;
+        ForeColor = _text;
+        _pageHost.BackColor = _window;
+        foreach (Control control in Controls) ApplyControlColors(control);
+        foreach (var button in new[] { _appearanceNav, _privacyNav, _aboutNav })
+        {
+            var selected = button == (_appearanceNav.BackColor == _accent ? _appearanceNav : _privacyNav.BackColor == _accent ? _privacyNav : _aboutNav);
+            button.BackColor = selected ? Color.FromArgb(
+                Math.Min(255, _accent.R + (_window.R > 100 ? 135 : 20)),
+                Math.Min(255, _accent.G + (_window.R > 100 ? 135 : 20)),
+                Math.Min(255, _accent.B + (_window.R > 100 ? 135 : 20))) : _sidebar;
+            button.ForeColor = selected ? _accent : _text;
+        }
+        foreach (var combo in new[] { _theme, _provider, _protocol })
+        {
+            combo.BackColor = theme == "Светлая" ? Color.White : Color.FromArgb(48, 43, 61);
+            combo.ForeColor = _text;
+        }
+    }
+
+    private void ApplyControlColors(Control control)
+    {
+        if (control is Panel panel)
+        {
+            if (panel == _pageHost) panel.BackColor = _window;
+            else if (panel == _sidebar) panel.BackColor = _sidebar;
+            else if (panel == _main) panel.BackColor = _window;
+            else if (panel == _footer) panel.BackColor = _sidebar;
+            else panel.BackColor = Color.FromArgb(
+                Math.Min(255, _window.R + (_window.R > 100 ? 7 : 14)),
+                Math.Min(255, _window.G + (_window.R > 100 ? 7 : 14)),
+                Math.Min(255, _window.B + (_window.R > 100 ? 7 : 14)));
+        }
+        else if (control is GroupBox group)
+        {
+            group.BackColor = _window;
+            group.ForeColor = _text;
+        }
+        else if (control is Label label)
+        {
+            label.ForeColor = label == _dohState ? _muted : _text;
+        }
+        else if (control is CheckBox check)
+        {
+            check.ForeColor = _text;
+            check.BackColor = Color.Transparent;
+        }
+        else if (control is Button button)
+        {
+            if (button == _appearanceNav || button == _privacyNav || button == _aboutNav) { }
+            else if (button.Text == "Сохранить") { button.BackColor = _accent; button.ForeColor = Color.White; }
+            else { button.BackColor = _sidebar; button.ForeColor = _text; }
+        }
+        foreach (Control child in control.Controls) ApplyControlColors(child);
+    }
+
     private void StyleCombo(ComboBox? combo)
     {
         if (combo is null) return;
-        combo.BackColor = Color.White;
+        combo.BackColor = _window.R > 100 ? Color.White : Color.FromArgb(48, 43, 61);
         combo.ForeColor = _text;
         combo.Font = new Font("Segoe UI", 9.5f);
         combo.FlatStyle = FlatStyle.Standard;
