@@ -10,6 +10,8 @@ on:
       - 'build.bat'
       - 'Search/**'
       - 'SearchEngine/**'
+      - 'Diagnostics/**'
+      - 'docs/DIAGNOSTICS.md'
       - '.github/workflows/browser-check.yml'
   pull_request:
     paths:
