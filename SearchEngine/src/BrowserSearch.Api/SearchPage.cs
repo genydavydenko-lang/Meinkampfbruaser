@@ -12,10 +12,6 @@ public static class SearchPage
           color-scheme: light dark;
           --bg: #14161c; --fg: #f0f1f5; --muted: #a4a8b5; --line: #343946;\n          --accent: #91b9ff; --panel: #20232c;
         }
-        @media (prefers-color-scheme: dark) {
-          :root { --bg: #16181c; --fg: #e8eaed; --muted: #9aa0a6; --line: #2c2f33;
-                  --accent: #8ab4f8; --panel: #1e2025; }
-        }
         * { box-sizing: border-box; }
         body { margin: 0; padding: 30px 18px 64px; background: radial-gradient(ellipse at 50% 0%, #272d3b 0%, #191c24 42%, #121419 100%); color: var(--fg);
                font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
@@ -23,9 +19,11 @@ public static class SearchPage
         h1 { font-size: 22px; margin: 0 0 16px; font-weight: 600; }
         form { display: flex; gap: 8px; margin: 0 0 20px; }
         input[type=search] { flex: 1; padding: 10px 12px; font-size: 16px; color: var(--fg);
-               background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-        button { padding: 10px 18px; font-size: 15px; border: 0; border-radius: 8px;
-               background: var(--accent); color: #fff; cursor: pointer; }
+               background: var(--panel); border: 1px solid var(--line); border-radius: 13px; transition: border-color .16s, box-shadow .16s; }
+        input[type=search]:focus { outline: none; border-color: #8baeff; box-shadow: 0 0 0 3px #8baeff22; }
+        button { padding: 10px 20px; font-size: 15px; border: 1px solid #9dbbff55; border-radius: 13px;
+               background: linear-gradient(135deg,#83aef7,#668edb); color: #101725; font-weight: 600; cursor: pointer; box-shadow: 0 5px 18px #547cc533; }
+        button:hover { filter: brightness(1.09); transform: translateY(-1px); }
         .summary { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
         .notice { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
                padding: 10px 12px; margin: 0 0 16px; font-size: 14px; }
