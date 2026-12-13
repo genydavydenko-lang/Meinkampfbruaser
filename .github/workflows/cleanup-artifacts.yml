@@ -1,4 +1,4 @@
-name: One-time artifact cleanup
+name: Cleanup old workflow artifacts
 
 on:
   push:
@@ -7,6 +7,17 @@ on:
     paths:
       - '.github/workflows/cleanup-artifacts.yml'
   workflow_dispatch:
+    inputs:
+      keep_latest:
+        description: Number of newest artifacts to keep for each artifact name
+        required: true
+        default: '1'
+        type: string
+      dry_run:
+        description: Only show what would be deleted
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   actions: write
@@ -14,19 +25,62 @@ permissions:
 
 jobs:
   cleanup:
+    name: Keep newest artifacts and remove older duplicates
     runs-on: ubuntu-latest
     steps:
-      - name: Delete existing workflow artifacts
+      - name: Clean up old artifacts
+        uses: actions/github-script@v7
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api --paginate "/repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[].id' |
-          while read -r artifact_id; do
-            [ -n "$artifact_id" ] || continue
-            echo "Deleting artifact $artifact_id"
-            gh api --method DELETE "/repos/$GH_REPO/actions/artifacts/$artifact_id"
-          done
-          echo "Artifact cleanup completed."
+          KEEP_LATEST: ${{ inputs.keep_latest || '1' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        with:
+          script: |
+            const keepLatest = Math.max(1, Number(process.env.KEEP_LATEST) || 1);
+            const dryRun = process.env.DRY_RUN === 'true';
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100
+              }
+            );
+
+            const byName = new Map();
+            for (const artifact of artifacts) {
+              if (artifact.expired) continue;
+              const group = byName.get(artifact.name) || [];
+              group.push(artifact);
+              byName.set(artifact.name, group);
+            }
+
+            let deleted = 0;
+            let preserved = 0;
+            for (const [name, group] of byName.entries()) {
+              group.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+              const keep = group.slice(0, keepLatest);
+              const remove = group.slice(keepLatest);
+              preserved += keep.length;
+              core.info(`KEEP ${name}: ${keep.map(a => a.id).join(', ')}`);
+              for (const artifact of remove) {
+                core.info(`${dryRun ? 'WOULD DELETE' : 'DELETE'} ${name} #${artifact.id} (${artifact.size_in_bytes} bytes, created ${artifact.created_at})`);
+                if (!dryRun) {
+                  await github.rest.actions.deleteArtifact({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    artifact_id: artifact.id
+                  });
+                  deleted++;
+                }
+              }
+            }
+
+            core.summary
+              .addHeading('Artifact cleanup')
+              .addTable([
+                [{data: 'Mode', header: true}, {data: 'Artifacts scanned', header: true}, {data: 'Preserved', header: true}, {data: 'Deleted', header: true}],
+                [dryRun ? 'Dry run' : 'Delete', String(artifacts.length), String(preserved), String(deleted)]
+              ])
+              .addRaw(`Kept up to ${keepLatest} newest artifact(s) for each artifact name.`)
+              .write();
+            core.info(`Finished. Preserved ${preserved}; deleted ${deleted}.`);
