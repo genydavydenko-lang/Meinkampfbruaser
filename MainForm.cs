@@ -117,7 +117,11 @@ public sealed class MainForm : Form
 
     private sealed class GradientPanel : Panel
     {
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Color StartColor { get; set; } = Color.FromArgb(30, 32, 40);
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Color EndColor { get; set; } = Color.FromArgb(18, 20, 26);
         protected override void OnPaintBackground(PaintEventArgs e)
         {
@@ -128,8 +132,14 @@ public sealed class MainForm : Form
 
     private sealed class RoundedButton : Button
     {
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int CornerRadius { get; set; } = 9;
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Color GradientStart { get; set; } = Color.FromArgb(65, 72, 88);
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Color GradientEnd { get; set; } = Color.FromArgb(42, 47, 60);
 
         public RoundedButton()
@@ -294,12 +304,50 @@ public sealed class MainForm : Form
 
     private const string StartPageHtml = """
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Поиск</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
-main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid #444052;border-radius:17px;background:#242632;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
-</style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
-<script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q)});</script></body></html>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;height:100%}
+body{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif}
+main{width:min(720px,88vw);margin-top:-7vh;text-align:center}
+.mark{font-size:30px;color:#b59aff;margin-bottom:20px;text-shadow:0 0 28px #a98bff66}
+h1{font-size:36px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}
+form{height:62px;border:1px solid #444052;border-radius:19px;background:linear-gradient(135deg,#292b39,#222430);display:flex;align-items:center;padding:0 19px;box-shadow:0 14px 44px #0006;transition:border-color .18s,box-shadow .18s}
+form:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff25,0 14px 44px #0006}
+form span{color:#aaa2bd;font-size:23px;margin-right:13px}
+input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:17px 'Segoe UI',sans-serif}
+input::placeholder{color:#9293a3}
+button{border:0;border-radius:13px;padding:11px 20px;margin-left:12px;background:linear-gradient(135deg,#b59aff,#8069d7);color:#171321;font:600 15px 'Segoe UI',sans-serif;cursor:pointer;box-shadow:0 5px 22px #8d75e544}
+button:hover{filter:brightness(1.09);transform:translateY(-1px)}
+.hint{color:#898b9a;font-size:13px;margin-top:18px}
+@media(max-width:560px){h1{font-size:28px}form{padding:0 12px}button{padding:10px 13px}}
+</style>
+</head>
+<body>
+<main>
+<div class="mark">✧</div>
+<h1>Поиск рядом</h1>
+<form id="searchForm">
+<span>⌕</span>
+<input id="query" autofocus autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта">
+<button type="submit">Найти</button>
+</form>
+<div class="hint">Введите адрес сайта или поисковый запрос</div>
+</main>
+<script>
+document.getElementById('searchForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  const query=document.getElementById('query').value.trim();
+  if(query && window.chrome && window.chrome.webview)
+    window.chrome.webview.postMessage('search:'+query);
+});
+</script>
+</body>
+</html>
 """;
 
     private static Task<CoreWebView2Environment> GetEnvironmentAsync()
