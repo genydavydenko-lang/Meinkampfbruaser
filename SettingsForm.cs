@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 
 namespace Browser;
 
@@ -86,6 +87,12 @@ internal sealed class SettingsForm : Form
         nav.Controls.AddRange(new Control[] { _appearanceNav, _privacyNav, _aboutNav });
         sidebar.Controls.Add(nav);
         sidebar.Controls.Add(brand);
+        sidebar.Paint += (_, e) =>
+        {
+            using var brush = new LinearGradientBrush(sidebar.ClientRectangle,
+                Color.FromArgb(48, 34, 72), Color.FromArgb(29, 27, 43), 35f);
+            e.Graphics.FillRectangle(brush, sidebar.ClientRectangle);
+        };
 
         var main = new Panel
         {
@@ -105,6 +112,12 @@ internal sealed class SettingsForm : Form
             Padding = new Padding(20, 12, 24, 10)
         };
         footer.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = _border });
+        footer.Paint += (_, e) =>
+        {
+            using var brush = new LinearGradientBrush(footer.ClientRectangle,
+                Color.FromArgb(37, 31, 52), Color.FromArgb(27, 27, 39), 0f);
+            e.Graphics.FillRectangle(brush, footer.ClientRectangle);
+        };
 
         var save = MakeActionButton("Сохранить", true);
         var cancel = MakeActionButton("Отмена", false);
@@ -196,6 +209,7 @@ internal sealed class SettingsForm : Form
             }
         };
         ApplyDialogTheme();
+        ApplyRoundedTree(this);
     }
 
     private void ShowPage(string page)
@@ -274,6 +288,37 @@ internal sealed class SettingsForm : Form
             group.Location = new Point(0, 94);
             content.Controls.Add(group);
         }
+
+        ApplyRoundedTree(content);
+    }
+
+    private static void ApplyRoundedTree(Control parent)
+    {
+        foreach (Control control in parent.Controls)
+        {
+            if (control is Button) ApplyRoundedRegion(control, 12);
+            else if (control is GroupBox) ApplyRoundedRegion(control, 16);
+            else if (control is TextBox or ComboBox) ApplyRoundedRegion(control, 9);
+            ApplyRoundedTree(control);
+        }
+    }
+
+    private static void ApplyRoundedRegion(Control control, int radius)
+    {
+        void UpdateRegion()
+        {
+            if (control.Width < 2 || control.Height < 2) return;
+            var diameter = radius * 2;
+            using var path = new GraphicsPath();
+            path.AddArc(0, 0, diameter, diameter, 180, 90);
+            path.AddArc(control.Width - diameter, 0, diameter, diameter, 270, 90);
+            path.AddArc(control.Width - diameter, control.Height - diameter, diameter, diameter, 0, 90);
+            path.AddArc(0, control.Height - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            control.Region = new Region(path);
+        }
+        UpdateRegion();
+        control.Resize += (_, _) => UpdateRegion();
     }
 
     private void AddHeader(Control parent, string title, string subtitle)
