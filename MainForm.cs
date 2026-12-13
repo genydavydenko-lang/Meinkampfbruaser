@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Text.Json;
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -159,16 +160,25 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
+            core.WebMessageReceived += (_, e) =>
+            {
+                try
+                {
+                    using var message = JsonDocument.Parse(e.WebMessageAsJson);
+                    var root = message.RootElement;
+                    if (root.TryGetProperty("type", out var type) &&
+                        type.GetString() == "search" &&
+                        root.TryGetProperty("query", out var queryElement))
+                    {
+                        var query = queryElement.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(query))
+                            core.Navigate(BuildSearchUrl(query));
+                    }
+                }
+                catch (JsonException) { }
+            };
             core.NavigationStarting += (_, e) =>
             {
-                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var requested) &&
-                    requested.Scheme.Equals("browser-search", StringComparison.OrdinalIgnoreCase))
-                {
-                    e.Cancel = true;
-                    var query = Uri.UnescapeDataString(requested.AbsolutePath.TrimStart('/'));
-                    core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query));
-                    return;
-                }
                 tab.Url = e.Uri;
                 if (_active == tab) SetAddress(e.Uri);
             };
@@ -213,7 +223,7 @@ public sealed class MainForm : Form
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
 main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid #444052;border-radius:17px;background:#242632;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
 </style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
-<script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)location.href='browser-search://query/'+encodeURIComponent(q)});</script></body></html>
+<script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)window.chrome.webview.postMessage({type:'search',query:q})});</script></body></html>
 """;
 
     private static Task<CoreWebView2Environment> GetEnvironmentAsync()
@@ -284,7 +294,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         else if (value.Contains('.') && !value.Contains(' '))
             core.Navigate("https://" + value);
         else
-            core.Navigate("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(value));
+            core.Navigate(BuildSearchUrl(value));
     }
 
     private void GoHome()
@@ -359,6 +369,9 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         _forward.Enabled = core?.CanGoForward ?? false;
         _reload.Enabled = core is not null;
     }
+
+    private static string BuildSearchUrl(string query) =>
+        "https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query);
 
     private static string ResolveAddress(string value) =>
         value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
