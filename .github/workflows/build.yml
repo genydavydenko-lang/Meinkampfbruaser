@@ -1,4 +1,4 @@
-name: Windows build
+name: Windows browser build
 
 on:
   push:
@@ -32,14 +32,6 @@ jobs:
       - name: Package
         shell: pwsh
         run: Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath ./artifacts/browser-win-x64.zip -Force
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-win-x64
-          path: ./artifacts/browser-win-x64.zip
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Publish latest download
         if: github.event_name != 'pull_request'
