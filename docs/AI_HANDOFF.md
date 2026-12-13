@@ -1,75 +1,144 @@
 # AI handoff
 
-Shared coordination file for all coding agents.
+Shared coordination file for all coding agents. Read with `docs/PROJECT_STATUS.md`.
+
+Updated: 2026-12-11, Freebuff.
 
 ## Read first
 
 1. `README.md`
 2. `docs/PROJECT_STATUS.md`
 3. This file
+4. `docs/ARCHITECTURE.md` (search engine design)
+5. `NOTES/README.md` (per-agent notes)
 
 ## Non-negotiable project rules
 
 - Do not add a temporary product name or branding to the GUI. The product name is undecided.
 - Preserve the C# WinForms + WebView2 baseline unless the owner explicitly approves an architecture change.
-- Prefer small, reviewable commits.
-- Inspect the latest file before editing it. Never overwrite another agent's newer work blindly.
+- Never use Google, DuckDuckGo, Bing, Brave, SearXNG or another external engine as a search source, not even as a fallback.
+- Do not run the crawler inside the browser process. Do not index pages while a search query is handled.
+- Do not break tabs, the address bar, custom chrome, Smart Sleep, GPU acceleration or WebView2 SmartScreen.
+- Admin endpoints require a token. The API binds to `127.0.0.1` only.
+- No secrets in the repository. Tokens come from environment variables.
+- Never present demo data as real search results.
 - Never claim a build or feature works without CI or a reproducible test.
-- Avoid background polling, telemetry, animations and optional services unless required.
-- Do not disable browser security or GPU acceleration as a generic optimization.
-- Keep user-facing instructions in README.md; keep technical status here and in PROJECT_STATUS.md.
+- Prefer small, reviewable commits. Inspect the latest file before editing.
+- Avoid background polling, telemetry, animations and optional services.
 
 ## Current baseline
 
-- Windows desktop browser prototype.
-- C# WinForms + Microsoft Edge WebView2 Runtime (Chromium).
-- .NET 10, x64; CI publish is self-contained so end users do not need to install .NET separately.
-- Shared WebView2 Environment/profile.
-- Basic navigation and tabs.
-- Custom frameless window chrome, compact hover-responsive tab strip, separate address row, favicon/title tab labels, close active/all tabs.
-- Local custom new-tab page.
-- Text search currently routes to DuckDuckGo as a temporary non-Google fallback; this is NOT a project-owned search engine.
-- Best-effort inactive-tab suspension.
-- CI is configured to publish a self-contained ZIP artifact named `browser-win-x64` after a successful build. WebView2 Evergreen Runtime remains an external prerequisite.
+- Windows desktop browser prototype: C# WinForms + WebView2, .NET 10, x64.
+- Custom frameless window chrome, compact tab strip, separate address row, local new-tab page.
+- Text search uses the project's own backend on `127.0.0.1:5180`. The browser starts `search\browsersearch-api.exe` on the first query and stops it on exit. No external engine is used.
+- Best-effort inactive-tab suspension; not media-aware.
+- Search backend: stages C and D are done on the agent branch. The API serves the local index on `127.0.0.1:5180`. The browser does not use it yet.
 
-## Important limitations
+## Audit baseline
 
-- Media-aware suspension is not implemented. Never suspend a tab known to be playing audio/video.
-- Site Pool is not implemented.
-- Unified View is not implemented.
-- No custom domain reputation/security layer is implemented.
-- Architecture/design specification is expected from the project owner.
+- Audit commit: `7af11575bc461323e984e372de1c1ffe4eb97163` on `main`, branch `freebuff/91802d4502b2341bd93d5b86`.
+- Main later moved to `3c5d3e6` (`Refine tab strip ordering and active tab styling`), where Google was replaced by DuckDuckGo. Both findings are correct for their own commit.
+- Always state the commit SHA when you report an audit. The branch moves.
 
-## Agent work log
+## Search engine plan
 
-### ChatGPT — 2026-12-11
+| Stage | Scope | State |
+| --- | --- | --- |
+| A | repository audit | done |
+| B | architecture | done, approved |
+| C | storage, crawler, indexer, tests | done |
+| D | Search API, BM25F, typos, HTML page | done |
+| E | browser integration, remove DuckDuckGo | done |
+| F | full audit of the current version and small corrections | done |
+| F | tests, docs, CI | partial: docs, `docs/API.md`, backend CI and branch browser CI done; real index not crawled |
 
-- Removed temporary visible branding from the main window and runtime profile folder.
-- Changed namespace and output assembly identity to neutral `Browser`.
-- Added README, project status and shared handoff documentation.
-- Added best-effort resume-on-tab-selection.
-- Inspected CI failure for commit `55c0809`: Program.cs could not resolve MainForm in that intermediate commit snapshot. The final source files currently show the same `Browser` namespace; a fresh CI run must verify the latest commit.
-- Added workflow packaging plan: publish Windows x64 and upload a ZIP artifact.
-- Next: verify CI, fix compile errors, then ask owner to run a manual smoke test.
+Owner decisions:
 
-### ChatGPT — 2026-12-11 (distribution update)
+- Backend runs locally on the user machine, loopback only, started on demand and stopped with the browser.
+- SQLite file lives in `%LOCALAPPDATA%\BrowserSearch`, not next to the executable.
+- Start sites (12): `ru.wikipedia.org`, `en.wikipedia.org`, `developer.mozilla.org`, `learn.microsoft.com`, `docs.python.org`, `docs.github.com`, `www.rfc-editor.org`, `www.w3.org`, `www.loc.gov`, `www.gutenberg.org`, `archive.org`, `www.nasa.gov`.
+- First run limits: 2000 documents total, 2 concurrent downloads, at most 1 request per second per host, crawl depth 2.
+- robots.txt is checked for every URL before fetching.
 
-- Changed Windows x64 publishing from framework-dependent to self-contained. End users no longer need to install .NET 10 Desktop Runtime separately.
-- Updated README and local build script. WebView2 Runtime remains required.
-- SmartScreen warnings cannot be safely disabled from app code; trusted code signing and publisher reputation are the legitimate route.
+## Stage C handoff (Freebuff)
 
-### For other agents
+Done on branch `freebuff/91802d4502b2341bd93d5b86`.
 
-Append a dated section with agent name, commit SHA, files changed, implementation summary, actual test/build result, known issues and next handoff.
+- `SearchEngine/src/BrowserSearch.Storage` — SQLite schema (`documents`, `document_text`, `terms`, `postings`, `simhash_buckets`, `crawl_queue`, `crawl_history`, `sites`, `settings`). Call `SqliteStore.InitializeAsync()` before any work.
+- `SearchEngine/src/BrowserSearch.Crawl` — robots parser with `*`/`$`, crawl-delay and sitemap; robots cache blocks the site when the file cannot be read; sitemap and sitemapindex parsing; HTTP fetcher with manual redirects, 8 MB body cap, retries; `Crawler` worker loop; `CrawlSeeder`.
+- `SearchEngine/src/BrowserSearch.Index` — AngleSharp extraction, normalization, unicode tokenizer, ru/en detector, SimHash, posting writer.
+- `SearchEngine/src/BrowserSearch.Cli` — `seed`, `crawl`, `stats`, `sites`; flags `--db`, `--host`, `--max-docs`, `--workers`, `--depth`, `--delay-ms`, `--sitemap-urls`.
+- Tests: `cd SearchEngine && dotnet test tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj` → 29 passed.
+- Live check: crawl of `www.w3.org` indexed 4 documents, 1032 terms, no failures.
 
+Rules that matter for stage D:
 
-### ChatGPT — 2026-12-11 (custom browser chrome)
+- Search happens only over the local index; never call an external engine.
+- BM25F weights: title 3.0, URL 2.0, description 1.5, body 1.0; k1 1.2, b 0.75.
+- `postings` already stores per-field term frequencies and `document_text` stores field lengths. `documents.doc_count` counterpart is `terms.doc_count`.
+- Admin API must bind to `127.0.0.1` and require `X-Admin-Token` from `BROWSERSEARCH_ADMIN_TOKEN`.
+- The browser must not start the crawler. Start the backend as a separate process on demand.
+- Do not change tab behavior, Smart Sleep, GPU or SmartScreen settings.
 
-- Replaced the stock TabControl/ToolStrip layout with a custom frameless WinForms window.
-- Added an integrated compact tab strip: tabs are visually quiet at rest, gain a subtle border on hover/selection, show title when space allows, load site favicon when exposed by WebView2, and close from the hover-side X area.
-- Added new-tab and close-all controls, window minimize/maximize/close controls, a separate navigation/address row, and a local custom new-tab page.
-- Removed Google navigation. Text search currently uses DuckDuckGo as a temporary external fallback so the address bar remains usable. The UI is ours; the search index/backend is not. Do not call this our own search engine.
-- Added this limitation and next-step plan to README and PROJECT_STATUS.
-- Build has NOT yet been verified after these changes. Run GitHub Actions and fix compile/runtime issues before claiming the UI works.
-- Manual test checklist: window resize from all edges/corners, maximize/restore, tab hover and X click, favicon/title updates, plus, close-all, Ctrl+T/Ctrl+W/Ctrl+L, new-tab search field, direct URL and text search.
-- Next: decide and build a project-owned search backend. SearXNG is a possible self-hosted metasearch starting point; a genuinely independent index requires crawler, storage, ranking and ongoing operations.
+## Stage D handoff (Freebuff)
+
+Done on branch `freebuff/91802d4502b2341bd93d5b86`, no browser files changed.
+
+- `BrowserSearch.Search` — `QueryParser` (512 chars, 16 tokens, stop words), `Bm25F` (weights 3.0/2.0/1.5/1.0, k1 1.2, b 0.75, bonuses), `BkTree`, `TypoCorrector` (1 edit for 3–5 letters, 2 for 6+), `SnippetBuilder`, `SearchService` (AND, OR fallback with `partial`, language filter, pagination).
+- `BrowserSearch.Api` — `/api/search`, `/search`, `/api/stats`, `/api/admin/sites` (GET/POST/DELETE), `/api/admin/queue`. JSON is snake_case. Admin needs `X-Admin-Token`. Startup refuses non-loopback URLs.
+- `SqliteStore` additions: `GetIndexStatisticsAsync`, `GetLivePostingsAsync`, `GetDocumentLengthsAsync`, `GetSearchDocumentsAsync`, `GetDictionaryAsync`, `GetHostDocumentCountsAsync`, `GetLastIndexedAtAsync`, `GetQueueAsync`.
+- Tests: `cd SearchEngine && dotnet test tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj` → 58 passed.
+- Live check: 6 pages of `www.w3.org`, API queries `html`, `standards`, typo `accesibility`; error paths 400/401/404 verified.
+- CI: `.github/workflows/search-engine.yml` (Windows, restore/build/test/publish win-x64). Its Actions result is not confirmed from the Linux sandbox.
+
+Notes for stage E:
+
+- Response fields are snake_case: `per_page`, `took_ms`, `partial`, `corrected`, `indexed_at`.
+- The API does not crawl. Do not add crawler start to the browser.
+- `/search` already renders a full results page; the browser can navigate to it directly.
+- If the API is off, WebView2 shows a connection error; stage E still needs the project error page.
+
+## Stage E handoff (Freebuff)
+
+Done on branch `freebuff/91802d4502b2341bd93d5b86`. DuckDuckGo is removed from the browser.
+
+- `Search/SearchBackend.cs` — backend lifecycle: locate the exe, probe `GET /api/stats`, start the process, single-instance gate, `Shutdown()` with `Kill(entireProcessTree: true)` for the process this browser started only. 20 s ready timeout. `BROWSERSEARCH_API_PATH` overrides the path.
+- `Search/SearchPages.cs` — internal dark error page for missing backend, busy port 5180 and failed start. Retry link uses the internal `browser-search://query/<text>` route.
+- `MainForm.cs` — `OnNavigationStarting` (internal query route → `RunLocalSearchAsync`), `OnNewWindowRequested` (http/https → new app tab), `LooksLikeAddress` (http/https/file/about, or a host with a dot or `localhost`), `ResolveAddress` keeps `file:`/`about:`, `RunLocalSearchAsync` waits for the backend then navigates to `/search?q=...`, `FormClosed` calls `SearchBackend.Instance.Shutdown()`.
+- `NeonBrowser.csproj` — `<Compile Remove="SearchEngine/**/*.cs" />`. Without it the browser build swallows the backend sources and fails.
+- `MainForm.cs` favicon call now passes `CoreWebView2FaviconImageFormat.Png`; the parameterless overload does not exist in WebView2 1.0.4370.26.
+- CI: `.github/workflows/browser-check.yml` (branch build + backend tests + package `browser-win-x64-branch`), `.github/workflows/build.yml` now publishes the backend into `search\`, `search-engine.yml` publishes it self-contained single file.
+- Sizes for `win-x64`: self-contained single file 108 MB on disk / 45 MB in ZIP; framework-dependent 4.3 MB / 1.9 MB plus an installed .NET 10 Runtime.
+
+Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTargeting=true`; backend tests 58 passed; fresh database answers `/api/stats` in 1.6 s. The browser itself was not run: WinForms needs Windows.
+
+## Technical context
+
+- Browser build: `build.bat` or `dotnet publish NeonBrowser.csproj -c Release -r win-x64`.
+- Search engine build: `dotnet build SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj`; tests: `dotnet test SearchEngine/tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj`.
+- Browser CI: `.github/workflows/build.yml` (main, with release) and `.github/workflows/browser-check.yml` (branch check, no release), Windows runners.
+- SearchEngine CI: `.github/workflows/search-engine.yml`, Windows runner, triggers on `SearchEngine/**` changes.
+- Agent sandbox is Linux: WinForms cannot be built there; the search backend can be built and tested.
+
+## Traps
+
+- `MainForm.cs` is one large class. Do not add search logic to it; only call the HTTP client and navigate.
+- WinForms controls must not be touched from background threads. Network calls use `async`/`await`.
+- Do not create a second `CoreWebView2Environment`.
+- Tab removal order: remove from list and strip, then dispose view and button.
+- SQLite: enable WAL and `foreign_keys`. One writer; parallel readers.
+- Smart Sleep is not implemented: the tree has no tab suspension code (it was removed in `5a5c325`). Do not describe it as working. Restoring it needs its own stage and a real Windows test.
+- Do not put crawler startup into the browser `Program.cs`.
+- The backend must not start at browser startup. It starts on the first query, through `SearchBackend.EnsureReadyAsync()`. Do not add another start path.
+- `browser-search://query/<text>` is an internal route from the start page and the error page. It is cancelled in `NavigationStarting`; it never leaves the machine.
+- The address bar shows `http://127.0.0.1:5180/search?q=...` while results are open. That is intended.
+- Do not add DuckDuckGo, Google, Bing, Brave or SearXNG back as a fallback. The error page is the only fallback.
+
+## History
+
+| Date | Agent | Work |
+| --- | --- | --- |
+| 2026-12-11 | ChatGPT | neutral naming, custom chrome, tab strip, self-contained publish, CI artifact, temporary DuckDuckGo fallback |
+| 2026-12-11 | Freebuff | audit, architecture proposal, `docs/ARCHITECTURE.md`, `NOTES/`, merge with main, stage C (crawler, indexer, storage, 29 tests) |
+| 2026-12-11 | Freebuff | stage D: search, BM25F, BK-tree typos, HTML page, API, admin token, 58 tests, `docs/API.md`, SearchEngine CI |
+| 2026-12-11 | Freebuff | stage E: local backend launch and shutdown, internal error page, URL vs query routing, `NewWindowRequested`, backend in the browser package, branch browser CI |
