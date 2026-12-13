@@ -18,7 +18,7 @@ public sealed class MainForm : Form
     }
 
     private readonly GradientPanel _topBar = new() { Dock = DockStyle.Top, Height = 42, StartColor = Color.FromArgb(34, 37, 46), EndColor = Color.FromArgb(18, 20, 26) };
-    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
+    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent, Padding = new Padding(5, 5, 0, 0) };
     private readonly GradientPanel _addressBar = new() { Dock = DockStyle.Top, Height = 48, StartColor = Color.FromArgb(29, 32, 40), EndColor = Color.FromArgb(21, 23, 29), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
