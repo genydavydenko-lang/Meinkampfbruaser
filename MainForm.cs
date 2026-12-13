@@ -16,9 +16,9 @@ public sealed class MainForm : Form
         public string Url { get; set; } = string.Empty;
     }
 
-    private readonly GradientPanel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33), StartColor = Color.FromArgb(31, 28, 46), EndColor = Color.FromArgb(23, 26, 37), CornerRadius = 0 };
+    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
-    private readonly GradientPanel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), StartColor = Color.FromArgb(38, 35, 54), EndColor = Color.FromArgb(26, 30, 43), CornerRadius = 0, Padding = new Padding(10, 7, 10, 7) };
+    private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -93,7 +93,7 @@ public sealed class MainForm : Form
         }
 
         _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _settingsButton });
-        var addressFrame = new GradientPanel { Dock = DockStyle.Fill, StartColor = Color.FromArgb(48, 45, 68), EndColor = Color.FromArgb(35, 38, 51), CornerRadius = 13, Padding = new Padding(14, 8, 14, 6), Margin = new Padding(8, 5, 8, 5) };
+        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(43, 47, 56), Padding = new Padding(14, 8, 14, 6), Margin = new Padding(8, 5, 8, 5) };
         addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(addressFrame);
         _addressBar.Controls.Add(_nav);
@@ -102,7 +102,7 @@ public sealed class MainForm : Form
 
     private static Button MakeButton(string text, string tooltip)
     {
-        var button = new GradientButton { Text = text, Width = 42, Height = 32, StartColor = Color.FromArgb(42, 43, 58), EndColor = Color.FromArgb(30, 32, 44), HoverColor = Color.FromArgb(76, 62, 112), ForeColor = Color.FromArgb(235, 231, 248), Font = new Font("Segoe UI", 11), Margin = new Padding(1), Cursor = Cursors.Hand, TabStop = false, CornerRadius = 10 };
+        var button = new Button { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(235, 231, 248), Font = new Font("Segoe UI", 11), Margin = new Padding(1), Cursor = Cursors.Hand, TabStop = false };
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
         button.AccessibleDescription = tooltip;
@@ -140,16 +140,17 @@ public sealed class MainForm : Form
         _maximize.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
     }
 
-    private async Task CreateTabAsync(string? address = null)
+    private async Task CreateTabAsync(string? address = null, bool activate = true)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
-        var tabButton = new GradientButton { Text = "🌐", Width = 150, Height = 31, StartColor = Color.FromArgb(43, 40, 60), EndColor = Color.FromArgb(28, 30, 42), HoverColor = Color.FromArgb(75, 59, 111), CornerRadius = 9, ForeColor = Color.FromArgb(225, 221, 239), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(225, 221, 239), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         var tab = new BrowserTab { View = view, Button = tabButton };
         tabButton.Tag = tab;
         tabButton.MouseUp += (_, e) =>
         {
+            if (e.Button == MouseButtons.Middle) { CloseTab(tab); return; }
             if (e.Button != MouseButtons.Left) return;
             if (e.X >= tabButton.Width - 30) CloseTab(tab);
             else SelectTab(tab);
@@ -160,7 +161,7 @@ public sealed class MainForm : Form
         _tabStrip.Controls.Add(tabButton);
         _tabStrip.Controls.SetChildIndex(tabButton, 0);
         _content.Controls.Add(view);
-        SelectTab(tab);
+        if (activate) SelectTab(tab);
 
         try
         {
@@ -169,10 +170,10 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
-            core.NavigationStarting += (_, e) => { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); };
+            core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); } };
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
-            core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
+            core.SourceChanged += (_, _) => { if (core.Source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || core.Source.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); } else if (core.Source.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && _active == tab) SetAddress(string.Empty); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += async (_, _) =>
             {
@@ -223,7 +224,7 @@ public sealed class MainForm : Form
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(135deg,__BG__,__SEARCH_BG__);color:__FG__;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:__BG__;color:__FG__;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
 main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px;text-shadow:0 0 28px #a98bff66}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid __BORDER__;border-radius:20px;background:linear-gradient(110deg,__SEARCH_BG__,__BG__);display:flex;align-items:center;padding:0 19px;box-shadow:0 14px 42px #0005;transition:.18s}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff33,0 16px 44px #0005;transform:translateY(-1px)}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:__FG__;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
 </style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
 <script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q)});</script></body></html>
@@ -306,9 +307,37 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
 
     private void MainFormKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Control && e.KeyCode == Keys.L) { _address.Focus(); _address.SelectAll(); e.SuppressKeyPress = true; }
-        else if (e.Control && e.KeyCode == Keys.T) { _ = CreateTabAsync(); e.SuppressKeyPress = true; }
-        else if (e.Control && e.KeyCode == Keys.W) { CloseActiveTab(); e.SuppressKeyPress = true; }
+        if (HandleShortcut(e.KeyCode, e.Control, e.Shift, e.Alt)) e.SuppressKeyPress = true;
+    }
+
+    private readonly Stack<string> _closedTabs = new();
+
+    private bool HandleShortcut(Keys key, bool control, bool shift, bool alt)
+    {
+        if (control && key == Keys.L) { _address.Focus(); _address.SelectAll(); return true; }
+        if (control && key == Keys.T) { _ = CreateTabAsync(); return true; }
+        if (control && key == Keys.W) { CloseActiveTab(); return true; }
+        if (control && shift && key == Keys.T) { if (_closedTabs.Count > 0) _ = CreateTabAsync(_closedTabs.Pop()); return true; }
+        if (control && key == Keys.Tab) { SelectRelativeTab(shift ? -1 : 1); return true; }
+        if (control && key >= Keys.D1 && key <= Keys.D8) { SelectTabByIndex((int)key - (int)Keys.D1); return true; }
+        if (control && key == Keys.D9) { if (_tabs.Count > 0) SelectTab(_tabs[^1]); return true; }
+        if (key == Keys.F5 || (control && key == Keys.R)) { _active?.View.CoreWebView2?.Reload(); return true; }
+        if (alt && key == Keys.Left) { NavigateHistory(-1); return true; }
+        if (alt && key == Keys.Right) { NavigateHistory(1); return true; }
+        if (control && key == Keys.D0 && _active?.View.CoreWebView2 is { } core) { core.ZoomFactor = 1; return true; }
+        return false;
+    }
+
+    private void SelectRelativeTab(int direction)
+    {
+        if (_tabs.Count < 2 || _active is null) return;
+        var index = _tabs.IndexOf(_active);
+        SelectTab(_tabs[(index + direction + _tabs.Count) % _tabs.Count]);
+    }
+
+    private void SelectTabByIndex(int index)
+    {
+        if (index >= 0 && index < _tabs.Count) SelectTab(_tabs[index]);
     }
 
     private void NavigateAddress(string input)
@@ -332,7 +361,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
             !requested.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return;
 
         e.Handled = true;
-        _ = CreateTabAsync(requested.AbsoluteUri);
+        _ = CreateTabAsync(requested.AbsoluteUri, activate: false);
     }
 
     /// <summary>Internal pages loaded with NavigateToString send their search here. No custom scheme is used.</summary>
@@ -433,13 +462,9 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     private void ApplyTheme()
     {
         var colors = GetThemeColors();
-        _topBar.StartColor = colors.Background;
-        _topBar.EndColor = colors.Panel;
         _topBar.BackColor = colors.Background;
         _tabStrip.BackColor = Color.Transparent;
         _windowButtons.BackColor = colors.Background;
-        _addressBar.StartColor = colors.Panel;
-        _addressBar.EndColor = colors.Background;
         _addressBar.BackColor = colors.Panel;
         _nav.BackColor = Color.Transparent;
         _topBar.Invalidate();
@@ -501,6 +526,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         var index = _tabs.IndexOf(tab);
         if (index < 0) return;
         var wasActive = _active == tab;
+        if (!string.IsNullOrWhiteSpace(tab.Url) && Uri.TryCreate(tab.Url, UriKind.Absolute, out var closedUri) && (closedUri.Scheme == Uri.UriSchemeHttp || closedUri.Scheme == Uri.UriSchemeHttps)) _closedTabs.Push(tab.Url);
         _tabs.Remove(tab);
         _tabStrip.Controls.Remove(tab.Button);
         _content.Controls.Remove(tab.View);
