@@ -10,7 +10,8 @@ public static class SearchPage
     private const string Style = """
         :root {
           color-scheme: light dark;
-          --bg: #14161c; --fg: #f0f1f5; --muted: #a4a8b5; --line: #343946;\n          --accent: #91b9ff; --panel: #20232c;
+          --bg: #14161c; --fg: #f0f1f5; --muted: #a4a8b5; --line: #343946;
+          --accent: #91b9ff; --panel: #20232c;
         }
         * { box-sizing: border-box; }
         body { margin: 0; padding: 30px 18px 64px; background: radial-gradient(ellipse at 50% 0%, #272d3b 0%, #191c24 42%, #121419 100%); color: var(--fg);
