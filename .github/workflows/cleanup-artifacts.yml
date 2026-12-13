@@ -1,0 +1,32 @@
+name: One-time artifact cleanup
+
+on:
+  push:
+    branches:
+      - chatgpt/search-fallback-ui
+    paths:
+      - '.github/workflows/cleanup-artifacts.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete existing workflow artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate "/repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[].id' |
+          while read -r artifact_id; do
+            [ -n "$artifact_id" ] || continue
+            echo "Deleting artifact $artifact_id"
+            gh api --method DELETE "/repos/$GH_REPO/actions/artifacts/$artifact_id"
+          done
+          echo "Artifact cleanup completed."
