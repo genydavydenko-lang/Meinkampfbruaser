@@ -26,7 +26,7 @@ internal sealed class SettingsForm : Form
     private readonly ComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly CheckBox _doh = new() { Text = "Использовать DNS over HTTPS", AutoSize = true };
     private readonly ComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
-    private readonly TextBox _customDohUrl = new() { Width = 250, Height = 28 };
+    private readonly TextBox _customDohUrl = new() { Width = 250, Height = 28, PlaceholderText = "https://dns.google/dns-query{?dns}" };
     private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly Label _dohState = new() { AutoSize = true };
 
@@ -165,7 +165,7 @@ internal sealed class SettingsForm : Form
             _settings.CustomDohUrl = _customDohUrl.Text.Trim();
             if (_settings.DohEnabled && _settings.DohProvider == "Custom" && !IsValidCustomDohUrl(_settings.CustomDohUrl))
             {
-                MessageBox.Show(this, "Укажи корректный HTTPS URL DNS-сервера. Пример: https://dns.example/dns-query{?dns}",
+                MessageBox.Show(this, "Укажи адрес DoH-резолвера по HTTPS. Например: https://dns.google/dns-query{?dns}. Адрес обычного сайта здесь не подойдёт.",
                     "Некорректный адрес DNS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -235,7 +235,7 @@ internal sealed class SettingsForm : Form
             group.Controls.Add(_doh);
             AddSettingRow(group, "Поставщик DNS", "Выберите готовую службу или свой сервер.", _provider, 78);
             AddSettingRow(group, "Протокол по умолчанию", "Для адресов без http:// или https://.", _protocol, 164);
-            AddSettingRow(group, "Свой HTTPS-адрес DNS", "Вставь полный адрес DoH-сервера. Шаблон DNS добавится автоматически.", _customDohUrl, 250);
+            AddSettingRow(group, "Свой HTTPS-адрес DNS", "Нужен адрес DNS over HTTPS, а не адрес сайта. Пример: https://dns.google/dns-query{?dns}", _customDohUrl, 250);
             _dohState.ForeColor = _muted;
             _dohState.MaximumSize = new Size(630, 0);
             _dohState.Margin = new Padding(0, 12, 0, 0);
