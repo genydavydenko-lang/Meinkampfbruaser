@@ -182,3 +182,8 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
    - small: framework-dependent, 1.9 MB compressed, but the user must install the .NET 10 Runtime;
    - middle: trimmed self-contained, about 30 MB expected, but trimming ASP.NET Core + reflection JSON is risky and untested.
 3. Stage F remaining: confirm the new `browser-check.yml` run on GitHub Actions, decide whether the 12 start sites are crawled for a first real index.
+
+
+## Independent diagnostics logger
+
+A process-wide logger is initialized before WinForms startup. It writes one UTF-8 log per browser process to `%LOCALAPPDATA%\\Browser\\Logs\\`, with a fallback under `%TEMP%\\Browser\\Logs\\`. It records managed unhandled exceptions, UI-thread and unobserved-task exceptions, WebView2 process/navigation failures, tab lifecycle, and search-backend process output/exit. It intentionally avoids search terms and full URL query strings. The user can open the log folder with Ctrl+Shift+L. See `docs/DIAGNOSTICS.md`. This is not a native memory-dump collector and cannot guarantee a final entry after power loss, forced termination, or OS/native crashes.
