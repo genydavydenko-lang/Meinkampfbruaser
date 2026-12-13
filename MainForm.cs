@@ -223,8 +223,8 @@ public sealed class MainForm : Form
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:__BG__;color:__FG__;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
-main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid __BORDER__;border-radius:17px;background:__SEARCH_BG__;display:flex;align-items:center;padding:0 19px;box-shadow:0 12px 40px #0005}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff22}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(135deg,__BG__,__SEARCH_BG__);color:__FG__;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center}
+main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30px;color:#b59aff;margin-bottom:22px;text-shadow:0 0 28px #a98bff66}.word{font-size:34px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}.search{height:58px;border:1px solid __BORDER__;border-radius:20px;background:linear-gradient(110deg,__SEARCH_BG__,__BG__);display:flex;align-items:center;padding:0 19px;box-shadow:0 14px 42px #0005;transition:.18s}.search:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff33,0 16px 44px #0005;transform:translateY(-1px)}.search span{color:#aaa2bd;font-size:20px;margin-right:12px}.search input{width:100%;border:0;outline:0;background:transparent;color:__FG__;font:16px 'Segoe UI',sans-serif}.hint{color:#898b9a;font-size:12px;margin-top:17px}
 </style></head><body><main><div class="mark">◈</div><h1 class="word">Новая вкладка</h1><form class="search" id="f"><span>⌕</span><input id="q" autofocus autocomplete="off" placeholder="Поиск или адрес сайта"></form><div class="hint">Введите адрес сайта или поисковый запрос</div></main>
 <script>document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q)});</script></body></html>
 """;
@@ -442,6 +442,8 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
         _addressBar.EndColor = colors.Background;
         _addressBar.BackColor = colors.Panel;
         _nav.BackColor = Color.Transparent;
+        _topBar.Invalidate();
+        _addressBar.Invalidate();
         _content.BackColor = colors.Content;
         _address.BackColor = colors.Input;
         _address.ForeColor = colors.Foreground;
