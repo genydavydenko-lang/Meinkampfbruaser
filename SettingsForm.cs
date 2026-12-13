@@ -41,8 +41,8 @@ internal sealed class SettingsForm : Form
         Text = "Настройки";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimumSize = new Size(760, 540);
-        ClientSize = new Size(860, 620);
+        MinimumSize = new Size(900, 650);
+        ClientSize = new Size(980, 720);
         BackColor = _window;
         ForeColor = _text;
         Font = new Font("Segoe UI", 9.5f);
@@ -209,7 +209,7 @@ internal sealed class SettingsForm : Form
         var content = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 520,
+            Height = 620,
             BackColor = _window,
             Padding = new Padding(0, 0, 8, 12)
         };
@@ -235,13 +235,13 @@ internal sealed class SettingsForm : Form
             group.Controls.Add(_doh);
             AddSettingRow(group, "Поставщик DNS", "Выберите готовую службу или свой сервер.", _provider, 78);
             AddSettingRow(group, "Протокол по умолчанию", "Для адресов без http:// или https://.", _protocol, 164);
-            AddSettingRow(group, "Свой HTTPS-адрес DNS", "Например: https://dns.example/dns-query{?dns}", _customDohUrl, 250);
+            AddSettingRow(group, "Свой HTTPS-адрес DNS", "Вставь полный адрес DoH-сервера. Шаблон DNS добавится автоматически.", _customDohUrl, 250);
             _dohState.ForeColor = _muted;
-            _dohState.MaximumSize = new Size(510, 0);
+            _dohState.MaximumSize = new Size(630, 0);
             _dohState.Margin = new Padding(0, 12, 0, 0);
-            _dohState.Location = new Point(18, 338);
+            _dohState.Location = new Point(18, 365);
             group.Controls.Add(_dohState);
-            group.Height = 380;
+            group.Height = 420;
             group.Location = new Point(0, 94);
             content.Controls.Add(group);
 
@@ -255,7 +255,7 @@ internal sealed class SettingsForm : Form
                 Font = new Font("Segoe UI", 9),
                 Margin = new Padding(2, 2, 2, 0)
             };
-            note.Location = new Point(2, 488);
+            note.Location = new Point(2, 530);
             content.Controls.Add(note);
         }
         else
@@ -308,7 +308,7 @@ internal sealed class SettingsForm : Form
         ForeColor = _text,
         Font = new Font("Segoe UI Semibold", 10),
         BackColor = Color.White,
-        Width = 590,
+        Width = 690,
         Height = 260,
         Padding = new Padding(16, 18, 16, 12),
         Margin = new Padding(0, 0, 0, 18),
@@ -317,11 +317,12 @@ internal sealed class SettingsForm : Form
 
     private void AddSettingRow(Control parent, string title, string description, Control input, int top)
     {
+        var isCustomUrl = input == _customDohUrl;
         var row = new Panel
         {
             Location = new Point(18, top),
-            Width = 540,
-            Height = 76,
+            Width = parent.Width - 36,
+            Height = isCustomUrl ? 104 : 76,
             BackColor = Color.White,
             Margin = new Padding(0, 8, 0, 8)
         };
@@ -338,13 +339,14 @@ internal sealed class SettingsForm : Form
             Tag = "muted",
             Text = description,
             AutoSize = true,
-            MaximumSize = new Size(275, 0),
+            MaximumSize = new Size(isCustomUrl ? row.Width - 24 : row.Width - 270, 0),
             ForeColor = _muted,
             Font = new Font("Segoe UI", 8.5f),
             Location = new Point(0, 29)
         };
-        input.Location = new Point(300, 15);
-        input.Width = 230;
+        input.Location = isCustomUrl ? new Point(0, 60) : new Point(row.Width - 248, 15);
+        input.Width = isCustomUrl ? row.Width - 4 : 230;
+        input.Height = 30;
         StyleCombo(input as ComboBox);
         row.Controls.Add(name);
         row.Controls.Add(hint);
@@ -365,11 +367,15 @@ internal sealed class SettingsForm : Form
             : "DNS over HTTPS выключен. Используется системный DNS.";
     }
 
-    private Button MakeNavButton(string text) => new()
+    private Button MakeNavButton(string text) => new GradientButton
     {
         Text = text,
         Width = 178,
         Height = 40,
+        CornerRadius = 11,
+        StartColor = Color.FromArgb(49, 43, 69),
+        EndColor = Color.FromArgb(30, 32, 43),
+        HoverColor = Color.FromArgb(83, 66, 126),
         TextAlign = ContentAlignment.MiddleLeft,
         Padding = new Padding(12, 0, 0, 0),
         FlatStyle = FlatStyle.Flat,
@@ -389,11 +395,15 @@ internal sealed class SettingsForm : Form
 
     private Button MakeActionButton(string text, bool primary)
     {
-        var button = new Button
+        var button = new GradientButton
         {
             Text = text,
             Width = 110,
-            Height = 34,
+            Height = 36,
+            CornerRadius = 10,
+            StartColor = primary ? Color.FromArgb(155, 112, 255) : Color.FromArgb(58, 52, 75),
+            EndColor = primary ? Color.FromArgb(91, 76, 190) : Color.FromArgb(34, 35, 48),
+            HoverColor = Color.FromArgb(177, 139, 255),
             FlatStyle = FlatStyle.Flat,
             BackColor = primary ? _accent : Color.White,
             ForeColor = primary ? Color.White : _text,
