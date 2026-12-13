@@ -1,4 +1,4 @@
-name: Windows browser check
+name: Windows browser check # search fallback and UI polish verification
 
 on:
   push:
