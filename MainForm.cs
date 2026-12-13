@@ -455,7 +455,7 @@ document.getElementById('searchForm').addEventListener('submit',event=>{
         _ = RunLocalSearchAsync(tab, core, query);
     }
 
-    /// <summary>Asks the local backend for a results page. Never falls back to an external engine.</summary>
+    /// <summary>Queries the local index first; the backend may use Yandex as a web fallback when there are no local matches.</summary>
     private async Task RunLocalSearchAsync(BrowserTab tab, CoreWebView2 core, string query)
     {
         var value = query.Trim();
