@@ -8,7 +8,6 @@ internal sealed class SettingsForm : Form
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
     private bool _saved;
-    private readonly string _originalTheme;
     private readonly bool _originalDoh;
     private readonly string _originalProvider;
 
