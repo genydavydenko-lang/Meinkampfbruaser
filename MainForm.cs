@@ -16,9 +16,9 @@ public sealed class MainForm : Form
         public string Url { get; set; } = string.Empty;
     }
 
-    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
-    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
-    private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
+    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 46, BackColor = Color.FromArgb(31, 25, 43) };
+    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(31, 25, 43), Padding = new Padding(8, 4, 0, 3) };
+    private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 54, BackColor = Color.FromArgb(29, 25, 40), Padding = new Padding(12, 8, 12, 8) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -94,7 +94,7 @@ public sealed class MainForm : Form
         }
 
         _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _settingsButton });
-        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(43, 47, 56), Padding = new Padding(14, 8, 14, 6), Margin = new Padding(8, 5, 8, 5) };
+        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(49, 39, 67), Padding = new Padding(16, 9, 16, 7), Margin = new Padding(10, 3, 10, 3) };
         addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(addressFrame);
         _addressBar.Controls.Add(_nav);
@@ -103,9 +103,9 @@ public sealed class MainForm : Form
 
     private static Button MakeButton(string text, string tooltip)
     {
-        var button = new Button { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(235, 231, 248), Font = new Font("Segoe UI", 11), Margin = new Padding(1), Cursor = Cursors.Hand, TabStop = false };
+        var button = new Button { Text = text, Width = 42, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 31, 52), ForeColor = Color.FromArgb(240, 233, 255), Font = new Font("Segoe UI", 11), Margin = new Padding(2), Cursor = Cursors.Hand, TabStop = false };
         button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(79, 57, 108);
         button.AccessibleDescription = tooltip;
         var tip = new ToolTip();
         tip.SetToolTip(button, tooltip);
@@ -144,23 +144,24 @@ public sealed class MainForm : Form
     private async Task CreateTabAsync(string? address = null, bool activate = true)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
-        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(225, 221, 239), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new Button { Text = "🌐  Новая вкладка   ×", Width = 184, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(35, 31, 48), ForeColor = Color.FromArgb(238, 233, 250), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 8, 0), Margin = new Padding(3, 2, 3, 2), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
-        tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
+        tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(67, 52, 91);
         var tab = new BrowserTab { View = view, Button = tabButton };
         tabButton.Tag = tab;
         tabButton.MouseUp += (_, e) =>
         {
             if (e.Button == MouseButtons.Middle) { CloseTab(tab); return; }
             if (e.Button != MouseButtons.Left) return;
-            if (e.X >= tabButton.Width - 30) CloseTab(tab);
+            if (e.X >= tabButton.Width - 38) CloseTab(tab);
             else SelectTab(tab);
         };
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
         tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
         _tabs.Add(tab);
         _tabStrip.Controls.Add(tabButton);
-        _tabStrip.Controls.SetChildIndex(tabButton, 0);
+        // Keep tabs in the order they were opened, before the fixed + and close-all controls.
+        _tabStrip.Controls.SetChildIndex(tabButton, Math.Max(0, _tabs.Count - 1));
         _content.Controls.Add(view);
         if (activate) SelectTab(tab);
 
@@ -297,13 +298,14 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:26p
     private static void UpdateTabLabel(BrowserTab tab)
     {
         var title = tab.Title;
-        var available = Math.Max(0, tab.Button.Width - 64);
-        var max = Math.Clamp(available / 8, 0, 22);
-        var label = max >= 5 ? (title.Length > max ? title[..(max - 1)] + "…" : title) : string.Empty;
-        var hovered = tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
+        var available = Math.Max(0, tab.Button.Width - 104);
+        var max = Math.Clamp(available / 8, 5, 18);
+        var label = title.Length > max ? title[..(max - 1)] + "…" : title;
         var prefix = tab.Button.Image is null ? "🌐 " : string.Empty;
-        tab.Button.Text = hovered ? prefix + label + "   ×" : (label.Length > 0 ? prefix + label : "🌐");
+        // The close glyph is always visible; its hit area is handled in MouseUp.
+        tab.Button.Text = prefix + label + "   ×";
         tab.Button.AccessibleName = title;
+        tab.Button.AccessibleDescription = "Открыть вкладку. Нажмите × справа, чтобы закрыть.";
  
     }
 
