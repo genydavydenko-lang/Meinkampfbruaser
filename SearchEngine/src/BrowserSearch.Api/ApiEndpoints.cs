@@ -45,6 +45,8 @@ public static class ApiEndpoints
             return Results.Json(response);
         });
 
+        var webFallback = new WebFallbackSearch();
+
         app.MapGet("/search", async (HttpContext context, CancellationToken cancellationToken) =>
         {
             var stats = await store.GetIndexStatisticsAsync(cancellationToken);
@@ -65,8 +67,26 @@ public static class ApiEndpoints
                 request.Language,
                 cancellationToken);
 
+            IReadOnlyList<WebSearchHit> webResults = Array.Empty<WebSearchHit>();
+            var fallbackFailed = false;
+            if (response.Results.Count == 0)
+            {
+                try
+                {
+                    webResults = await webFallback.SearchAsync(request.Query, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    fallbackFailed = true;
+                }
+            }
+
             return Results.Content(
-                SearchPage.Results(response, stats.DocumentCount),
+                SearchPage.Results(response, stats.DocumentCount, webResults, fallbackFailed),
                 "text/html; charset=utf-8");
         });
 
