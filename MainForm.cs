@@ -243,9 +243,16 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:26p
     private static string BuildCustomDohTemplate(string value)
     {
         var endpoint = value.Trim();
-        if (endpoint.Contains("{?dns}", StringComparison.Ordinal)) return endpoint;
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new InvalidOperationException("Custom DNS должен быть корректным HTTPS URL.");
+        var hasDnsTemplate = endpoint.Contains("{?dns}", StringComparison.Ordinal);
+        var address = endpoint.Replace("{?dns}", string.Empty, StringComparison.Ordinal);
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            !string.IsNullOrEmpty(uri.Query) ||
+            !string.IsNullOrEmpty(uri.Fragment))
+            throw new InvalidOperationException("Укажи HTTPS endpoint DoH без query-параметров и фрагмента.");
+
+        if (hasDnsTemplate) return endpoint;
         if (uri.AbsolutePath == "/") return uri.GetLeftPart(UriPartial.Authority) + "/dns-query{?dns}";
         return endpoint.TrimEnd('/') + "{?dns}";
     }
