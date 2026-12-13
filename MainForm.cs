@@ -243,7 +243,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
                 "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
                 _ => "https://cloudflare-dns.com/dns-query{?dns}"
             };
-            options.AdditionalBrowserArguments = "--dns-over-https-mode=secure --dns-over-https-templates=\\\"" + template + "\\\"";
+            options.AdditionalBrowserArguments = "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
         }
         _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, options);
         return _environmentTask;
