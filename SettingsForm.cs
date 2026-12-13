@@ -190,7 +190,6 @@ internal sealed class SettingsForm : Form
         {
             Dock = DockStyle.Top,
             Height = 520,
-            Width = _pageHost.ClientSize.Width - 24,
             BackColor = _window,
             Padding = new Padding(0, 0, 8, 12)
         };
@@ -227,6 +226,7 @@ internal sealed class SettingsForm : Form
 
             var note = new Label
             {
+                Tag = "muted",
                 Text = "DNS over HTTPS шифрует DNS-запросы. Эта функция не скрывает IP-адрес и не заменяет VPN.",
                 AutoSize = true,
                 MaximumSize = new Size(570, 0),
@@ -269,6 +269,7 @@ internal sealed class SettingsForm : Form
         parent.Controls.Add(heading);
         var subheading = new Label
         {
+            Tag = "muted",
             Text = subtitle,
             AutoSize = true,
             ForeColor = _muted,
@@ -313,6 +314,7 @@ internal sealed class SettingsForm : Form
         };
         var hint = new Label
         {
+            Tag = "muted",
             Text = description,
             AutoSize = true,
             MaximumSize = new Size(275, 0),
@@ -400,7 +402,7 @@ internal sealed class SettingsForm : Form
         foreach (Control control in Controls) ApplyControlColors(control);
         foreach (var button in new[] { _appearanceNav, _privacyNav, _aboutNav })
         {
-            var selected = button == (_appearanceNav.BackColor == _accent ? _appearanceNav : _privacyNav.BackColor == _accent ? _privacyNav : _aboutNav);
+            var selected = button == (_page == "appearance" ? _appearanceNav : _page == "privacy" ? _privacyNav : _aboutNav);
             button.BackColor = selected ? Color.FromArgb(
                 Math.Min(255, _accent.R + (_window.R > 100 ? 135 : 20)),
                 Math.Min(255, _accent.G + (_window.R > 100 ? 135 : 20)),
@@ -434,7 +436,7 @@ internal sealed class SettingsForm : Form
         }
         else if (control is Label label)
         {
-            label.ForeColor = label == _dohState ? _muted : _text;
+            label.ForeColor = label == _dohState || Equals(label.Tag, "muted") ? _muted : _text;
         }
         else if (control is CheckBox check)
         {
