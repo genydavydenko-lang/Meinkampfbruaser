@@ -401,7 +401,7 @@ main{width:min(680px,88vw);margin-top:-7vh;text-align:center}.mark{font-size:30p
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
             return Convert.ToInt32(key?.GetValue("AppsUseLightTheme", 1)) == 0;
         }
         catch { return false; }
