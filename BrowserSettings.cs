@@ -18,9 +18,11 @@ internal sealed class BrowserSettings
         try
         {
             if (File.Exists(SettingsPath))
+            {
                 var settings = JsonSerializer.Deserialize<BrowserSettings>(File.ReadAllText(SettingsPath)) ?? new BrowserSettings();
                 if (settings.DefaultProtocol is not ("http" or "https")) settings.DefaultProtocol = "https";
                 return settings;
+            }
         }
         catch { }
         return new BrowserSettings();
