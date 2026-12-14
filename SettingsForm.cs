@@ -124,7 +124,7 @@ internal sealed class SettingsForm : Form
         SetNavState(_privacyNav, page == "privacy");
         SetNavState(_aboutNav, page == "about");
 
-        var root = new Panel { Dock = DockStyle.Top, Height = page == "privacy" ? 650 : 560, BackColor = _pageHost.BackColor };
+        var root = new Panel { Dock = DockStyle.Top, Height = page == "privacy" ? 650 : 560, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
         _pageHost.Controls.Add(root);
 
         if (page == "appearance")
@@ -325,7 +325,8 @@ internal sealed class SettingsForm : Form
             FillBottom = palette.Surface,
             BorderColor = palette.Border,
             Radius = 18,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Margin = new Padding(0)
         };
     }
 
@@ -351,15 +352,18 @@ internal sealed class SettingsForm : Form
 
     private void DrawComboItem(object? sender, DrawItemEventArgs e)
     {
-        if (sender is not ComboBox combo || e.Index < 0) return;
+        if (sender is not ComboBox combo) return;
         var palette = GlassTheme.Get(_settings.Theme);
         var fill = (e.State & DrawItemState.Selected) != 0 ? palette.Hover : palette.Input;
         using (var brush = new SolidBrush(fill))
             e.Graphics.FillRectangle(brush, e.Bounds);
-        TextRenderer.DrawText(e.Graphics, combo.Items[e.Index]?.ToString() ?? string.Empty,
-            combo.Font, e.Bounds, palette.Text,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        e.DrawFocusRectangle();
+        var itemText = e.Index >= 0
+            ? combo.Items[e.Index]?.ToString() ?? string.Empty
+            : combo.SelectedItem?.ToString() ?? string.Empty;
+        if (!string.IsNullOrEmpty(itemText))
+            TextRenderer.DrawText(e.Graphics, itemText, combo.Font, e.Bounds, palette.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        if ((e.State & DrawItemState.Focus) != 0) e.DrawFocusRectangle();
     }
 
     private Button MakeNavButton(string text, string glyph)
@@ -434,6 +438,7 @@ internal sealed class SettingsForm : Form
             ApplyControlPalette(control, palette);
 
         _theme.BackColor = palette.Input;
+        _theme.ForeColor = palette.Text;
         _save.BackColor = palette.Chrome;
         _cancel.BackColor = palette.Chrome;
         _theme.ForeColor = palette.Text;
@@ -444,7 +449,9 @@ internal sealed class SettingsForm : Form
         _customDohUrl.BackColor = palette.Input;
         _customDohUrl.ForeColor = palette.Text;
         _doh.ForeColor = palette.Text;
+        _doh.BackColor = palette.Window;
         _dohState.ForeColor = palette.Muted;
+        _dohState.BackColor = Color.Transparent;
         Invalidate(true);
     }
 
@@ -463,9 +470,13 @@ internal sealed class SettingsForm : Form
             label.ForeColor = label.Text.Contains("ПРЕДПРОСМОТР") ? palette.Muted :
                 (label.Text.Contains("шифрует") ? palette.Muted : palette.Text);
         }
+        else if (control is Panel panel && panel.Tag?.ToString() == "settings-page-root")
+        {
+            panel.BackColor = palette.Window;
+        }
         else if (control is Panel panel && panel.BackColor != Color.Transparent && panel.Tag?.ToString() != "preserve-palette")
         {
-            panel.BackColor = palette.Glass;
+            panel.BackColor = palette.Window;
         }
 
         foreach (Control child in control.Controls)
