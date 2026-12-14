@@ -199,6 +199,7 @@ public sealed class MainForm : Form
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
         var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 28, 0), Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null, UseVisualStyleBackColor = false };
+        tabButton.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
