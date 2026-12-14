@@ -261,14 +261,14 @@ public sealed class MainForm : Form
 :root{color-scheme:light dark;--mx:0;--my:0}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;font-family:"Segoe UI",Arial,sans-serif}
-body{min-height:100vh;display:grid;place-items:center;overflow:hidden;position:relative;transition:background .25s ease,color .25s ease}
+body{min-height:100vh;display:grid;place-items:center;overflow:hidden;position:relative;}
 body[data-theme="dark"]{--bg:#11141d;--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.58);--glass2:rgba(51,55,73,.56);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.48);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
 body[data-theme="light"]{--bg:#f4f6fb;--text:#252b3a;--muted:#747e91;--glass:rgba(255,255,255,.62);--glass2:rgba(255,255,255,.76);--stroke:rgba(255,255,255,.8);--field:rgba(255,255,255,.72);--accent:#6974c7;--shadow:rgba(56,67,100,.13);background:radial-gradient(ellipse at 50% 38%,#fff 0,#f1f4fa 48%,#e8edf6 100%);color:var(--text)}
 .ambient{position:fixed;inset:-12%;pointer-events:none;overflow:hidden}
 .orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.28;will-change:transform}
-.orb.a{left:7%;top:3%;background:radial-gradient(circle,#8c7cdb,transparent 68%);transform:translate3d(calc(var(--mx)*-25px),calc(var(--my)*-18px),0)}
-.orb.b{right:4%;bottom:-5%;background:radial-gradient(circle,#6aa6c9,transparent 68%);transform:translate3d(calc(var(--mx)*22px),calc(var(--my)*16px),0)}
-.orb.c{width:24vw;height:24vw;left:42%;bottom:4%;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.18;transform:translate3d(calc(var(--mx)*-12px),calc(var(--my)*20px),0)}
+.orb.a{left:7%;top:3%;background:radial-gradient(circle,#8c7cdb,transparent 68%)}
+.orb.b{right:4%;bottom:-5%;background:radial-gradient(circle,#6aa6c9,transparent 68%)}
+.orb.c{width:24vw;height:24vw;left:42%;bottom:4%;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.18}
 main{position:relative;width:min(760px,88vw);margin-top:-5vh;text-align:center;padding:20px}
 .brand{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:26px}
 .mark{width:42px;height:42px;border-radius:15px;display:grid;place-items:center;font-size:23px;color:var(--accent);background:var(--glass2);border:1px solid var(--stroke);box-shadow:0 10px 32px var(--shadow)}
@@ -276,7 +276,7 @@ main{position:relative;width:min(760px,88vw);margin-top:-5vh;text-align:center;p
 h1{font-size:clamp(30px,4vw,43px);font-weight:620;letter-spacing:-.045em;margin:0 0 12px}
 .sub{font-size:14px;color:var(--muted);margin:0 0 30px}
 .glass{background:var(--glass);border:1px solid var(--stroke);border-radius:26px;padding:12px;box-shadow:0 24px 80px var(--shadow),inset 0 1px 0 rgba(255,255,255,.22);backdrop-filter:blur(26px) saturate(145%);-webkit-backdrop-filter:blur(26px) saturate(145%)}
-.search{height:60px;display:flex;align-items:center;gap:13px;background:var(--field);border:1px solid var(--stroke);border-radius:18px;padding:0 20px;transition:border-color .2s,box-shadow .2s,transform .2s}
+.search{height:60px;display:flex;align-items:center;gap:13px;background:var(--field);border:1px solid var(--stroke);border-radius:18px;padding:0 20px;}
 .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 15%,transparent);transform:translateY(-1px)}
 .search-icon{font-size:22px;color:var(--muted)}
 input{width:100%;border:0;outline:0;background:transparent;color:var(--text);font:16px "Segoe UI",sans-serif}
@@ -301,20 +301,9 @@ input::placeholder{color:var(--muted)}
     </form>
     <div class="hint">Введите запрос для локального поиска или адрес сайта</div>
   </div>
-  <div class="shortcuts">
-    <div class="shortcut">Быстрый доступ</div>
-    <div class="shortcut">Приватность</div>
-    <div class="shortcut">Локальный поиск</div>
-  </div>
+  
 </main>
 <script>
-const root=document.documentElement;
-window.addEventListener('pointermove',e=>{
-  const x=e.clientX/window.innerWidth-.5;
-  const y=e.clientY/window.innerHeight-.5;
-  root.style.setProperty('--mx',x.toFixed(3));
-  root.style.setProperty('--my',y.toFixed(3));
-},{passive:true});
 document.getElementById('search-form').addEventListener('submit',e=>{
   e.preventDefault();
   const q=document.getElementById('q').value.trim();
