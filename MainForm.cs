@@ -375,10 +375,11 @@ public sealed class MainForm : Form
         }
     }
 
-    private static void ShowStartPage(CoreWebView2 core)
+    private void ShowStartPage(CoreWebView2 core)
     {
         CrashLogger.Info("Tabs", "Internal start page displayed.");
-        core.NavigateToString(StartPageHtml);
+        var theme = _isLightTheme ? "light" : "dark";
+        core.NavigateToString(StartPageHtml.Replace("data-theme=\"dark\"", $"data-theme=\"{theme}\"", StringComparison.Ordinal));
     }
 
     private const string StartPageHtml = """
@@ -447,7 +448,7 @@ input::placeholder{color:var(--muted)}
 <div class="footer">Чистый интерфейс. Ничего лишнего.</div>
 <script>
 const root=document.documentElement;
-const themeButton=document.getElementById('theme');
+const themeButton=document.getElementById('theme');themeButton.textContent=root.dataset.theme==='light'?'☼':'☾';
 function setTheme(theme,notify){root.dataset.theme=theme;themeButton.textContent=theme==='light'?'☼':'☾';if(notify&&window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('theme:toggle')}
 themeButton.addEventListener('click',()=>setTheme(root.dataset.theme==='light'?'dark':'light',true));
 document.getElementById('searchForm').addEventListener('submit',event=>{event.preventDefault();const query=document.getElementById('query').value.trim();if(query&&window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('search:'+query)});
