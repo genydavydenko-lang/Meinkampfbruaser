@@ -11,10 +11,18 @@ public sealed class MainForm : Form
 {
     private sealed class BrowserTabButton : Button
     {
-        public Color FillColor { get; set; } = Color.FromArgb(49, 47, 65);
-        public Color HoverColor { get; set; } = Color.FromArgb(66, 62, 88);
-        public Color OutlineColor { get; set; } = Color.Transparent;
-        public bool IsHighlighted { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+public Color FillColor { get; set; } = Color.FromArgb(49, 47, 65);
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+public Color HoverColor { get; set; } = Color.FromArgb(66, 62, 88);
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+public Color OutlineColor { get; set; } = Color.Transparent;
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+public bool IsHighlighted { get; set; }
 
         public BrowserTabButton()
         {
