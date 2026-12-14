@@ -18,6 +18,10 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Assets/**/*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The search backend lives in its own solution under SearchEngine/. It must not join this build. -->
   <ItemGroup>
     <Compile Remove="SearchEngine/**/*.cs" />
