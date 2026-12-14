@@ -18,6 +18,7 @@ internal sealed class SettingsForm : Form
     private readonly Button _privacyNav;
     private readonly Button _aboutNav;
     private readonly ComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
+    private readonly ComboBox _searchEngine = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
     private readonly CheckBox _doh = new() { Text = "Использовать DNS over HTTPS", AutoSize = true };
     private readonly ComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly TextBox _customDohUrl = new() { Width = 520, Height = 30, PlaceholderText = "https://dns.google/dns-query{?dns}" };
@@ -82,6 +83,8 @@ internal sealed class SettingsForm : Form
         _theme.Items.AddRange(new object[] { "Светлая", "Тёмная", "Системная" });
         _theme.SelectedItem = settings.Theme;
         if (_theme.SelectedIndex < 0) _theme.SelectedItem = "Тёмная";
+        _searchEngine.Items.AddRange(new object[] { "Яндекс (yandex.ru)", "Локальный индекс (экспериментальный)" });
+        _searchEngine.SelectedIndex = settings.SearchEngine == "LocalIndex" ? 1 : 0;
         _provider.Items.AddRange(new object[] { "Cloudflare", "Google", "Quad9", "Свой сервер" });
         _provider.SelectedItem = settings.DohProvider == "Custom" ? "Свой сервер" : settings.DohProvider;
         if (_provider.SelectedIndex < 0) _provider.SelectedItem = "Cloudflare";
@@ -152,6 +155,14 @@ internal sealed class SettingsForm : Form
         StyleInput(_theme);
         _theme.SetBounds(24, 102, 280, 40);
         card.Controls.Add(_theme);
+
+        var searchCard = MakeCard(Math.Max(620, root.ClientSize.Width), 168);
+        searchCard.Location = new Point(0, 342);
+        root.Controls.Add(searchCard);
+        AddCaption(searchCard, "Поисковая система", "Яндекс открывает страницу в интернете. Локальный индекс ищет только по базе браузера и не заменяет Яндекс.", 24, 20);
+        StyleInput(_searchEngine);
+        _searchEngine.SetBounds(24, 96, 320, 40);
+        searchCard.Controls.Add(_searchEngine);
 
         var palette = GlassTheme.Get(_settings.Theme);
         _previewCard = new GlassCard
@@ -496,6 +507,8 @@ internal sealed class SettingsForm : Form
 
         _theme.BackColor = palette.Input;
         _theme.ForeColor = palette.Text;
+        _searchEngine.BackColor = palette.Input;
+        _searchEngine.ForeColor = palette.Text;
         _theme.ForeColor = palette.Text;
         _provider.BackColor = palette.Input;
         _provider.ForeColor = palette.Text;
@@ -558,6 +571,7 @@ internal sealed class SettingsForm : Form
             : _provider.SelectedItem?.ToString() ?? "Cloudflare";
         _settings.CustomDohUrl = _customDohUrl.Text.Trim();
         _settings.DefaultProtocol = _protocol.SelectedItem?.ToString() == "HTTP" ? "http" : "https";
+        _settings.SearchEngine = _searchEngine.SelectedIndex == 1 ? "LocalIndex" : "Yandex";
 
         if (_settings.DohEnabled && _settings.DohProvider == "Custom" && !IsValidCustomDohUrl(_settings.CustomDohUrl))
         {

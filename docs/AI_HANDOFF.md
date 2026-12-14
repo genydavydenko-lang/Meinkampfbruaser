@@ -16,7 +16,7 @@ Updated: 2026-12-11, Freebuff.
 
 - Use PacketStauzer as the product name in the GUI. Do not reintroduce temporary NEON or generic placeholder branding.
 - Preserve the C# WinForms + WebView2 baseline unless the owner explicitly approves an architecture change.
-- Never use Google, DuckDuckGo, Bing, Brave, SearXNG or another external engine as a search source, not even as a fallback.
+- Internet search must go to Yandex when Yandex is selected. Never replace it with the local backend and never use another external engine without owner approval. The local index is a separate mode that the user must select.
 - Do not run the crawler inside the browser process. Do not index pages while a search query is handled.
 - Do not break tabs, the address bar, custom chrome, Smart Sleep, GPU acceleration or WebView2 SmartScreen.
 - Admin endpoints require a token. The API binds to `127.0.0.1` only.
@@ -30,9 +30,10 @@ Updated: 2026-12-11, Freebuff.
 
 - Windows desktop browser prototype: C# WinForms + WebView2, .NET 10, x64.
 - Custom frameless window chrome, compact tab strip, separate address row, local new-tab page.
-- Text search uses the project's own backend on `127.0.0.1:5180`. The browser starts `search\browsersearch-api.exe` on the first query and stops it on exit. No external engine is used.
+- Text search goes to Yandex by default (`https://yandex.ru/search/?text=…`). The local backend on `127.0.0.1:5180` is used only when the user selects the local index. The browser starts `search\browsersearch-api.exe` on the first local query and stops it on exit.
 - Best-effort inactive-tab suspension; not media-aware.
-- Search backend: stages C and D are done on the agent branch. The API serves the local index on `127.0.0.1:5180`. The browser does not use it yet.
+- Search backend: stages C and D are done. The API serves the local index on `127.0.0.1:5180`; the browser uses it only in the explicit local-index mode.
+- Stage C1 features are on `main`: settings window with themes and DoH, tab session restore (`Session/SessionStore.cs`), downloads page and history (`Downloads/*`, Ctrl+J).
 
 ## Audit baseline
 

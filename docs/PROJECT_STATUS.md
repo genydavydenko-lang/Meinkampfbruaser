@@ -18,8 +18,10 @@ Updated: 2026-12-11, Freebuff.
 - Create tab, close active tab, close all tabs; Ctrl+L, Ctrl+T, Ctrl+W.
 - Local custom new-tab start page.
 - URL navigation, back, forward, reload.
-- Text search goes to the project's own local backend on `127.0.0.1:5180`. No external search engine is used, not even as a fallback.
-- CI publishes a self-contained ZIP artifact `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
+- Text search goes to Yandex by default (`https://yandex.ru/search/?text=…`). The local backend on `127.0.0.1:5180` is a separate mode that the user must select; it never replaces Yandex.
+- Settings (Ctrl+,): light, dark and system themes, search engine choice, DNS over HTTPS and default protocol.
+- Tab session save and restore (addresses, visual order, active tab) and a downloads page (Ctrl+J) with real WebView2 events and history. Added on 2026-12-14.
+- CI publishes a self-contained ZIP release asset `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend
 

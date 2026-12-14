@@ -1,7 +1,11 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using Browser.Downloads;
 using Browser.Search;
+using Browser.Session;
+using Browser.Theming;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -94,6 +98,7 @@ public bool IsHighlighted { get; set; }
         public string Title { get; set; } = "Новая вкладка";
         public string Url { get; set; } = string.Empty;
         public bool IsStartPage { get; set; }
+        public bool IsDownloads { get; set; }
     }
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
@@ -111,14 +116,19 @@ public bool IsHighlighted { get; set; }
     private readonly Button _newTab = MakeButton("+", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
+    private readonly Button _downloads = MakeButton("↓", "Загрузки");
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
     private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
     private readonly PictureBox _appMark = new() { AccessibleName = "PacketStauzer", SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(36, 36), Padding = new Padding(3), BackColor = Color.Transparent, Width = 42, Dock = DockStyle.Left };
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
+    private readonly System.Windows.Forms.Timer _sessionTimer = new() { Interval = 1200 };
     private BrowserTab? _active;
+    private bool _restoringSession;
     private const int PreparingDelayMs = 400;
+    private const int MaxRestoredTabs = 40;
+    private const int MaxSavedTabs = 40;
 
     private static Task<CoreWebView2Environment>? _environmentTask;
     private bool _changingAddress;
@@ -148,15 +158,20 @@ public bool IsHighlighted { get; set; }
         _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
         _home.Click += (_, _) => GoHome();
         _settingsButton.Click += (_, _) => OpenSettings();
+        _downloads.Click += (_, _) => OpenDownloads();
+        _sessionTimer.Tick += (_, _) => { _sessionTimer.Stop(); SaveSession(); };
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
         _maximize.Click += (_, _) => ToggleMaximize();
         _closeWindow.Click += (_, _) => Close();
-        Shown += async (_, _) => { GlassTheme.ApplyBackdrop(this); await CreateTabAsync(); };
+        Shown += async (_, _) => { GlassTheme.ApplyBackdrop(this); await RestoreSessionAsync(); };
+        FormClosing += (_, _) => SaveSession();
         FormClosed += (_, _) =>
         {
+            _sessionTimer.Stop();
             foreach (var tab in _tabs) tab.View.Dispose();
+            DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
         };
     }
@@ -188,7 +203,7 @@ public bool IsHighlighted { get; set; }
         }
 
         _nav.Padding = new Padding(6, 1, 4, 1);
-        _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _settingsButton });
+        _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _downloads, _settingsButton });
         _addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(_addressFrame);
         _addressBar.Controls.Add(_nav);
@@ -211,7 +226,7 @@ public bool IsHighlighted { get; set; }
 
         GlassTheme.ApplyRoundedRegion(_addressFrame, 18);
         GlassTheme.ApplyRoundedRegion(_address, 10);
-        foreach (var button in new[] { _back, _forward, _reload, _home, _newTab, _closeAll, _settingsButton })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _newTab, _closeAll, _downloads, _settingsButton })
             GlassTheme.ApplyRoundedRegion(button, 12);
 
         ApplyTheme();
@@ -255,7 +270,7 @@ public bool IsHighlighted { get; set; }
         ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□");
     }
 
-    private async Task CreateTabAsync(string? address = null)
+    private async Task CreateTabAsync(string? address = null, bool downloads = false)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
         var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
@@ -263,7 +278,7 @@ public bool IsHighlighted { get; set; }
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
-        var tab = new BrowserTab { View = view, Button = tabButton };
+        var tab = new BrowserTab { View = view, Button = tabButton, Title = downloads ? "Загрузки" : "Новая вкладка" };
         tabButton.Tag = tab;
         tabButton.MouseUp += (_, e) =>
         {
@@ -284,18 +299,21 @@ public bool IsHighlighted { get; set; }
             var environment = await GetEnvironmentAsync(_settings);
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
+            DownloadManager.Instance.Attach(core);
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) =>
             {
-                var isInternalStartPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
-                tab.IsStartPage = isInternalStartPage;
-                tab.Url = isInternalStartPage ? string.Empty : e.Uri;
+                var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
+                if (!isInternalPage) tab.IsDownloads = false;
+                tab.IsStartPage = isInternalPage && !tab.IsDownloads;
+                tab.Url = isInternalPage ? string.Empty : e.Uri;
                 if (_active == tab) SetAddress(tab.Url);
+                ScheduleSessionSave();
             };
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
-            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); };
+            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += async (_, _) =>
             {
@@ -316,8 +334,17 @@ public bool IsHighlighted { get; set; }
             {
                 if (_active == tab) UpdateNavigationButtons();
                 if (tab.IsStartPage) ApplyStartPageTheme(tab);
+                ScheduleSessionSave();
             };
-            if (string.IsNullOrWhiteSpace(address))
+            if (downloads)
+            {
+                tab.IsDownloads = true;
+                tab.IsStartPage = false;
+                tab.Url = string.Empty;
+                var kind = GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light;
+                core.NavigateToString(DownloadsPage.Html(ThemePalette.For(kind)));
+            }
+            else if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(tab, core);
             else
                 core.Navigate(ResolveAddress(address));
@@ -326,6 +353,7 @@ public bool IsHighlighted { get; set; }
         {
             MessageBox.Show(this, "Не удалось запустить WebView2. Установите Microsoft Edge WebView2 Runtime.\n\n" + ex.Message, "Ошибка запуска", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+        ScheduleSessionSave();
     }
 
     private void ShowStartPage(BrowserTab tab, CoreWebView2 core)
@@ -393,7 +421,7 @@ input::placeholder{color:var(--muted)}
       <span class="search-icon">⌕</span>
       <input id="q" autofocus autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта">
     </form>
-    <div class="hint">Введите запрос для локального поиска или адрес сайта</div>
+    <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   
 </main>
@@ -509,10 +537,11 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         ApplyButtonIcon(_forward, "nav-forward", "›");
         ApplyButtonIcon(_reload, "nav-reload", "⟳");
         ApplyButtonIcon(_home, "nav-home", "⌂");
+        ApplyButtonIcon(_downloads, "action-downloads", "↓");
         ApplyButtonIcon(_settingsButton, "action-settings", "⚙");
         ApplyButtonIcon(_newTab, "action-new-tab", "+");
         ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
-        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _newTab, _closeAll })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _downloads, _settingsButton, _newTab, _closeAll })
         {
             button.BackColor = palette.Glass;
             button.ForeColor = palette.Text;
@@ -584,6 +613,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         if (e.Control && e.KeyCode == Keys.L) { _address.Focus(); _address.SelectAll(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.T) { _ = CreateTabAsync(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.W) { CloseActiveTab(); e.SuppressKeyPress = true; }
+        else if (e.Control && e.KeyCode == Keys.J) { OpenDownloads(); e.SuppressKeyPress = true; }
     }
 
     private void NavigateAddress(string input)
@@ -596,7 +626,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         else if (LooksLikeAddress(value))
             core.Navigate(ResolveAddress(value));
         else
-            _ = RunLocalSearchAsync(tab, core, value);
+            _ = RunSearchAsync(tab, core, value);
     }
 
     private void OnNewWindowRequested(CoreWebView2NewWindowRequestedEventArgs e)
@@ -625,14 +655,96 @@ document.getElementById('search-form').addEventListener('submit',e=>{
             return;
         }
 
+        if (message is null) return;
+
+        if (message.StartsWith("downloads:", StringComparison.Ordinal))
+        {
+            HandleDownloadsMessage(core, message);
+            return;
+        }
+
         const string prefix = "search:";
-        if (message is null || !message.StartsWith(prefix, StringComparison.Ordinal)) return;
+        if (!message.StartsWith(prefix, StringComparison.Ordinal)) return;
         var query = message[prefix.Length..].Trim();
         if (query.Length == 0) return;
-        _ = RunLocalSearchAsync(tab, core, query);
+        _ = RunSearchAsync(tab, core, query);
     }
 
-    /// <summary>Asks the local backend for a results page. Never falls back to an external engine.</summary>
+    private void OpenDownloads()
+    {
+        var existing = _tabs.FirstOrDefault(t => t.IsDownloads);
+        if (existing is not null)
+        {
+            SelectTab(existing);
+            return;
+        }
+        _ = CreateTabAsync(null, true);
+    }
+
+    private void HandleDownloadsMessage(CoreWebView2 core, string message)
+    {
+        const string prefix = "downloads:";
+        var parts = message[prefix.Length..].Split(':', 2);
+        var action = parts[0];
+        var id = parts.Length > 1 ? parts[1] : string.Empty;
+        string? error = null;
+        switch (action)
+        {
+            case "list":
+                break;
+            case "cancel":
+                if (!DownloadManager.Instance.Cancel(id)) error = "Загрузка уже завершена.";
+                break;
+            case "retry":
+                DownloadManager.Instance.Retry(id);
+                break;
+            case "open":
+                error = DownloadManager.Instance.OpenFile(id);
+                break;
+            case "folder":
+                error = DownloadManager.Instance.OpenFolder(id);
+                break;
+            case "remove":
+                if (!DownloadManager.Instance.Remove(id)) error = "Нельзя удалить активную загрузку. Сначала отмените её.";
+                break;
+            case "downloads-folder":
+                error = DownloadManager.Instance.OpenDownloadsFolder();
+                break;
+            default:
+                return;
+        }
+
+        try
+        {
+            if (error is not null)
+                core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "error", message = error }));
+            core.PostWebMessageAsJson(DownloadsPage.Payload(DownloadManager.Instance.Snapshot()));
+        }
+        catch
+        {
+            // The page or tab can be closing.
+        }
+    }
+
+    /// <summary>Sends the query to the engine from settings. Yandex is an ordinary internet page.</summary>
+    private Task RunSearchAsync(BrowserTab tab, CoreWebView2 core, string query)
+    {
+        var value = query.Trim();
+        if (value.Length == 0) return Task.CompletedTask;
+
+        if (_settings.SearchEngine != "LocalIndex")
+        {
+            tab.IsStartPage = false;
+            tab.IsDownloads = false;
+            core.Navigate(SearchEngines.Yandex(value).AbsoluteUri);
+            ScheduleSessionSave();
+            return Task.CompletedTask;
+        }
+
+        return RunLocalSearchAsync(tab, core, value);
+    }
+
+    /// <summary>Asks the local backend for a results page. Used only when the user chose the local index.</summary>
     private async Task RunLocalSearchAsync(BrowserTab tab, CoreWebView2 core, string query)
     {
         var value = query.Trim();
@@ -702,10 +814,12 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         if (_active?.View.CoreWebView2 is { } core)
         {
             _active.Url = string.Empty;
+            _active.IsDownloads = false;
             _active.Title = "Новая вкладка";
             ShowStartPage(_active, core);
             UpdateTabLabel(_active);
             SetAddress(string.Empty);
+            ScheduleSessionSave();
         }
         else
             _ = CreateTabAsync();
@@ -737,6 +851,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         tab.Button.Dispose();
         if (_tabs.Count == 0) { _active = null; _ = CreateTabAsync(); return; }
         if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
+        ScheduleSessionSave();
     }
 
     private async Task CloseAllTabsAsync()
@@ -752,6 +867,82 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         _tabs.Clear();
         _active = null;
         await CreateTabAsync();
+        ScheduleSessionSave();
+    }
+
+    private List<BrowserTab> OrderedTabs()
+    {
+        var ordered = new List<BrowserTab>();
+        foreach (Control control in _tabStrip.Controls)
+            if (control is BrowserTabButton { Tag: BrowserTab tab } && _tabs.Contains(tab)) ordered.Add(tab);
+        return ordered;
+    }
+
+    /// <summary>Writes tabs, their visual order and the active tab. A failed write must not break the browser.</summary>
+    private void SaveSession()
+    {
+        if (_restoringSession) return;
+        try
+        {
+            var ordered = OrderedTabs();
+            var state = new SessionState();
+            foreach (var tab in ordered.Take(MaxSavedTabs))
+            {
+                state.Tabs.Add(new SessionTabState
+                {
+                    Url = tab.IsDownloads ? string.Empty : tab.Url,
+                    Title = tab.Title,
+                    Downloads = tab.IsDownloads,
+                });
+            }
+            if (state.Tabs.Count == 0) state.Tabs.Add(new SessionTabState());
+            state.ActiveIndex = Math.Max(0, ordered.IndexOf(_active!));
+            if (state.ActiveIndex >= state.Tabs.Count) state.ActiveIndex = 0;
+            SessionStore.Save(state);
+        }
+        catch
+        {
+            // Session saving must never break navigation.
+        }
+    }
+
+    private void ScheduleSessionSave()
+    {
+        if (_restoringSession || IsDisposed) return;
+        _sessionTimer.Stop();
+        _sessionTimer.Start();
+    }
+
+    private async Task RestoreSessionAsync()
+    {
+        var state = SessionStore.Load();
+        if (state is null)
+        {
+            await CreateTabAsync();
+            return;
+        }
+
+        _restoringSession = true;
+        try
+        {
+            var tabs = state.Tabs.Take(MaxRestoredTabs).ToList();
+            // New tabs are inserted at the left, so create them from the right end.
+            for (var i = tabs.Count - 1; i >= 0; i--)
+            {
+                var item = tabs[i];
+                if (item.Downloads) await CreateTabAsync(null, true);
+                else await CreateTabAsync(string.IsNullOrWhiteSpace(item.Url) ? null : item.Url);
+            }
+
+            var ordered = OrderedTabs();
+            if (ordered.Count > 0)
+                SelectTab(ordered[Math.Clamp(state.ActiveIndex, 0, ordered.Count - 1)]);
+        }
+        finally
+        {
+            _restoringSession = false;
+        }
+        ScheduleSessionSave();
     }
 
     private void SetAddress(string value)
