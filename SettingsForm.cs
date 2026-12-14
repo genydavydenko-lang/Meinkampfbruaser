@@ -110,7 +110,7 @@ internal sealed class SettingsForm : Form
             _settings.Theme = _originalTheme;
             _themePreview?.Invoke();
         };
-        GlassTheme.ApplyBackdrop(this);
+        Shown += (_, _) => GlassTheme.ApplyBackdrop(this);
     }
 
     private void ShowPage(string page)
