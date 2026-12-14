@@ -407,7 +407,12 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         }
 
         foreach (var tab in _tabs)
+        {
+            tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
+            if (string.IsNullOrEmpty(tab.Url) && tab.View.CoreWebView2 is { } startPageCore)
+                ShowStartPage(startPageCore);
+        }
 
         _topBar.Invalidate();
         _addressBar.Invalidate();
