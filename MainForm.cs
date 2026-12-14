@@ -28,6 +28,38 @@ public Color OutlineColor { get; set; } = Color.Transparent;
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
 public bool IsHighlighted { get; set; }
 
+        // The strip drives these values, so movement and fading stay smooth.
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int TargetLeft { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int TargetTop { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int TargetWidth { get; set; } = 176;
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public float Alpha { get; set; } = 1f;
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public float TargetAlpha { get; set; } = 1f;
+        /// <summary>True while the pointer carries the tab above the strip.</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool Lifted { get; set; }
+        /// <summary>True when the pointer pulled the tab out of the strip.</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool Detached { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Color AccentColor { get; set; } = Color.FromArgb(180, 160, 255);
+        /// <summary>A width the user dragged for this tab. Zero means the strip decides.</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int WidthOverride { get; set; }
+
         public BrowserTabButton()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -50,30 +82,49 @@ public bool IsHighlighted { get; set; }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
+            if (ClientSize.Width < 1 || ClientSize.Height < 2) return;
             var g = e.Graphics;
             g.CompositingQuality = CompositingQuality.HighQuality;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.Clear(Parent?.BackColor ?? BackColor);
 
+            var alpha = (int)Math.Round(Math.Clamp(Alpha, 0f, 1f) * 255);
+            if (alpha <= 0) return;
+
             var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
             const float radius = 10f;
-            var d = radius * 2f;
-            using var path = new GraphicsPath();
-            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
 
-            using (var brush = new SolidBrush(IsHighlighted ? HoverColor : FillColor))
-                g.FillPath(brush, path);
-            if (IsHighlighted && OutlineColor.A > 0)
+            if (Lifted)
             {
-                using var pen = new Pen(OutlineColor, 1f);
+                // A soft shadow under the tab shows that it floats above the strip.
+                var shade = (int)(alpha * .24f);
+                for (var layer = 0; layer < 3; layer++)
+                {
+                    using var shadow = AddressField.Rounded(
+                        new RectangleF(bounds.X - layer, bounds.Y + 3f + layer, bounds.Width + layer * 2f, bounds.Height),
+                        radius + layer);
+                    using var brush = new SolidBrush(Color.FromArgb(Math.Max(1, shade - layer * 6), 0, 0, 0));
+                    g.FillPath(brush, shadow);
+                }
+            }
+
+            using var path = AddressField.Rounded(bounds, radius);
+            using (var brush = new SolidBrush(WithAlpha(IsHighlighted || Lifted ? HoverColor : FillColor, alpha)))
+                g.FillPath(brush, path);
+            if (Detached)
+            {
+                // A tab that left the strip gets an accent edge, so the separation is easy to see.
+                using var accent = new Pen(WithAlpha(AccentColor, alpha), 1.6f);
+                g.DrawPath(accent, path);
+            }
+            else if ((IsHighlighted || Lifted) && OutlineColor.A > 0)
+            {
+                using var pen = new Pen(WithAlpha(OutlineColor, alpha), 1f);
                 g.DrawPath(pen, path);
             }
+
+            if (Width < 14 || alpha < 20) return;
 
             var textLeft = 10;
             if (Image is not null)
@@ -89,6 +140,9 @@ public bool IsHighlighted { get; set; }
             if (ShowCloseIcon && CloseIcon is not null)
                 g.DrawImage(CloseIcon, new Rectangle(Width - 24, (Height - 16) / 2, 16, 16));
         }
+
+        private static Color WithAlpha(Color color, int alpha) =>
+            Color.FromArgb(Math.Clamp(color.A * alpha / 255, 0, 255), color.R, color.G, color.B);
     }
 
     private sealed class BrowserTab
@@ -102,7 +156,8 @@ public bool IsHighlighted { get; set; }
     }
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
-    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
+    // The strip places its own children, so every tab can glide to a new place.
+    private readonly Panel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
@@ -128,12 +183,24 @@ public bool IsHighlighted { get; set; }
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
     private readonly System.Windows.Forms.Timer _sessionTimer = new() { Interval = 1200 };
-    private readonly System.Windows.Forms.Timer _tabWidthTimer = new() { Interval = 16 };
+    private readonly System.Windows.Forms.Timer _tabAnimTimer = new() { Interval = 16 };
+    private readonly List<BrowserTab> _closingTabs = new();
     private const int TabMaxWidth = 176;
     private const int TabMinWidth = 40;
+    private const int TabResizeMin = 72;
+    private const int TabResizeMax = 320;
+    private const int TabTop = 4;
+    private const int TabHeight = 34;
+    private const int TabGap = 3;
+    private const int TabStripInset = 5;
     private BrowserTab? _dragTab;
+    private BrowserTab? _resizeTab;
     private Point _dragOrigin;
+    private int _resizeStartX;
+    private int _resizeStartWidth;
+    private int _addTargetLeft;
     private bool _draggingTab;
+    private bool _tabDetached;
     private BrowserTab? _active;
     private bool _restoringSession;
     private const int PreparingDelayMs = 400;
@@ -243,7 +310,7 @@ public bool IsHighlighted { get; set; }
         _newTab.Click += async (_, _) => await CreateTabAsync();
         Text = $"PacketStauzer {AppInfo.Version}";
 
-        _tabWidthTimer.Tick += (_, _) => AnimateTabWidths();
+        _tabAnimTimer.Tick += (_, _) => AnimateTabs();
 
         ApplyTheme();
     }
@@ -409,32 +476,55 @@ public bool IsHighlighted { get; set; }
         tabButton.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
+            if (IsResizeEdge(tabButton, e.Location))
+            {
+                _resizeTab = tab;
+                _resizeStartX = Cursor.Position.X;
+                _resizeStartWidth = tabButton.Width;
+                return;
+            }
             _dragTab = tab;
             _dragOrigin = e.Location;
             _draggingTab = false;
         };
         tabButton.MouseMove += (_, e) =>
         {
-            if (_dragTab != tab || e.Button != MouseButtons.Left) return;
-            if (!_draggingTab && Math.Abs(e.X - _dragOrigin.X) >= 8) _draggingTab = true;
-            if (_draggingTab) MoveTabToCursor(tab);
+            if (_resizeTab == tab) { ResizeTab(tab); return; }
+            if (_dragTab != tab || e.Button != MouseButtons.Left)
+            {
+                if (_dragTab is null && _resizeTab is null)
+                    tabButton.Cursor = IsResizeEdge(tabButton, e.Location) ? Cursors.SizeWE : Cursors.Hand;
+                return;
+            }
+            if (!_draggingTab && Math.Abs(e.X - _dragOrigin.X) >= 6) StartTabDrag(tab);
+            if (_draggingTab) DragTabTo(tab);
         };
         tabButton.MouseUp += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
+            if (_resizeTab == tab) { _resizeTab = null; ScheduleSessionSave(); return; }
             var wasDragging = _draggingTab && _dragTab == tab;
             _dragTab = null;
             _draggingTab = false;
-            if (wasDragging) { ScheduleSessionSave(); return; }
+            if (wasDragging) { EndTabDrag(tab); return; }
             if (e.X >= tabButton.Width - 30 && tabButton.Width >= 88) CloseTab(tab);
             else SelectTab(tab);
         };
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
-        tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
+        tabButton.MouseLeave += (_, _) =>
+        {
+            if (_dragTab is null && _resizeTab is null) tabButton.Cursor = Cursors.Hand;
+            StyleTab(tab, false);
+        };
         _tabs.Add(tab);
         _tabStrip.Controls.Add(tabButton);
         _content.Controls.Add(view);
         MoveAddButtonLast();
+        // A new tab opens from zero width and fades in, so its neighbours can move aside.
+        tabButton.Alpha = 0f;
+        tabButton.TargetAlpha = 1f;
+        UpdateTabTargets();
+        tabButton.Bounds = new Rectangle(tabButton.TargetLeft, TabTop, 0, TabHeight);
         LayoutTabs();
         SelectTab(tab);
 
@@ -599,18 +689,28 @@ public bool IsHighlighted { get; set; }
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Новая вкладка</title>
 <style>
-:root{color-scheme:light dark;--mx:0;--my:0}
+:root{color-scheme:light dark}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;font-family:"Segoe UI",Arial,sans-serif}
-body{min-height:100vh;display:grid;place-items:center;overflow:hidden;position:relative;}
-body[data-theme="dark"]{--bg:#11141d;--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.58);--glass2:rgba(51,55,73,.56);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.48);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
-body[data-theme="light"]{--bg:#f4f6fb;--text:#252b3a;--muted:#747e91;--glass:rgba(255,255,255,.62);--glass2:rgba(255,255,255,.76);--stroke:rgba(255,255,255,.8);--field:rgba(255,255,255,.72);--accent:#6974c7;--shadow:rgba(56,67,100,.13);background:radial-gradient(ellipse at 50% 38%,#fff 0,#f1f4fa 48%,#e8edf6 100%);color:var(--text)}
-.ambient{position:fixed;inset:-12%;pointer-events:none;overflow:hidden}
-.orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.28;will-change:transform}
-.orb.a{left:7%;top:3%;background:radial-gradient(circle,#8c7cdb,transparent 68%)}
-.orb.b{right:4%;bottom:-5%;background:radial-gradient(circle,#6aa6c9,transparent 68%)}
-.orb.c{width:24vw;height:24vw;left:42%;bottom:4%;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.18}
-main{position:relative;width:min(780px,90vw);text-align:center;padding:20px 20px 26px;transform:translateY(-7vh)}
+html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden}
+/* Fixed rows and no viewport units: the page keeps its place when a tab is shown again. */
+body{display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
+body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.55);--glass2:rgba(52,56,74,.55);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.46);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.62);--glow-b:rgba(108,152,255,.4);--ripple:rgba(198,180,255,.55);--ripple-2:rgba(255,255,255,.22);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
+body[data-theme="light"]{--text:#252b3a;--muted:#747e91;--glass:rgba(255,255,255,.6);--glass2:rgba(255,255,255,.76);--stroke:rgba(255,255,255,.85);--field:rgba(255,255,255,.72);--accent:#6974c7;--shadow:rgba(56,67,100,.14);--glow-a:rgba(132,152,255,.46);--glow-b:rgba(146,214,255,.36);--ripple:rgba(110,130,210,.34);--ripple-2:rgba(255,255,255,.65);background:radial-gradient(ellipse at 50% 38%,#fff 0,#f3f5fa 48%,#e9eef7 100%);color:var(--text)}
+.ambient{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.26;will-change:transform}
+.orb.a{left:2%;top:-4%;background:radial-gradient(circle,#8c7cdb,transparent 68%)}
+.orb.b{right:0;bottom:-8%;background:radial-gradient(circle,#6aa6c9,transparent 68%)}
+.orb.c{width:24vw;height:24vw;left:40%;bottom:0;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.16}
+.liquid,.ripples{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.liquid{z-index:1}
+.ripples{z-index:3}
+/* Two soft layers follow the pointer at different speeds, so the light looks like it flows. */
+.glow{position:absolute;left:0;top:0;width:64vmax;height:64vmax;margin:-32vmax 0 0 -32vmax;border-radius:50%;background:radial-gradient(circle at 50% 50%,var(--glow-a) 0%,color-mix(in srgb,var(--glow-a) 42%,transparent) 44%,transparent 72%);filter:blur(28px);opacity:0;transform:translate3d(-200px,-200px,0);transition:opacity .45s ease;will-change:transform,opacity}
+.wake{position:absolute;left:0;top:0;width:36vmax;height:36vmax;margin:-18vmax 0 0 -18vmax;border-radius:50%;background:radial-gradient(circle at 50% 50%,var(--glow-b) 0%,transparent 66%);filter:blur(42px);opacity:0;transform:translate3d(-200px,-200px,0);transition:opacity .6s ease;will-change:transform,opacity}
+.ripple{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,var(--ripple) 0%,color-mix(in srgb,var(--ripple) 26%,transparent) 52%,transparent 72%);border:1px solid var(--ripple-2);animation:ripple 760ms cubic-bezier(.2,.66,.32,1) forwards}
+.ripple.soft{animation-duration:1040ms;opacity:.5}
+@keyframes ripple{0%{transform:scale(.35);opacity:.9}65%{opacity:.26}100%{transform:scale(8.5);opacity:0}}
+main{position:relative;z-index:2;grid-row:2;grid-column:1;width:min(780px,90vw);text-align:center;padding:20px 20px 26px}
 .brand{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:26px}
 .mark{width:42px;height:42px;object-fit:contain;padding:4px;border-radius:14px;background:var(--glass2);border:1px solid var(--stroke);box-shadow:0 10px 32px var(--shadow)}.mark-fallback{display:grid;place-items:center;font-size:23px;font-weight:700;color:var(--accent)}
 .brand-name{font-size:13px;letter-spacing:.22em;text-transform:uppercase;font-weight:650;color:var(--muted)}
@@ -629,11 +729,14 @@ input::placeholder{color:var(--muted)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent)}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
-@media(max-width:560px){main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
+@media(max-width:560px){body{grid-template-rows:minmax(8px,1fr) auto minmax(28px,1fr)}main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.glow,.wake,.ripple{display:none}}
 </style>
 </head>
 <body data-theme="__THEME__">
 <div class="ambient"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
+<div class="liquid" aria-hidden="true"><div class="wake" id="wake"></div><div class="glow" id="glow"></div></div>
+<div class="ripples" id="ripples" aria-hidden="true"></div>
 <main>
   <div class="brand">__BRAND_MARK__<div class="brand-name">PACKETSTAUZER</div></div>
   <h1>Новая вкладка</h1>
@@ -641,7 +744,7 @@ input::placeholder{color:var(--muted)}
   <div class="glass">
     <form class="search" id="search-form">
       <span class="search-icon">⌕</span>
-      <input id="q" autofocus autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта">
+      <input id="q" autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта">
     </form>
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
@@ -651,6 +754,74 @@ input::placeholder{color:var(--muted)}
 const links = __QUICKLINKS__;
 const grid = document.getElementById('tiles');
 let drag = null, startX = 0, startY = 0, active = false, moved = false;
+
+// --- Liquid glass: a soft light follows the pointer, a wave answers every click. ---
+const glow = document.getElementById('glow');
+const wake = document.getElementById('wake');
+const ripples = document.getElementById('ripples');
+const pointer = { x: innerWidth * .5, y: innerHeight * .42, active: false };
+const fast = { x: pointer.x, y: pointer.y };
+const slow = { x: pointer.x, y: pointer.y };
+let frame = 0, energy = 0;
+
+function step() {
+  frame = 0;
+  fast.x += (pointer.x - fast.x) * .16;
+  fast.y += (pointer.y - fast.y) * .16;
+  slow.x += (fast.x - slow.x) * .085;
+  slow.y += (fast.y - slow.y) * .085;
+  const lift = 1 + Math.min(.16, energy * .2);
+  glow.style.transform = 'translate3d(' + fast.x.toFixed(1) + 'px,' + fast.y.toFixed(1) + 'px,0) scale(' + lift.toFixed(3) + ')';
+  wake.style.transform = 'translate3d(' + slow.x.toFixed(1) + 'px,' + slow.y.toFixed(1) + 'px,0) scale(' + (1.08 + Math.min(.24, energy * .3)).toFixed(3) + ')';
+  glow.style.opacity = (pointer.active ? .5 + Math.min(.34, energy * .5) : 0).toFixed(3);
+  wake.style.opacity = (pointer.active ? .42 + Math.min(.28, energy * .4) : 0).toFixed(3);
+  energy *= .92;
+  const busy = Math.abs(pointer.x - fast.x) > .4 || Math.abs(pointer.y - fast.y) > .4 ||
+    Math.abs(fast.x - slow.x) > .4 || Math.abs(fast.y - slow.y) > .4 || energy > .02;
+  if (busy) frame = requestAnimationFrame(step);
+}
+
+function kick() { if (!frame) frame = requestAnimationFrame(step); }
+
+function wave(x, y, extra) {
+  if (ripples.childElementCount > 16 && ripples.firstElementChild) ripples.firstElementChild.remove();
+  const ring = document.createElement('span');
+  ring.className = 'ripple' + (extra ? ' ' + extra : '');
+  ring.style.left = x + 'px';
+  ring.style.top = y + 'px';
+  ripples.append(ring);
+  ring.addEventListener('animationend', () => ring.remove(), { once: true });
+}
+
+addEventListener('pointermove', e => {
+  const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
+  pointer.x = e.clientX; pointer.y = e.clientY;
+  pointer.active = true;
+  energy = Math.min(1, energy + Math.sqrt(dx * dx + dy * dy) / 240);
+  kick();
+}, { passive: true });
+
+addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true;
+  energy = Math.min(1, energy + .35);
+  kick();
+  wave(e.clientX, e.clientY, '');
+  setTimeout(() => wave(e.clientX, e.clientY, 'soft'), 90);
+}, { passive: true });
+
+addEventListener('pointerup', () => { energy = Math.min(1, energy + .1); kick(); }, { passive: true });
+document.addEventListener('mouseleave', () => { pointer.active = false; kick(); });
+addEventListener('blur', () => { pointer.active = false; kick(); });
+
+// The page never scrolls, so a tab that is shown again cannot sit a few pixels off.
+addEventListener('scroll', () => { if (scrollX || scrollY) window.scrollTo(0, 0); }, { passive: true });
+addEventListener('resize', () => { window.scrollTo(0, 0); if (pointer.active) kick(); }, { passive: true });
+
+const field = document.getElementById('q');
+function focusField() { try { field.focus({ preventScroll: true }); } catch (err) { } }
+focusField();
+addEventListener('load', focusField);
 
 function makeTile(item) {
   const a = document.createElement('a');
@@ -800,6 +971,7 @@ function remember() {
         tab.Button.FillColor = highlighted ? palette.ActiveTab : palette.Glass;
         tab.Button.HoverColor = palette.Hover;
         tab.Button.OutlineColor = highlighted ? palette.Border : Color.Transparent;
+        tab.Button.AccentColor = palette.Accent;
         tab.Button.BackColor = highlighted ? palette.ActiveTab : palette.Glass;
         tab.Button.ForeColor = palette.Text;
         tab.Button.Invalidate();
@@ -838,51 +1010,148 @@ function remember() {
         tab.Button.Invalidate();
     }
 
-    /// <summary>Widths follow the strip. The controls on the strip never change size.</summary>
+    /// <summary>The strip positions its own children. Every change glides to the new place.</summary>
     private void LayoutTabs(bool animate = true)
     {
-        if (_tabs is null || _tabs.Count == 0 || _tabStrip is null || _tabWidthTimer is null || _tabStrip.IsDisposed)
+        if (_tabs is null || _tabStrip is null || _tabAnimTimer is null || _tabStrip.IsDisposed) return;
+        UpdateTabTargets();
+        MoveAddButtonLast();
+        if (animate)
         {
-            _tabWidthTimer?.Stop();
+            _tabAnimTimer.Start();
             return;
         }
-        var target = TargetTabWidth();
-        MoveAddButtonLast();
-        if (animate) { _tabWidthTimer.Start(); return; }
-        _tabWidthTimer.Stop();
-        foreach (var tab in _tabs) ApplyTabWidth(tab, target);
+        _tabAnimTimer.Stop();
+        foreach (var tab in _tabs) SnapTab(tab.Button);
+        foreach (var tab in _closingTabs) SnapTab(tab.Button);
+        SnapAddButton();
     }
 
-    private int TargetTabWidth()
+    /// <summary>Computes the slot of every tab. A dragged tab follows the pointer instead.</summary>
+    private void UpdateTabTargets()
     {
-        // The "+" button reserves its own slot after the last tab.
-        var addWidth = _newTab.Width + _newTab.Margin.Horizontal;
-        var available = Math.Max(0, _tabStrip.ClientSize.Width - _tabStrip.Padding.Horizontal - 8 - addWidth);
-        var count = Math.Max(1, _tabs.Count);
-        return Math.Clamp(available / count - 6, TabMinWidth, TabMaxWidth);
-    }
+        var addSlot = _newTab.Width + _newTab.Margin.Horizontal;
+        var available = Math.Max(24, _tabStrip.ClientSize.Width - TabStripInset * 2 - addSlot);
+        var gaps = TabGap * Math.Max(0, _tabs.Count - 1);
+        var room = Math.Max(0, available - gaps);
 
-    private void AnimateTabWidths()
-    {
-        if (_tabs.Count == 0) { _tabWidthTimer.Stop(); return; }
-        var target = TargetTabWidth();
-        var moving = false;
+        var fixedWidth = 0;
+        var flexible = 0;
         foreach (var tab in _tabs)
         {
-            var current = tab.Button.Width;
-            if (current == target) continue;
-            var step = Math.Max(3, Math.Abs(target - current) / 3);
-            var next = current < target ? Math.Min(target, current + step) : Math.Max(target, current - step);
-            ApplyTabWidth(tab, next);
-            if (next != target) moving = true;
+            if (tab.Button.WidthOverride > 0) fixedWidth += tab.Button.WidthOverride;
+            else flexible++;
         }
-        if (!moving) _tabWidthTimer.Stop();
+        var baseWidth = flexible > 0
+            ? Math.Clamp((room - fixedWidth) / flexible, TabMinWidth, TabMaxWidth)
+            : TabMinWidth;
+
+        var x = TabStripInset;
+        foreach (var tab in _tabs)
+        {
+            var width = tab.Button.WidthOverride > 0 ? tab.Button.WidthOverride : baseWidth;
+            if (_draggingTab && tab == _dragTab)
+            {
+                // The dragged tab is placed from the pointer. A pulled-out tab leaves no slot.
+                if (!_tabDetached) x += width + TabGap;
+                continue;
+            }
+            tab.Button.TargetLeft = x;
+            tab.Button.TargetWidth = width;
+            tab.Button.TargetTop = TabTop;
+            x += width + TabGap;
+        }
+
+        _addTargetLeft = Math.Clamp(x - TabGap + 2, TabStripInset, Math.Max(TabStripInset, _tabStrip.ClientSize.Width - addSlot));
     }
 
-    private static void ApplyTabWidth(BrowserTab tab, int width)
+    /// <summary>One eased step of every tab toward its slot. Runs only while something moves.</summary>
+    private void AnimateTabs()
     {
-        if (tab.Button.Width != width) tab.Button.Width = width;
-        UpdateTabLabel(tab);
+        if (_tabStrip.IsDisposed) { _tabAnimTimer.Stop(); return; }
+        var moving = false;
+        foreach (var tab in _tabs)
+            if (StepTab(tab)) moving = true;
+
+        foreach (var tab in _closingTabs.ToArray())
+        {
+            if (tab.Button.IsDisposed) { _closingTabs.Remove(tab); continue; }
+            if (StepButton(tab.Button)) { moving = true; continue; }
+            FinishClosingTab(tab);
+        }
+
+        if (StepAddButton()) moving = true;
+        if (!moving) _tabAnimTimer.Stop();
+    }
+
+    private bool StepTab(BrowserTab tab)
+    {
+        var button = tab.Button;
+        if (button.IsDisposed) return false;
+        var wasWidth = button.Width;
+        var moving = StepButton(button);
+        if (button.Width != wasWidth) UpdateTabLabel(tab);
+        return moving;
+    }
+
+    private bool StepButton(BrowserTabButton button)
+    {
+        if (button.IsDisposed) return false;
+        var moving = false;
+        var left = Approach(button.Left, button.TargetLeft, ref moving);
+        var top = Approach(button.Top, button.TargetTop, ref moving);
+        var width = Approach(button.Width, Math.Max(0, button.TargetWidth), ref moving);
+
+        if (Math.Abs(button.Alpha - button.TargetAlpha) > .01f)
+        {
+            var next = button.Alpha + (button.TargetAlpha - button.Alpha) * .35f;
+            if (Math.Abs(next - button.TargetAlpha) < .02f) next = button.TargetAlpha;
+            button.Alpha = next;
+            moving = true;
+        }
+        else button.Alpha = button.TargetAlpha;
+
+        if (left != button.Left || top != button.Top || width != button.Width)
+            button.Bounds = new Rectangle(left, top, width, TabHeight);
+        if (moving) button.Invalidate();
+        return moving;
+    }
+
+    /// <summary>Moves a value a part of the way to its target, so nothing jumps.</summary>
+    private static int Approach(int current, int target, ref bool moving)
+    {
+        if (current == target) return current;
+        var diff = target - current;
+        var step = Math.Max(1, (int)Math.Ceiling(Math.Abs(diff) * .28));
+        if (step >= Math.Abs(diff)) return target;
+        moving = true;
+        return current + Math.Sign(diff) * step;
+    }
+
+    private bool StepAddButton()
+    {
+        if (_newTab.IsDisposed) return false;
+        var moving = false;
+        var top = Math.Max(0, (_tabStrip.ClientSize.Height - _newTab.Height) / 2);
+        var left = Approach(_newTab.Left, _addTargetLeft, ref moving);
+        var y = Approach(_newTab.Top, top, ref moving);
+        if (left != _newTab.Left || y != _newTab.Top) _newTab.Location = new Point(left, y);
+        return moving;
+    }
+
+    private void SnapTab(BrowserTabButton button)
+    {
+        if (button.IsDisposed) return;
+        button.Alpha = button.TargetAlpha;
+        button.Bounds = new Rectangle(button.TargetLeft, button.TargetTop, Math.Max(0, button.TargetWidth), TabHeight);
+        button.Invalidate();
+    }
+
+    private void SnapAddButton()
+    {
+        if (_newTab.IsDisposed) return;
+        var top = Math.Max(0, (_tabStrip.ClientSize.Height - _newTab.Height) / 2);
+        _newTab.Location = new Point(_addTargetLeft, top);
     }
 
     private void ScheduleTabLayout()
@@ -891,26 +1160,93 @@ function remember() {
         LayoutTabs();
     }
 
-    /// <summary>Moves a dragged tab to the position under the pointer. The active tab does not change.</summary>
-    private void MoveTabToCursor(BrowserTab tab)
+    /// <summary>The last few pixels on the right of a tab change its width.</summary>
+    private static bool IsResizeEdge(Control button, Point location) =>
+        button.Width >= TabResizeMin && location.X >= button.Width - 6;
+
+    private void StartTabDrag(BrowserTab tab)
     {
-        if (_tabs.Count < 2) return;
+        _draggingTab = true;
+        tab.Button.Lifted = true;
+        tab.Button.TargetTop = TabTop - 3;
+        tab.Button.BringToFront();
+        _tabAnimTimer.Start();
+    }
+
+    /// <summary>Carries the tab with the pointer, swaps the order and keeps the others moving.</summary>
+    private void DragTabTo(BrowserTab tab)
+    {
         var local = _tabStrip.PointToClient(Cursor.Position);
-        var targetIndex = _tabs.Count - 1;
-        for (var i = 0; i < _tabs.Count; i++)
+        if (_tabs.Count > 1)
         {
-            var bounds = _tabs[i].Button.Bounds;
-            if (local.X < bounds.Left + bounds.Width / 2) { targetIndex = i; break; }
+            var targetIndex = _tabs.Count - 1;
+            for (var i = 0; i < _tabs.Count; i++)
+            {
+                var other = _tabs[i];
+                if (other == tab) continue;
+                if (local.X < other.Button.Left + other.Button.Width / 2) { targetIndex = i; break; }
+            }
+            var currentIndex = _tabs.IndexOf(tab);
+            targetIndex = Math.Clamp(targetIndex, 0, _tabs.Count - 1);
+            if (currentIndex >= 0 && targetIndex != currentIndex)
+            {
+                _tabs.RemoveAt(currentIndex);
+                _tabs.Insert(targetIndex, tab);
+            }
         }
-        var currentIndex = _tabs.IndexOf(tab);
-        if (currentIndex < 0) return;
-        targetIndex = Math.Clamp(targetIndex, 0, _tabs.Count - 1);
-        if (targetIndex == currentIndex) return;
-        _tabs.RemoveAt(currentIndex);
-        _tabs.Insert(targetIndex, tab);
-        for (var i = 0; i < _tabs.Count; i++)
-            _tabStrip.Controls.SetChildIndex(_tabs[i].Button, i);
-        MoveAddButtonLast();
+
+        // A tab pulled out of the strip is shown as separated. It returns safely on release.
+        _tabDetached = !_tabStrip.ClientRectangle.Contains(local) &&
+            (local.Y < -18 || local.Y > _tabStrip.ClientSize.Height + 18 || local.X < -32 || local.X > _tabStrip.ClientSize.Width + 32);
+        tab.Button.Detached = _tabDetached;
+        tab.Button.Lifted = true;
+
+        UpdateTabTargets();
+        // The tab follows the pointer with a little smoothing, not a hard snap.
+        tab.Button.TargetLeft = local.X - tab.Button.Width / 2;
+        tab.Button.TargetTop = TabTop - 3;
+        _tabAnimTimer.Start();
+    }
+
+    private void EndTabDrag(BrowserTab tab)
+    {
+        _tabDetached = false;
+        tab.Button.Lifted = false;
+        tab.Button.Detached = false;
+        tab.Button.TargetTop = TabTop;
+        tab.Button.Cursor = Cursors.Hand;
+        LayoutTabs();
+        ScheduleSessionSave();
+    }
+
+    /// <summary>Width resize from the right edge. The neighbours slide to keep the row inside the strip.</summary>
+    private void ResizeTab(BrowserTab tab)
+    {
+        var delta = Cursor.Position.X - _resizeStartX;
+        var reserved = TabStripInset * 2 + _newTab.Width + _newTab.Margin.Horizontal +
+            TabGap * Math.Max(0, _tabs.Count - 1);
+        foreach (var other in _tabs)
+        {
+            if (other == tab) continue;
+            reserved += other.Button.WidthOverride > 0 ? other.Button.WidthOverride : other.Button.Width;
+        }
+        var room = _tabStrip.ClientSize.Width - reserved;
+        var limit = Math.Max(TabResizeMin, Math.Min(TabResizeMax, room));
+        var width = Math.Clamp(_resizeStartWidth + delta, TabResizeMin, limit);
+        if (tab.Button.WidthOverride == width) return;
+        tab.Button.WidthOverride = width;
+        UpdateTabTargets();
+        _tabAnimTimer.Start();
+    }
+
+    /// <summary>Removes a closed tab from the strip after its fade and shrink.</summary>
+    private void FinishClosingTab(BrowserTab tab)
+    {
+        _closingTabs.Remove(tab);
+        var button = tab.Button;
+        _tabStrip.Controls.Remove(button);
+        button.Image?.Dispose();
+        button.Dispose();
     }
 
     /// <summary>Keeps the "+" at the end of the strip, directly after the last tab.</summary>
@@ -1309,12 +1645,31 @@ function remember() {
         if (index < 0) return;
         var wasActive = _active == tab;
         _tabs.Remove(tab);
-        _tabStrip.Controls.Remove(tab.Button);
+        if (_dragTab == tab) { _dragTab = null; _draggingTab = false; _tabDetached = false; }
+        if (_resizeTab == tab) _resizeTab = null;
         _content.Controls.Remove(tab.View);
         tab.View.Dispose();
-        tab.Button.Image?.Dispose();
-        tab.Button.Dispose();
-        if (_tabs.Count == 0) { _active = null; _ = CreateTabAsync(); return; }
+
+        // The tab shrinks and fades where it stands, so the neighbours slide into its place.
+        var button = tab.Button;
+        button.Lifted = false;
+        button.Detached = false;
+        button.WidthOverride = 0;
+        button.TargetLeft = button.Left;
+        button.TargetTop = button.Top;
+        button.TargetWidth = 0;
+        button.TargetAlpha = 0f;
+        button.Text = string.Empty;
+        button.ShowCloseIcon = false;
+        _closingTabs.Add(tab);
+        if (_active == tab) _active = null;
+
+        if (_tabs.Count == 0)
+        {
+            _ = CreateTabAsync();
+            LayoutTabs();
+            return;
+        }
         if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
         LayoutTabs();
         ScheduleSessionSave();
@@ -1330,7 +1685,12 @@ function remember() {
             tab.Button.Image?.Dispose();
             tab.Button.Dispose();
         }
+        foreach (var tab in _closingTabs.ToArray()) FinishClosingTab(tab);
         _tabs.Clear();
+        _dragTab = null;
+        _resizeTab = null;
+        _draggingTab = false;
+        _tabDetached = false;
         _active = null;
         await CreateTabAsync();
         ScheduleSessionSave();
@@ -1339,8 +1699,8 @@ function remember() {
     private List<BrowserTab> OrderedTabs()
     {
         var ordered = new List<BrowserTab>();
-        foreach (Control control in _tabStrip.Controls)
-            if (control is BrowserTabButton { Tag: BrowserTab tab } && _tabs.Contains(tab)) ordered.Add(tab);
+        foreach (var tab in _tabs)
+            if (!tab.Button.IsDisposed) ordered.Add(tab);
         return ordered;
     }
 

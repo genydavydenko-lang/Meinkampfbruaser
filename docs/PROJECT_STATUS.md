@@ -31,6 +31,11 @@ Updated: 2026-12-14, Freebuff (stage C2).
   - The window has `WS_THICKFRAME` with a zero non-client area, so edge resizing works on a borderless window. `WM_GETMINMAXINFO` clamps the maximized window to the monitor work area, and DWM corners switch off when maximized.
   - Settings: rounded Save/Cancel, toggle switch for DNS over HTTPS, real connection check against the chosen resolver, no About page, prepared "Пароли и ключи" placeholder page that stores nothing.
   - New tab page: content moved up, a grid of quick-access tiles below the search field. Tiles reorder by mouse drag with a FLIP animation and the order is saved in `%LOCALAPPDATA%\Browser\quicklinks.json`.
+- Stage C2.1 (version 0.3.1):
+  - Start page: the vertical shift on tab switch is fixed. The page no longer uses a `vh` transform or an auto-focus scroll; it is a fixed grid with locked scrolling.
+  - Liquid Glass on the start page: a soft glow follows the pointer (two layers, different easing, one animation loop that stops when idle), and each click sends a wave out from the point. Both follow the current theme without a reload.
+  - Tab strip: the strip positions its children itself, so tabs glide when a tab opens, closes, moves or is resized. A new tab expands from zero width, a closed tab shrinks and fades, a dragged tab lifts with a shadow and opens a gap, and a tab pulled out of the strip gets an accent outline and returns safely on release.
+  - Tab width is set by dragging the right edge of a tab (72–320 px, limited by the free room). Neighbours slide and never overlap.
 - CI publishes a self-contained ZIP release asset after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend
