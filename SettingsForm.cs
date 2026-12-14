@@ -154,7 +154,8 @@ internal sealed class SettingsForm : Form
         {
             Location = new Point(376, 54),
             Size = new Size(280, 136),
-            BackColor = GlassTheme.Get(_settings.Theme).Glass
+            BackColor = GlassTheme.Get(_settings.Theme).Glass,
+            Tag = "preserve-palette"
         };
         card.Controls.Add(preview);
         var previewTitle = new Label
@@ -167,10 +168,10 @@ internal sealed class SettingsForm : Form
             BackColor = Color.Transparent
         };
         preview.Controls.Add(previewTitle);
-        var previewBar = new Panel { Location = new Point(18, 46), Size = new Size(244, 28), BackColor = GlassTheme.Get(_settings.Theme).Input };
+        var previewBar = new Panel { Location = new Point(18, 46), Size = new Size(244, 28), BackColor = GlassTheme.Get(_settings.Theme).Input, Tag = "preserve-palette" };
         GlassTheme.ApplyRoundedRegion(previewBar, 10);
         preview.Controls.Add(previewBar);
-        var previewField = new Panel { Location = new Point(18, 84), Size = new Size(244, 32), BackColor = GlassTheme.Get(_settings.Theme).Surface };
+        var previewField = new Panel { Location = new Point(18, 84), Size = new Size(244, 32), BackColor = GlassTheme.Get(_settings.Theme).Surface, Tag = "preserve-palette" };
         GlassTheme.ApplyRoundedRegion(previewField, 12);
         preview.Controls.Add(previewField);
     }
@@ -462,7 +463,7 @@ internal sealed class SettingsForm : Form
             label.ForeColor = label.Text.Contains("ПРЕДПРОСМОТР") ? palette.Muted :
                 (label.Text.Contains("шифрует") ? palette.Muted : palette.Text);
         }
-        else if (control is Panel panel && panel.BackColor != Color.Transparent)
+        else if (control is Panel panel && panel.BackColor != Color.Transparent && panel.Tag?.ToString() != "preserve-palette")
         {
             panel.BackColor = palette.Glass;
         }
