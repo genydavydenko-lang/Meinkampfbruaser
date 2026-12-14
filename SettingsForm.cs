@@ -9,11 +9,11 @@ internal sealed class SettingsForm : Form
     private readonly BrowserSettings _settings;
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
-    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 210, Padding = new Padding(18, 22, 14, 16) };
-    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(34, 30, 34, 22) };
-    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 82, Padding = new Padding(24, 14, 28, 14) };
+    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 194, Padding = new Padding(16, 20, 12, 16) };
+    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(28, 26, 28, 18) };
+    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(20, 10, 24, 10) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
-    private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 62, Font = new Font("Segoe UI Semibold", 13), TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Button _appearanceNav;
     private readonly Button _privacyNav;
     private readonly Button _aboutNav;
@@ -37,8 +37,8 @@ internal sealed class SettingsForm : Form
         Text = "Настройки";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimumSize = new Size(1000, 640);
-        ClientSize = new Size(1080, 720);
+        MinimumSize = new Size(960, 600);
+        ClientSize = new Size(1000, 680);
         ShowInTaskbar = false;
         Font = new Font("Segoe UI", 9.5f);
         DoubleBuffered = true;
@@ -49,7 +49,7 @@ internal sealed class SettingsForm : Form
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 176,
+            Height = 164,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
@@ -62,12 +62,12 @@ internal sealed class SettingsForm : Form
         _main.Controls.Add(_pageHost);
         _save = MakeActionButton("Сохранить", true);
         _cancel = MakeActionButton("Отмена", false);
-        _save.SetBounds(0, 18, 132, 42);
-        _cancel.SetBounds(140, 18, 112, 42);
+        _save.SetBounds(0, 14, 124, 40);
+        _cancel.SetBounds(132, 14, 108, 40);
         _footer.Resize += (_, _) =>
         {
-            _save.Left = _footer.ClientSize.Width - 272;
-            _cancel.Left = _footer.ClientSize.Width - 128;
+            _save.Left = _footer.ClientSize.Width - 260;
+            _cancel.Left = _footer.ClientSize.Width - 120;
         };
         _footer.Controls.Add(_save);
         _footer.Controls.Add(_cancel);
@@ -141,7 +141,7 @@ internal sealed class SettingsForm : Form
     private void BuildAppearancePage(Control root)
     {
         AddHeader(root, "Внешний вид", "Две спокойные темы, единая геометрия и матовые поверхности.");
-        var card = MakeCard(740, 238);
+        var card = MakeCard(700, 226);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -150,8 +150,8 @@ internal sealed class SettingsForm : Form
         _theme.SetBounds(24, 102, 280, 40);
         card.Controls.Add(_theme);
 
-        var preview = MakeCard(310, 142);
-        preview.Location = new Point(398, 58);
+        var preview = MakeCard(280, 136);
+        preview.Location = new Point(376, 54);
         card.Controls.Add(preview);
         var previewTitle = new Label
         {
@@ -163,10 +163,10 @@ internal sealed class SettingsForm : Form
             BackColor = Color.Transparent
         };
         preview.Controls.Add(previewTitle);
-        var previewBar = new Panel { Location = new Point(18, 48), Size = new Size(274, 30), BackColor = GlassTheme.Get(_settings.Theme).Glass };
+        var previewBar = new Panel { Location = new Point(18, 46), Size = new Size(244, 28), BackColor = GlassTheme.Get(_settings.Theme).Glass };
         GlassTheme.ApplyRoundedRegion(previewBar, 10);
         preview.Controls.Add(previewBar);
-        var previewField = new Panel { Location = new Point(18, 88), Size = new Size(274, 34), BackColor = GlassTheme.Get(_settings.Theme).Input };
+        var previewField = new Panel { Location = new Point(18, 84), Size = new Size(244, 32), BackColor = GlassTheme.Get(_settings.Theme).Input };
         GlassTheme.ApplyRoundedRegion(previewField, 12);
         preview.Controls.Add(previewField);
     }
@@ -174,7 +174,7 @@ internal sealed class SettingsForm : Form
     private void BuildPrivacyPage(Control root)
     {
         AddHeader(root, "Конфиденциальность", "Сетевые параметры и защищённые DNS-запросы.");
-        var card = MakeCard(740, 456);
+        var card = MakeCard(700, 456);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -185,7 +185,7 @@ internal sealed class SettingsForm : Form
 
         AddField(card, "Поставщик DNS", "Готовый сервис или собственный HTTPS-резолвер.", _provider, 86, 280);
         AddField(card, "Протокол по умолчанию", "Для адресов, введённых без http:// или https://.", _protocol, 174, 280);
-        AddField(card, "Свой HTTPS-адрес DNS", "Нужен адрес DNS over HTTPS, а не адрес обычного сайта.", _customDohUrl, 262, 570);
+        AddField(card, "Свой HTTPS-адрес DNS", "Нужен адрес DNS over HTTPS, а не адрес обычного сайта.", _customDohUrl, 262, 520);
 
         _dohState.Location = new Point(24, 390);
         _dohState.MaximumSize = new Size(620, 0);
@@ -207,7 +207,7 @@ internal sealed class SettingsForm : Form
     private void BuildAboutPage(Control root)
     {
         AddHeader(root, "О браузере", "Быстрый и аккуратный браузер на базе Microsoft Edge WebView2.");
-        var card = MakeCard(740, 190);
+        var card = MakeCard(700, 190);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -224,7 +224,7 @@ internal sealed class SettingsForm : Form
         {
             Text = "PacketStauzer — браузер с единой светлой и тёмной темой, аккуратной навигацией и настройками сети.",
             Location = new Point(24, 66),
-            Size = new Size(680, 74),
+            Size = new Size(640, 74),
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = GlassTheme.Get(_settings.Theme).Muted,
             BackColor = Color.Transparent
@@ -240,7 +240,7 @@ internal sealed class SettingsForm : Form
             Text = title,
             AutoSize = true,
             Location = new Point(0, 0),
-            Font = new Font("Segoe UI Semibold", 23),
+            Font = new Font("Segoe UI Semibold", 21),
             ForeColor = GlassTheme.Get(_settings.Theme).Text,
             BackColor = Color.Transparent
         };
@@ -361,15 +361,15 @@ internal sealed class SettingsForm : Form
         var button = new GlassButton
         {
             Text = glyph + "   " + text,
-            Size = new Size(174, 46),
+            Size = new Size(166, 44),
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0),
             Font = new Font("Segoe UI", 9.5f),
             Cursor = Cursors.Hand,
             Margin = new Padding(0, 3, 0, 3),
-            CornerRadius = 13
+            CornerRadius = 12
         };
-        GlassTheme.ApplyRoundedRegion(button, 13);
+        GlassTheme.ApplyRoundedRegion(button, 12);
         return button;
     }
 
