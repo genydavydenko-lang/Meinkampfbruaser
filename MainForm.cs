@@ -233,7 +233,7 @@ public sealed class MainForm : Form
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) =>
             {
-                var isInternalStartPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase);
+                var isInternalStartPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
                 tab.IsStartPage = isInternalStartPage;
                 tab.Url = isInternalStartPage ? string.Empty : e.Uri;
                 if (_active == tab) SetAddress(tab.Url);
@@ -496,10 +496,10 @@ document.getElementById('search-form').addEventListener('submit',e=>{
 
     private void ApplyStartPageTheme(BrowserTab tab)
     {
-        if (tab.View.IsDisposed || tab.View.CoreWebView2 is not { } core) return;
+        if (tab.View.IsDisposed || tab.View.CoreWebView2 is not { } core || !tab.IsStartPage) return;
         var pageTheme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
-        _ = core.ExecuteScriptAsync(
-            $"document.body.dataset.theme='{pageTheme}';document.documentElement.style.colorScheme='{pageTheme}';");
+        var script = $"(() => {{ const apply = () => {{ if (!document.body) return false; document.body.dataset.theme = '{pageTheme}'; document.documentElement.style.colorScheme = '{pageTheme}'; return true; }}; if (!apply()) document.addEventListener('DOMContentLoaded', apply, {{ once: true }}); }})()";
+        _ = core.ExecuteScriptAsync(script);
     }
     private void AddressKeyDown(object? sender, KeyEventArgs e)
     {
