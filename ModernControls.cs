@@ -4,10 +4,10 @@ using System.ComponentModel;
 
 namespace Browser;
 
-/// <summary>A buffered tab strip that always paints its own theme surface, avoiding stale system-colour bands.</summary>
-internal sealed class BrowserTabStrip : FlowLayoutPanel
+/// <summary>A buffered panel that always paints its own theme surface, avoiding stale system-colour bands.</summary>
+internal sealed class BufferedPanel : Panel
 {
-    public BrowserTabStrip()
+    public BufferedPanel()
     {
         DoubleBuffered = true;
         BorderStyle = BorderStyle.None;
@@ -367,6 +367,117 @@ internal sealed class TabAddButton : GlassButton
         const float arm = 6f;
         g.DrawLine(pen, cx - arm, cy, cx + arm, cy);
         g.DrawLine(pen, cx, cy - arm, cx, cy + arm);
+    }
+}
+
+/// <summary>The state the engine reports for the connection of the current page.</summary>
+internal enum ConnectionSecurity
+{
+    /// <summary>Start page, downloads page or another internal page.</summary>
+    Internal,
+    /// <summary>https with a certificate the engine accepted.</summary>
+    Secure,
+    /// <summary>Plain http. Never shown as protected.</summary>
+    Insecure,
+    /// <summary>The engine reported a certificate error for this page.</summary>
+    CertificateError,
+}
+
+/// <summary>The shield in the address bar. It repeats the engine state; it never makes one up.</summary>
+internal sealed class SecurityBadge : Control
+{
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public ConnectionSecurity State { get; set; } = ConnectionSecurity.Internal;
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color SecureColor { get; set; } = Color.FromArgb(112, 209, 148);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color MutedColor { get; set; } = Color.FromArgb(164, 167, 184);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color ErrorColor { get; set; } = Color.FromArgb(255, 138, 128);
+
+    private bool _hover;
+
+    public SecurityBadge()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        DoubleBuffered = true;
+        Cursor = Cursors.Hand;
+        TabStop = false;
+    }
+
+    private Color Tint => State switch
+    {
+        ConnectionSecurity.Secure => SecureColor,
+        ConnectionSecurity.CertificateError => ErrorColor,
+        _ => MutedColor,
+    };
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Width < 10 || Height < 10) return;
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+        var size = Math.Min(Width, Height) - 8f;
+        if (size < 8f) return;
+        var rect = new RectangleF((Width - size) / 2f, (Height - size) / 2f, size, size);
+        var tint = Tint;
+        using var shield = Shield(rect);
+        using (var fill = new SolidBrush(Color.FromArgb(_hover ? 62 : 34, tint)))
+            g.FillPath(fill, shield);
+        using (var pen = new Pen(Color.FromArgb(200, tint), 1.4f))
+            g.DrawPath(pen, shield);
+
+        var cx = rect.X + rect.Width / 2f;
+        var cy = rect.Y + rect.Height * .53f;
+        var u = rect.Width / 20f;
+        using var ink = new Pen(Color.FromArgb(235, tint), 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var dot = new SolidBrush(Color.FromArgb(235, tint));
+        switch (State)
+        {
+            case ConnectionSecurity.Secure:
+                g.DrawLines(ink, new[]
+                {
+                    new PointF(cx - 4.4f * u, cy),
+                    new PointF(cx - 1.4f * u, cy + 3.2f * u),
+                    new PointF(cx + 4.4f * u, cy - 3.2f * u),
+                });
+                break;
+            case ConnectionSecurity.CertificateError:
+                g.DrawLine(ink, cx, cy - 3.6f * u, cx, cy + 1.2f * u);
+                g.FillEllipse(dot, cx - 1.1f * u, cy + 2.6f * u, 2.2f * u, 2.2f * u);
+                break;
+            case ConnectionSecurity.Insecure:
+                g.FillEllipse(dot, cx - 1.1f * u, cy - 4.6f * u, 2.2f * u, 2.2f * u);
+                g.DrawLine(ink, cx, cy - 1.2f * u, cx, cy + 3.4f * u);
+                break;
+        }
+    }
+
+    private static GraphicsPath Shield(RectangleF r)
+    {
+        var w = r.Width;
+        var h = r.Height;
+        var path = new GraphicsPath();
+        path.AddLine(r.Left + w * .5f, r.Top, r.Right - w * .12f, r.Top + h * .18f);
+        path.AddBezier(
+            r.Right - w * .12f, r.Top + h * .18f,
+            r.Right - w * .08f, r.Top + h * .52f,
+            r.Right - w * .22f, r.Top + h * .74f,
+            r.Left + w * .5f, r.Bottom);
+        path.AddBezier(
+            r.Left + w * .22f, r.Top + h * .74f,
+            r.Left + w * .08f, r.Top + h * .52f,
+            r.Left + w * .12f, r.Top + h * .18f,
+            r.Left + w * .5f, r.Top);
+        path.CloseFigure();
+        return path;
     }
 }
 

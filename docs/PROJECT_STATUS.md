@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 2026-12-14, Freebuff (stage C2).
+Updated: 2026-12-14, Freebuff (stage C2.2).
 
 ## Baseline
 
@@ -36,6 +36,13 @@ Updated: 2026-12-14, Freebuff (stage C2).
   - Liquid Glass on the start page: a soft glow follows the pointer (two layers, different easing, one animation loop that stops when idle), and each click sends a wave out from the point. Both follow the current theme without a reload.
   - Tab strip: the strip positions its children itself, so tabs glide when a tab opens, closes, moves or is resized. A new tab expands from zero width, a closed tab shrinks and fades, a dragged tab lifts with a shadow and opens a gap, and a tab pulled out of the strip gets an accent outline and returns safely on release.
   - Tab width is set by dragging the right edge of a tab (72–320 px, limited by the free room). Neighbours slide and never overlap.
+- Stage C2.2 (version 0.4.0):
+  - Liquid Glass is background-only: `.ambient` 0, `#fluid` canvas 1, `main` 3. Waves and colour flow no longer paint over the search plate or the quick-access tiles.
+  - Version 0.4.1 reworks the effect into a fluid layer on one full-page canvas: an organic body that lags, stretches and settles with the pointer, a dissolving trail, and three delayed wave layers that reach the page edges, fade out and softly reflect. Idle stops the animation loop.
+  - Tab drag no longer reorders from animated positions. The order stays frozen during the drag; neighbours slide to a gap and the order is committed once on release.
+  - The tab shadow is a single soft path gradient, so the black corners under a dragged tab are gone.
+  - HTTPS: `ServerCertificateErrorDetected` is handled, certificate errors stop the page and are shown in the address badge, and a bypass is possible only by an explicit per-host choice for the session. Plain http is shown as not protected. Typed addresses get one https-first attempt with one http fallback.
+  - Start page keyboard focus and layout are unchanged from C2.1, so the tab-switch offset does not return.
 - CI publishes a self-contained ZIP release asset after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend

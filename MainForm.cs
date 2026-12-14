@@ -59,6 +59,10 @@ public bool IsHighlighted { get; set; }
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int WidthOverride { get; set; }
+        /// <summary>How fast the tab chases its target. The dragged tab follows the pointer faster.</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public float FollowSpeed { get; set; } = .28f;
 
         public BrowserTabButton()
         {
@@ -97,16 +101,17 @@ public bool IsHighlighted { get; set; }
 
             if (Lifted)
             {
-                // A soft shadow under the tab shows that it floats above the strip.
-                var shade = (int)(alpha * .24f);
-                for (var layer = 0; layer < 3; layer++)
+                // A soft shadow shows that the tab floats. It fades to a fully transparent
+                // edge, so no dark plate and no black corner can appear while the tab moves.
+                using var shadowPath = AddressField.Rounded(
+                    new RectangleF(bounds.X, bounds.Y + 2f, bounds.Width, bounds.Height), radius);
+                using var shadowBrush = new PathGradientBrush(shadowPath)
                 {
-                    using var shadow = AddressField.Rounded(
-                        new RectangleF(bounds.X - layer, bounds.Y + 3f + layer, bounds.Width + layer * 2f, bounds.Height),
-                        radius + layer);
-                    using var brush = new SolidBrush(Color.FromArgb(Math.Max(1, shade - layer * 6), 0, 0, 0));
-                    g.FillPath(brush, shadow);
-                }
+                    CenterColor = Color.FromArgb((int)(alpha * .32f), 0, 0, 0),
+                    SurroundColors = new[] { Color.FromArgb(0, 0, 0, 0) },
+                    CenterPoint = new PointF(Width / 2f, Height / 2f + 3f),
+                };
+                g.FillPath(shadowBrush, shadowPath);
             }
 
             using var path = AddressField.Rounded(bounds, radius);
@@ -153,14 +158,23 @@ public bool IsHighlighted { get; set; }
         public string Url { get; set; } = string.Empty;
         public bool IsStartPage { get; set; }
         public bool IsDownloads { get; set; }
+        /// <summary>What the engine says about the connection of the page in this tab.</summary>
+        public ConnectionSecurity Security { get; set; } = ConnectionSecurity.Internal;
+        public string SecurityNote { get; set; } = string.Empty;
+        /// <summary>Host of the last certificate error, so the user can allow it for this session.</summary>
+        public string? CertificateHost { get; set; }
+        public string? CertificateUrl { get; set; }
+        /// <summary>Set when a typed address was opened as https first and may need an http fallback.</summary>
+        public string? FallbackHttpsUrl { get; set; }
+        public string? FallbackHttpUrl { get; set; }
     }
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
     // The strip places its own children, so every tab can glide to a new place.
-    private readonly Panel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly BufferedPanel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
-    private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
+    private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 186, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
     private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
     private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
@@ -184,6 +198,9 @@ public bool IsHighlighted { get; set; }
     private readonly List<BrowserTab> _tabs = new();
     private readonly System.Windows.Forms.Timer _sessionTimer = new() { Interval = 1200 };
     private readonly System.Windows.Forms.Timer _tabAnimTimer = new() { Interval = 16 };
+    private readonly SecurityBadge _security = new() { Dock = DockStyle.Left, Width = 28, Margin = new Padding(2, 0, 2, 0), TabStop = false, Cursor = Cursors.Hand };
+    private readonly ToolTip _securityTip = new();
+    private readonly HashSet<string> _allowedCertificateHosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<BrowserTab> _closingTabs = new();
     private const int TabMaxWidth = 176;
     private const int TabMinWidth = 40;
@@ -195,6 +212,13 @@ public bool IsHighlighted { get; set; }
     private const int TabStripInset = 5;
     private BrowserTab? _dragTab;
     private BrowserTab? _resizeTab;
+    // Drag state: the drag never reorders the list. It only moves a gap between frozen slots,
+    // so the neighbours can not compute a new order from their own moving positions.
+    private int[] _dragSlots = Array.Empty<int>();
+    private int _dragHome;
+    private int _dragSlot;
+    private int _dragInsert;
+    private const int DragSwapMargin = 8;
     private Point _dragOrigin;
     private int _resizeStartX;
     private int _resizeStartWidth;
@@ -296,12 +320,17 @@ public bool IsHighlighted { get; set; }
         _reload.Dock = DockStyle.Right;
         _addressFrame.Controls.Add(_address);
         _addressFrame.Controls.Add(_reload);
+        // Added last, so it docks first and keeps its own column left of the text.
+        _addressFrame.Controls.Add(_security);
 
         _addressBar.Controls.Add(_addressFrame);
         _addressBar.Controls.Add(_nav);
         _addressBar.Controls.Add(_navRight);
         // Docked last, so it is the rightmost block. Nothing is placed inside it on purpose.
         _addressBar.Controls.Add(_toolbarReserve);
+
+        _security.Click += (_, _) => ShowSecurityInfo();
+        _securityTip.ShowAlways = true;
 
         _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
         _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
@@ -536,6 +565,7 @@ public bool IsHighlighted { get; set; }
             StyleTab(tab, false);
         };
         _tabs.Add(tab);
+        tabButton.BackColor = _tabStrip.BackColor;
         _tabStrip.Controls.Add(tabButton);
         _content.Controls.Add(view);
         MoveAddButtonLast();
@@ -561,9 +591,15 @@ public bool IsHighlighted { get; set; }
                 if (!isInternalPage) tab.IsDownloads = false;
                 tab.IsStartPage = isInternalPage && !tab.IsDownloads;
                 tab.Url = isInternalPage ? string.Empty : e.Uri;
+                tab.CertificateHost = null;
+                tab.CertificateUrl = null;
+                tab.SecurityNote = string.Empty;
+                UpdateSecurityForUrl(tab, isInternalPage ? string.Empty : e.Uri);
                 if (_active == tab) SetAddress(tab.Url);
                 ScheduleSessionSave();
             };
+            // The engine reports a failed certificate check here. Nothing is bypassed by default.
+            core.ServerCertificateErrorDetected += (_, e) => OnCertificateError(tab, e);
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
             core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
@@ -583,12 +619,7 @@ public bool IsHighlighted { get; set; }
                 }
                 catch { }
             };
-            core.NavigationCompleted += (_, _) =>
-            {
-                if (_active == tab) UpdateNavigationButtons();
-                if (tab.IsStartPage) ApplyStartPageTheme(tab);
-                ScheduleSessionSave();
-            };
+            core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
             if (downloads)
             {
                 tab.IsDownloads = true;
@@ -712,24 +743,21 @@ public bool IsHighlighted { get; set; }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden}
 /* Fixed rows and no viewport units: the page keeps its place when a tab is shown again. */
-body{display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
-body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.55);--glass2:rgba(52,56,74,.55);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.46);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.62);--glow-b:rgba(108,152,255,.4);--ripple:rgba(198,180,255,.55);--ripple-2:rgba(255,255,255,.22);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
-body[data-theme="light"]{--text:#252b3a;--muted:#747e91;--glass:rgba(255,255,255,.6);--glass2:rgba(255,255,255,.76);--stroke:rgba(255,255,255,.85);--field:rgba(255,255,255,.72);--accent:#6974c7;--shadow:rgba(56,67,100,.14);--glow-a:rgba(132,152,255,.46);--glow-b:rgba(146,214,255,.36);--ripple:rgba(110,130,210,.34);--ripple-2:rgba(255,255,255,.65);background:radial-gradient(ellipse at 50% 38%,#fff 0,#f3f5fa 48%,#e9eef7 100%);color:var(--text)}
+body{--glow-strength:.62;--wake-strength:.5;display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
+body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.52);--glass2:rgba(52,56,74,.64);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.44);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.66);--glow-b:rgba(94,146,255,.5);--glow-c:rgba(230,148,255,.34);--ripple:rgba(196,176,255,.62);--ripple-2:rgba(150,204,255,.5);--orb-a:rgba(140,124,219,.30);--orb-b:rgba(106,166,201,.24);--orb-c:rgba(184,160,237,.20);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
+body[data-theme="light"]{--glow-strength:.8;--wake-strength:.62;--text:#252b3a;--muted:#747e91;--glass:rgba(255,255,255,.66);--glass2:rgba(255,255,255,.82);--stroke:rgba(255,255,255,.85);--field:rgba(255,255,255,.74);--accent:#6974c7;--shadow:rgba(56,67,100,.14);--glow-a:rgba(120,146,232,.5);--glow-b:rgba(126,206,236,.42);--glow-c:rgba(190,158,250,.4);--ripple:rgba(104,128,214,.4);--ripple-2:rgba(120,196,226,.42);--orb-a:rgba(150,166,236,.26);--orb-b:rgba(150,214,238,.24);--orb-c:rgba(200,178,250,.22);background:radial-gradient(ellipse at 50% 38%,#fff 0,#f3f5fa 48%,#e9eef7 100%);color:var(--text)}
+
+/* Layer 0-2 is the moving background. Layer 3 is the interface, which stays clean and readable. */
 .ambient{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
-.orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.26;will-change:transform}
-.orb.a{left:2%;top:-4%;background:radial-gradient(circle,#8c7cdb,transparent 68%)}
-.orb.b{right:0;bottom:-8%;background:radial-gradient(circle,#6aa6c9,transparent 68%)}
-.orb.c{width:24vw;height:24vw;left:40%;bottom:0;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.16}
-.liquid,.ripples{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.liquid{z-index:1}
-.ripples{z-index:3}
-/* Two soft layers follow the pointer at different speeds, so the light looks like it flows. */
-.glow{position:absolute;left:0;top:0;width:64vmax;height:64vmax;margin:-32vmax 0 0 -32vmax;border-radius:50%;background:radial-gradient(circle at 50% 50%,var(--glow-a) 0%,color-mix(in srgb,var(--glow-a) 42%,transparent) 44%,transparent 72%);filter:blur(28px);opacity:0;transform:translate3d(-200px,-200px,0);transition:opacity .45s ease;will-change:transform,opacity}
-.wake{position:absolute;left:0;top:0;width:36vmax;height:36vmax;margin:-18vmax 0 0 -18vmax;border-radius:50%;background:radial-gradient(circle at 50% 50%,var(--glow-b) 0%,transparent 66%);filter:blur(42px);opacity:0;transform:translate3d(-200px,-200px,0);transition:opacity .6s ease;will-change:transform,opacity}
-.ripple{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,var(--ripple) 0%,color-mix(in srgb,var(--ripple) 26%,transparent) 52%,transparent 72%);border:1px solid var(--ripple-2);animation:ripple 760ms cubic-bezier(.2,.66,.32,1) forwards}
-.ripple.soft{animation-duration:1040ms;opacity:.5}
-@keyframes ripple{0%{transform:scale(.35);opacity:.9}65%{opacity:.26}100%{transform:scale(8.5);opacity:0}}
-main{position:relative;z-index:2;grid-row:2;grid-column:1;width:min(780px,90vw);text-align:center;padding:20px 20px 26px}
+.orb{position:absolute;width:46vw;height:46vw;min-width:320px;min-height:320px;border-radius:50%;filter:blur(72px);will-change:transform}
+.orb.a{left:-4%;top:-8%;background:radial-gradient(circle,var(--orb-a),transparent 70%)}
+.orb.b{right:-2%;bottom:-10%;background:radial-gradient(circle,var(--orb-b),transparent 70%)}
+.orb.c{width:26vw;height:26vw;left:38%;bottom:-2%;background:radial-gradient(circle,var(--orb-c),transparent 72%)}
+/* One canvas paints the whole liquid field: wave layers, the pointer trail and the body.
+   It is a background only, and it never takes a pointer event. */
+.fluid{position:fixed;inset:0;display:block;width:100%;height:100%;pointer-events:none;z-index:1}
+
+main{position:relative;z-index:3;grid-row:2;grid-column:1;width:min(780px,90vw);text-align:center;padding:20px 20px 26px}
 .brand{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:26px}
 .mark{width:42px;height:42px;object-fit:contain;padding:4px;border-radius:14px;background:var(--glass2);border:1px solid var(--stroke);box-shadow:0 10px 32px var(--shadow)}.mark-fallback{display:grid;place-items:center;font-size:23px;font-weight:700;color:var(--accent)}
 .brand-name{font-size:13px;letter-spacing:.22em;text-transform:uppercase;font-weight:650;color:var(--muted)}
@@ -749,13 +777,12 @@ input::placeholder{color:var(--muted)}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
 @media(max-width:560px){body{grid-template-rows:minmax(8px,1fr) auto minmax(28px,1fr)}main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
-@media(prefers-reduced-motion:reduce){.glow,.wake,.ripple{display:none}}
+@media(prefers-reduced-motion:reduce){.fluid{display:none}}
 </style>
 </head>
 <body data-theme="__THEME__">
 <div class="ambient"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
-<div class="liquid" aria-hidden="true"><div class="wake" id="wake"></div><div class="glow" id="glow"></div></div>
-<div class="ripples" id="ripples" aria-hidden="true"></div>
+<canvas class="fluid" id="fluid" aria-hidden="true"></canvas>
 <main>
   <div class="brand">__BRAND_MARK__<div class="brand-name">PACKETSTAUZER</div></div>
   <h1>Новая вкладка</h1>
@@ -774,68 +801,331 @@ const links = __QUICKLINKS__;
 const grid = document.getElementById('tiles');
 let drag = null, startX = 0, startY = 0, active = false, moved = false;
 
-// --- Liquid glass: a soft light follows the pointer, a wave answers every click. ---
-const glow = document.getElementById('glow');
-const wake = document.getElementById('wake');
-const ripples = document.getElementById('ripples');
-const pointer = { x: innerWidth * .5, y: innerHeight * .42, active: false };
-const fast = { x: pointer.x, y: pointer.y };
-const slow = { x: pointer.x, y: pointer.y };
-let frame = 0, energy = 0;
+// --- Liquid background. One canvas paints three things that share one clock:
+//     the soft body, the trace the pointer leaves, and the wave fronts that cross the page.
+const canvas = document.getElementById('fluid');
+const ctx = canvas.getContext('2d', { alpha: true });
+const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+let W = 1, H = 1, dpr = 1;
 
-function step() {
-  frame = 0;
-  fast.x += (pointer.x - fast.x) * .16;
-  fast.y += (pointer.y - fast.y) * .16;
-  slow.x += (fast.x - slow.x) * .085;
-  slow.y += (fast.y - slow.y) * .085;
-  const lift = 1 + Math.min(.16, energy * .2);
-  glow.style.transform = 'translate3d(' + fast.x.toFixed(1) + 'px,' + fast.y.toFixed(1) + 'px,0) scale(' + lift.toFixed(3) + ')';
-  wake.style.transform = 'translate3d(' + slow.x.toFixed(1) + 'px,' + slow.y.toFixed(1) + 'px,0) scale(' + (1.08 + Math.min(.24, energy * .3)).toFixed(3) + ')';
-  glow.style.opacity = (pointer.active ? .5 + Math.min(.34, energy * .5) : 0).toFixed(3);
-  wake.style.opacity = (pointer.active ? .42 + Math.min(.28, energy * .4) : 0).toFixed(3);
-  energy *= .92;
-  const busy = Math.abs(pointer.x - fast.x) > .4 || Math.abs(pointer.y - fast.y) > .4 ||
-    Math.abs(fast.x - slow.x) > .4 || Math.abs(fast.y - slow.y) > .4 || energy > .02;
-  if (busy) frame = requestAnimationFrame(step);
+function parseColor(value) {
+  const m = /rgba?\(([^)]+)\)/.exec(value || '');
+  if (!m) return null;
+  const p = m[1].split(',').map(v => parseFloat(v));
+  if (p.length < 3 || p.some(v => isNaN(v))) return null;
+  return { r: p[0], g: p[1], b: p[2], a: p.length > 3 && !isNaN(p[3]) ? p[3] : 1 };
+}
+const pal = {
+  glowA: { r: 158, g: 126, b: 255, a: 1 }, glowB: { r: 94, g: 146, b: 255, a: 1 },
+  glowC: { r: 230, g: 148, b: 255, a: 1 }, waveA: { r: 196, g: 176, b: 255, a: 1 },
+  waveB: { r: 150, g: 204, b: 255, a: 1 }, k: .7
+};
+function tint(color, alpha) {
+  if (!color) return 'rgba(0,0,0,0)';
+  const a = Math.max(0, Math.min(1, alpha * (color.a === undefined ? 1 : color.a)));
+  return 'rgba(' + Math.round(color.r) + ',' + Math.round(color.g) + ',' + Math.round(color.b) + ',' + a.toFixed(3) + ')';
+}
+function readTheme() {
+  const style = getComputedStyle(document.body);
+  const grab = name => parseColor(style.getPropertyValue(name));
+  pal.glowA = grab('--glow-a') || pal.glowA;
+  pal.glowB = grab('--glow-b') || pal.glowB;
+  pal.glowC = grab('--glow-c') || pal.glowC;
+  pal.waveA = grab('--ripple') || pal.waveA;
+  pal.waveB = grab('--ripple-2') || pal.waveB;
+  // The theme colour sets the hue; the strength below sets the weight, so both themes read the same.
+  ['glowA', 'glowB', 'glowC', 'waveA', 'waveB'].forEach(name => { pal[name].a = 1; });
+  pal.k = parseFloat(style.getPropertyValue('--glow-strength')) || .7;
+  paint();
+  kick();
 }
 
-function kick() { if (!frame) frame = requestAnimationFrame(step); }
+const pt = { x: innerWidth * .55, y: innerHeight * .4, inside: false };
+const body = { x: pt.x, y: pt.y, vx: 0, vy: 0, speed: 0, angle: 0, stretch: 0, alpha: 0 };
+const trace = [];
+const waves = [];
+const queue = [];
+const seedA = Math.random() * 6.28, seedB = Math.random() * 6.28;
+const MAX_WAVES = 16, MAX_TRACE = 20, TRACE_MS = 850;
+let raf = 0, last = 0, lastSpawn = 0, lastMove = 0, energy = 0;
 
-function wave(x, y, extra) {
-  if (ripples.childElementCount > 16 && ripples.firstElementChild) ripples.firstElementChild.remove();
-  const ring = document.createElement('span');
-  ring.className = 'ripple' + (extra ? ' ' + extra : '');
-  ring.style.left = x + 'px';
-  ring.style.top = y + 'px';
-  ripples.append(ring);
-  ring.addEventListener('animationend', () => ring.remove(), { once: true });
+// Three fronts leave one touch: the first near, then wider and weaker ones.
+const LAYERS = [
+  { tier: 0, alpha: .78, speed: 400, delay: 0, spread: .60, sx: 1.20, sy: .84, color: 'waveA', second: 'glowB' },
+  { tier: 1, alpha: .58, speed: 290, delay: 180, spread: .80, sx: .86, sy: 1.18, color: 'waveB', second: 'glowC' },
+  { tier: 2, alpha: .44, speed: 210, delay: 380, spread: 1.02, sx: 1.10, sy: .92, color: 'glowC', second: 'waveA' }
+];
+
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint();
+  kick();
 }
+readTheme();
+new MutationObserver(readTheme).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+resize();
+
+// An organic contour: a few slow sine terms, never a perfect ellipse.
+function shape(radius, seedOne, seedTwo, wob) {
+  const steps = 44;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps * Math.PI * 2;
+    const r = radius * (1 + wob * (Math.sin(t * 3 + seedOne) * .55 +
+      Math.sin(t * 5 - seedTwo) * .28 + Math.sin(t * 2 + seedTwo * .6) * .42));
+    const x = Math.cos(t) * r, y = Math.sin(t) * r;
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function paintLayer(radius, alpha, colorA, colorB, wob, seed, ox, oy) {
+  if (alpha <= .002) return;
+  ctx.save();
+  ctx.translate(ox || 0, oy || 0);
+  const g = ctx.createRadialGradient(-radius * .1, -radius * .12, radius * .05, 0, 0, radius);
+  g.addColorStop(0, tint(colorA, alpha * 1.15));
+  g.addColorStop(.38, tint(colorA, alpha * .85));
+  g.addColorStop(.66, tint(colorB, alpha * .5));
+  g.addColorStop(.88, tint(colorB, alpha * .14));
+  g.addColorStop(1, tint(colorB, 0));
+  ctx.fillStyle = g;
+  shape(radius * .97, seed, seed * 1.7, wob);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBody() {
+  if (body.alpha < .01) return;
+  const base = Math.min(W, H) * .155;
+  const k = pal.k * body.alpha;
+  ctx.save();
+  ctx.translate(body.x, body.y);
+  ctx.rotate(body.angle);
+  ctx.scale(1 + body.stretch, 1 - body.stretch * .42);
+  // The lobes sit off-centre and lag behind the motion, so the shape is never a plain oval.
+  paintLayer(base * 1.75, .14 * k, pal.glowB, pal.glowC, .13, seedB, 0, 0);
+  paintLayer(base, .46 * k, pal.glowA, pal.glowB, .11, seedA, 0, 0);
+  paintLayer(base * .58, .32 * k, pal.glowC, pal.glowA, .12, seedB, -base * .34, base * .16);
+  paintLayer(base * .42, .24 * k, pal.glowB, pal.waveA, .14, seedA, base * .38, -base * .22);
+  ctx.restore();
+}
+
+function softDot(x, y, radius, alpha, color) {
+  if (alpha <= .002 || radius <= 1) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, tint(color, alpha));
+  g.addColorStop(.5, tint(color, alpha * .55));
+  g.addColorStop(1, tint(color, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function drawTrace(now) {
+  for (let i = 0; i < trace.length; i++) {
+    const p = trace[i];
+    const age = (now - p.t) / TRACE_MS;
+    if (age >= 1) continue;
+    const left = (1 - age) * (1 - age);
+    const radius = 46 + Math.min(110, p.speed * .07) * (1 - age * .45);
+    softDot(p.x, p.y, radius, .17 * left * (1 + Math.min(.7, p.speed / 1600)), p.speed > 700 ? pal.waveA : pal.glowB);
+  }
+}
+
+function drawWave(w) {
+  const life = w.r / w.maxR;
+  const fade = w.alpha * Math.pow(1 - life, 1.6) * Math.min(1, life * 7);
+  if (fade < .003) return;
+  ctx.save();
+  ctx.translate(w.x, w.y);
+  ctx.rotate(w.rot);
+  ctx.scale(w.sx, w.sy);
+  const g = ctx.createRadialGradient(0, 0, w.r * .1, 0, 0, w.r);
+  g.addColorStop(0, tint(w.color, 0));
+  g.addColorStop(.52, tint(w.color, 0));
+  g.addColorStop(.66, tint(w.color, fade * .30));
+  g.addColorStop(.78, tint(w.color, fade * .78));
+  g.addColorStop(.89, tint(w.color2, fade * .52));
+  g.addColorStop(1, tint(w.color2, 0));
+  ctx.fillStyle = g;
+  shape(w.r, w.seed, w.seed2, w.wob);
+  ctx.fill();
+  ctx.restore();
+}
+
+function paint() {
+  if (reduced) return;
+  ctx.clearRect(0, 0, W, H);
+  for (let i = 0; i < waves.length; i++) drawWave(waves[i]);
+  drawTrace(last || performance.now());
+  drawBody();
+}
+
+// A new front starts as a small local swell and grows out to the page edges.
+function addWave(x, y, layer, power) {
+  if (waves.length >= MAX_WAVES) return;
+  const diag = Math.hypot(W, H);
+  waves.push({
+    x, y, r: 8 + Math.random() * 10,
+    maxR: diag * layer.spread * (.86 + Math.random() * .28),
+    speed: layer.speed * (.85 + Math.random() * .3),
+    alpha: layer.alpha * power * (.8 + Math.random() * .4) * pal.k,
+    color: pal[layer.color],
+    color2: pal[layer.second],
+    tier: layer.tier,
+    sx: layer.sx * (.9 + Math.random() * .2),
+    sy: layer.sy * (.9 + Math.random() * .2),
+    rot: Math.random() * Math.PI * 2,
+    seed: Math.random() * 6.28, seed2: Math.random() * 6.28,
+    wob: .09 + Math.random() * .07,
+    reflected: false
+  });
+}
+
+function spawn(x, y, power) {
+  if (reduced) return;
+  const now = performance.now();
+  for (let i = 0; i < LAYERS.length; i++) {
+    const layer = LAYERS[i];
+    queue.push({ t: now + layer.delay * (.85 + Math.random() * .4), x, y, layer, power });
+  }
+  kick();
+}
+
+// The page edge sends part of the front back into the field, softer than it arrived.
+function reflect(w) {
+  if (w.reflected || w.tier > 1 || waves.length >= MAX_WAVES) return;
+  const edges = [w.x, W - w.x, w.y, H - w.y];
+  let side = 0;
+  for (let i = 1; i < 4; i++) if (edges[i] < edges[side]) side = i;
+  if (w.r < edges[side] * .92) return;
+  w.reflected = true;
+  let x = w.x, y = w.y;
+  if (side === 0) x = -w.x; else if (side === 1) x = 2 * W - w.x;
+  else if (side === 2) y = -w.y; else y = 2 * H - w.y;
+  waves.push({
+    x, y, r: 4, maxR: w.maxR,
+    speed: w.speed * .95,
+    alpha: w.alpha * .38,
+    color: w.color, color2: w.color2, tier: 2, sx: w.sx, sy: w.sy,
+    rot: w.rot, seed: w.seed + 1.7, seed2: w.seed2 + 2.3,
+    wob: w.wob, reflected: true
+  });
+}
+
+function update(now, dt) {
+  for (let i = queue.length - 1; i >= 0; i--) {
+    if (queue[i].t > now) continue;
+    const item = queue[i];
+    queue.splice(i, 1);
+    addWave(item.x, item.y, item.layer, item.power);
+  }
+
+  // A damped spring: the body lags, keeps a little momentum and settles after the stop.
+  const k = 26, c = 8.6;
+  body.vx += (pt.x - body.x) * k * dt;
+  body.vy += (pt.y - body.y) * k * dt;
+  body.vx -= body.vx * c * dt;
+  body.vy -= body.vy * c * dt;
+  body.x += body.vx * dt;
+  body.y += body.vy * dt;
+  body.speed = Math.hypot(body.vx, body.vy);
+
+  if (body.speed > 14) {
+    const want = Math.atan2(body.vy, body.vx);
+    let diff = ((want - body.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    body.angle += diff * Math.min(1, dt * 4.5);
+  }
+  const wantStretch = Math.min(.38, body.speed / 2500);
+  body.stretch += (wantStretch - body.stretch) * Math.min(1, dt * 5);
+
+  const wantAlpha = pt.inside ? 1 : 0;
+  body.alpha += (wantAlpha - body.alpha) * Math.min(1, dt * (pt.inside ? 2.6 : 1.5));
+
+  for (let i = trace.length - 1; i >= 0; i--) if (now - trace[i].t > TRACE_MS) trace.splice(i, 1);
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i];
+    w.r += w.speed * dt;
+    if (w.r > w.maxR) { waves.splice(i, 1); continue; }
+    reflect(w);
+  }
+  for (let i = queue.length - 1; i >= 0; i--) if (now - queue[i].t > 2000) queue.splice(i, 1);
+  energy *= Math.exp(-2.1 * dt);
+}
+
+function busy() {
+  if (waves.length || queue.length || trace.length) return true;
+  if (!pt.inside && body.alpha > .01) return true;
+  return Math.abs(pt.x - body.x) > .4 || Math.abs(pt.y - body.y) > .4 || body.speed > 6 || body.stretch > .004;
+}
+
+function frame(now) {
+  raf = 0;
+  const dt = last ? Math.min(.05, (now - last) / 1000) : .016;
+  last = now;
+  update(now, dt);
+  paint();
+  if (busy()) raf = requestAnimationFrame(frame);
+  else last = 0;
+}
+
+function kick() { if (!raf && !reduced) raf = requestAnimationFrame(frame); }
 
 addEventListener('pointermove', e => {
-  const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
-  pointer.x = e.clientX; pointer.y = e.clientY;
-  pointer.active = true;
-  energy = Math.min(1, energy + Math.sqrt(dx * dx + dy * dy) / 240);
+  const now = performance.now();
+  const dx = e.clientX - pt.x, dy = e.clientY - pt.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  const wasInside = pt.inside;
+  pt.x = e.clientX; pt.y = e.clientY; pt.inside = true;
+  const speed = Math.min(3400, dist / Math.max(.012, (now - lastMove) / 1000));
+  lastMove = now;
+  if (dist > 1.5) {
+    trace.push({ x: pt.x, y: pt.y, t: now, speed });
+    if (trace.length > MAX_TRACE) trace.shift();
+    energy = Math.min(1, energy + dist / 900);
+  }
+  if (!wasInside) {
+    body.x = pt.x; body.y = pt.y; body.vx = 0; body.vy = 0;
+  }
+  const fast = Math.min(1, Math.max(0, (speed - 70) / 1300));
+  if (dist > 3 && now - lastSpawn > 380) {
+    lastSpawn = now;
+    spawn(body.x, body.y, .38 + .62 * fast);
+  }
   kick();
 }, { passive: true });
 
 addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true;
-  energy = Math.min(1, energy + .35);
+  const now = performance.now();
+  pt.x = e.clientX; pt.y = e.clientY; pt.inside = true;
+  energy = Math.min(1, energy + .45);
+  lastSpawn = now;
+  spawn(e.clientX, e.clientY, 1);
   kick();
-  wave(e.clientX, e.clientY, '');
-  setTimeout(() => wave(e.clientX, e.clientY, 'soft'), 90);
 }, { passive: true });
 
-addEventListener('pointerup', () => { energy = Math.min(1, energy + .1); kick(); }, { passive: true });
-document.addEventListener('mouseleave', () => { pointer.active = false; kick(); });
-addEventListener('blur', () => { pointer.active = false; kick(); });
+addEventListener('pointerup', () => { energy = Math.min(1, energy + .12); kick(); }, { passive: true });
+addEventListener('pointerleave', () => { pt.inside = false; kick(); });
+document.addEventListener('mouseleave', () => { pt.inside = false; kick(); });
+addEventListener('blur', () => { pt.inside = false; kick(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0; last = 0;
+  } else kick();
+});
+addEventListener('pagehide', () => { if (raf) cancelAnimationFrame(raf); raf = 0; });
 
 // The page never scrolls, so a tab that is shown again cannot sit a few pixels off.
 addEventListener('scroll', () => { if (scrollX || scrollY) window.scrollTo(0, 0); }, { passive: true });
-addEventListener('resize', () => { window.scrollTo(0, 0); if (pointer.active) kick(); }, { passive: true });
+addEventListener('resize', () => { window.scrollTo(0, 0); resize(); }, { passive: true });
 
 const field = document.getElementById('q');
 function focusField() { try { field.focus({ preventScroll: true }); } catch (err) { } }
@@ -980,6 +1270,7 @@ function remember() {
         }
         SetAddress(tab.Url);
         UpdateNavigationButtons();
+        UpdateSecurityBadge();
     }
 
     private void StyleTab(BrowserTab tab, bool highlighted)
@@ -991,19 +1282,21 @@ function remember() {
         tab.Button.HoverColor = palette.Hover;
         tab.Button.OutlineColor = highlighted ? palette.Border : Color.Transparent;
         tab.Button.AccentColor = palette.Accent;
-        tab.Button.BackColor = highlighted ? palette.ActiveTab : palette.Glass;
+        // The window erase colour stays the strip colour: a moving tab can never show a dark corner.
+        tab.Button.BackColor = _tabStrip.BackColor;
         tab.Button.ForeColor = palette.Text;
         tab.Button.Invalidate();
         UpdateTabLabel(tab);
     }
 
     /// <summary>Tab labels shrink in steps: full title, then the first word, then only the page icon.</summary>
-    private static void UpdateTabLabel(BrowserTab tab)
+    private void UpdateTabLabel(BrowserTab tab)
     {
         var title = string.IsNullOrWhiteSpace(tab.Title) ? "Новая вкладка" : tab.Title.Trim();
         var width = tab.Button.Width;
         var hasIcon = tab.Button.Image is not null;
-        var showClose = width >= 88 && tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
+        var hovered = !_draggingTab && tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
+        var showClose = width >= 88 && hovered;
         var prefix = hasIcon ? string.Empty : "🌐 ";
         var reserved = (hasIcon ? 32 : 12) + (showClose ? 28 : 8) + prefix.Length * 7;
         var capacity = Math.Max(0, (width - reserved) / 7);
@@ -1046,7 +1339,7 @@ function remember() {
         SnapAddButton();
     }
 
-    /// <summary>Computes the slot of every tab. A dragged tab follows the pointer instead.</summary>
+    /// <summary>Computes the slot of every tab. A dragged tab follows the pointer and leaves one gap.</summary>
     private void UpdateTabTargets()
     {
         var addSlot = _newTab.Width + _newTab.Margin.Horizontal;
@@ -1065,21 +1358,32 @@ function remember() {
             ? Math.Clamp((room - fixedWidth) / flexible, TabMinWidth, TabMaxWidth)
             : TabMinWidth;
 
+        int WidthOf(BrowserTab tab) => tab.Button.WidthOverride > 0 ? tab.Button.WidthOverride : baseWidth;
+
+        var dragging = _draggingTab && _dragTab is not null;
+        var gapWidth = dragging ? WidthOf(_dragTab!) : 0;
+        var showGap = dragging && !_tabDetached;
+
+        // The order is never changed here. The dragged tab is taken out of the row and one gap
+        // of its own width opens at the insert place, so neighbours only ever slide to a fixed slot.
         var x = TabStripInset;
+        var placed = 0;
         foreach (var tab in _tabs)
         {
-            var width = tab.Button.WidthOverride > 0 ? tab.Button.WidthOverride : baseWidth;
-            if (_draggingTab && tab == _dragTab)
+            if (dragging && tab == _dragTab) continue;
+            if (showGap && placed == _dragInsert)
             {
-                // The dragged tab is placed from the pointer. A pulled-out tab leaves no slot.
-                if (!_tabDetached) x += width + TabGap;
-                continue;
+                x += gapWidth + TabGap;
+                showGap = false;
             }
+            var width = WidthOf(tab);
             tab.Button.TargetLeft = x;
             tab.Button.TargetWidth = width;
             tab.Button.TargetTop = TabTop;
             x += width + TabGap;
+            placed++;
         }
+        if (showGap) x += gapWidth + TabGap;
 
         _addTargetLeft = Math.Clamp(x - TabGap + 2, TabStripInset, Math.Max(TabStripInset, _tabStrip.ClientSize.Width - addSlot));
     }
@@ -1117,9 +1421,10 @@ function remember() {
     {
         if (button.IsDisposed) return false;
         var moving = false;
-        var left = Approach(button.Left, button.TargetLeft, ref moving);
-        var top = Approach(button.Top, button.TargetTop, ref moving);
-        var width = Approach(button.Width, Math.Max(0, button.TargetWidth), ref moving);
+        var speed = button.FollowSpeed;
+        var left = Approach(button.Left, button.TargetLeft, ref moving, speed);
+        var top = Approach(button.Top, button.TargetTop, ref moving, speed);
+        var width = Approach(button.Width, Math.Max(0, button.TargetWidth), ref moving, speed);
 
         if (Math.Abs(button.Alpha - button.TargetAlpha) > .01f)
         {
@@ -1137,11 +1442,11 @@ function remember() {
     }
 
     /// <summary>Moves a value a part of the way to its target, so nothing jumps.</summary>
-    private static int Approach(int current, int target, ref bool moving)
+    private static int Approach(int current, int target, ref bool moving, float speed = .28f)
     {
         if (current == target) return current;
         var diff = target - current;
-        var step = Math.Max(1, (int)Math.Ceiling(Math.Abs(diff) * .28));
+        var step = Math.Max(1, (int)Math.Ceiling(Math.Abs(diff) * speed));
         if (step >= Math.Abs(diff)) return target;
         moving = true;
         return current + Math.Sign(diff) * step;
@@ -1186,33 +1491,25 @@ function remember() {
     private void StartTabDrag(BrowserTab tab)
     {
         _draggingTab = true;
+        _dragHome = Math.Max(0, _tabs.IndexOf(tab));
+        _dragSlot = Math.Min(_dragHome, Math.Max(0, _tabs.Count - 1));
+        _dragInsert = _dragHome;
+        // Slot edges are frozen for the whole drag. The neighbours keep one fixed target
+        // while they move, so the pointer can not make them jump back and forth.
+        _dragSlots = _tabs.Select(item => item.Button.TargetLeft + Math.Max(1, item.Button.TargetWidth)).ToArray();
         tab.Button.Lifted = true;
-        tab.Button.TargetTop = TabTop - 3;
+        tab.Button.FollowSpeed = .55f;
         tab.Button.BringToFront();
+        UpdateTabTargets();
+        tab.Button.TargetTop = TabTop - 4;
         _tabAnimTimer.Start();
     }
 
-    /// <summary>Carries the tab with the pointer, swaps the order and keeps the others moving.</summary>
+    /// <summary>Carries the tab with the pointer and slides one gap to the insert place.</summary>
     private void DragTabTo(BrowserTab tab)
     {
         var local = _tabStrip.PointToClient(Cursor.Position);
-        if (_tabs.Count > 1)
-        {
-            var targetIndex = _tabs.Count - 1;
-            for (var i = 0; i < _tabs.Count; i++)
-            {
-                var other = _tabs[i];
-                if (other == tab) continue;
-                if (local.X < other.Button.Left + other.Button.Width / 2) { targetIndex = i; break; }
-            }
-            var currentIndex = _tabs.IndexOf(tab);
-            targetIndex = Math.Clamp(targetIndex, 0, _tabs.Count - 1);
-            if (currentIndex >= 0 && targetIndex != currentIndex)
-            {
-                _tabs.RemoveAt(currentIndex);
-                _tabs.Insert(targetIndex, tab);
-            }
-        }
+        UpdateDragInsert(local.X);
 
         // A tab pulled out of the strip is shown as separated. It returns safely on release.
         _tabDetached = !_tabStrip.ClientRectangle.Contains(local) &&
@@ -1222,9 +1519,23 @@ function remember() {
 
         UpdateTabTargets();
         // The tab follows the pointer with a little smoothing, not a hard snap.
-        tab.Button.TargetLeft = local.X - tab.Button.Width / 2;
-        tab.Button.TargetTop = TabTop - 3;
+        var width = tab.Button.TargetWidth > 0 ? tab.Button.TargetWidth : tab.Button.Width;
+        tab.Button.TargetLeft = local.X - width / 2;
+        tab.Button.TargetTop = TabTop - 4;
         _tabAnimTimer.Start();
+    }
+
+    /// <summary>Turns the pointer position into an insert place. A margin stops the flip-flop.</summary>
+    private void UpdateDragInsert(int cursorX)
+    {
+        if (_dragSlots.Length == 0) { _dragInsert = 0; return; }
+        var slot = Math.Clamp(_dragSlot, 0, _dragSlots.Length - 1);
+        while (slot + 1 < _dragSlots.Length && cursorX > _dragSlots[slot] + DragSwapMargin) slot++;
+        while (slot > 0 && cursorX < _dragSlots[slot - 1] - DragSwapMargin) slot--;
+        _dragSlot = slot;
+        // The frozen slot index counts the dragged tab itself, so remove it from the count.
+        var insert = slot <= _dragHome ? slot : slot - 1;
+        _dragInsert = Math.Clamp(insert, 0, Math.Max(0, _tabs.Count - 1));
     }
 
     private void EndTabDrag(BrowserTab tab)
@@ -1232,8 +1543,25 @@ function remember() {
         _tabDetached = false;
         tab.Button.Lifted = false;
         tab.Button.Detached = false;
+        tab.Button.FollowSpeed = .28f;
         tab.Button.TargetTop = TabTop;
         tab.Button.Cursor = Cursors.Hand;
+
+        // The new order is committed once, on release. Nothing changes order mid-drag.
+        var home = _tabs.IndexOf(tab);
+        if (home >= 0 && _tabs.Count > 1)
+        {
+            var insert = Math.Clamp(_dragInsert, 0, _tabs.Count - 1);
+            if (insert != home)
+            {
+                _tabs.RemoveAt(home);
+                _tabs.Insert(insert, tab);
+            }
+        }
+
+        _draggingTab = false;
+        _dragTab = null;
+        _dragSlots = Array.Empty<int>();
         LayoutTabs();
         ScheduleSessionSave();
     }
@@ -1307,8 +1635,15 @@ function remember() {
         _content.BackColor = palette.Page;
         _windowButtons.BackColor = palette.Chrome;
         _appMark.Image = IconAssets.GetLogo();
-        _addressFrame.Padding = new Padding(16, 6, 8, 6);
+        _addressFrame.Padding = new Padding(6, 6, 8, 6);
         _addressFrame.Invalidate();
+
+        _security.SecureColor = kind == ThemeKind.Dark ? Color.FromArgb(112, 209, 148) : Color.FromArgb(31, 138, 76);
+        _security.MutedColor = palette.Muted;
+        _security.ErrorColor = kind == ThemeKind.Dark ? Color.FromArgb(255, 138, 128) : Color.FromArgb(191, 60, 48);
+        _security.BackColor = palette.Input;
+        _security.Invalidate();
+        UpdateSecurityBadge();
 
         ApplyButtonIcon(_back, "nav-back", "‹");
         ApplyButtonIcon(_forward, "nav-forward", "›");
@@ -1413,6 +1748,163 @@ function remember() {
         var script = $"(() => {{ const apply = () => {{ if (!document.body) return false; document.body.dataset.theme = '{pageTheme}'; document.documentElement.style.colorScheme = '{pageTheme}'; return true; }}; if (!apply()) document.addEventListener('DOMContentLoaded', apply, {{ once: true }}); }})()";
         _ = core.ExecuteScriptAsync(script);
     }
+    private const string SecureNote = "Соединение защищено. Сертификат сайта прошёл проверку, данные шифруются (HTTPS).";
+    private const string InsecureNote = "Соединение не защищено. Сайт открыт по HTTP, данные передаются открыто.";
+    private const string InternalNote = "Внутренняя страница браузера. Соединение с интернетом не используется.";
+
+    /// <summary>The engine decides the scheme. HTTP is never shown as protected.</summary>
+    private void UpdateSecurityForUrl(BrowserTab tab, string url)
+    {
+        if (string.IsNullOrEmpty(url) || url.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            SetSecurity(tab, ConnectionSecurity.Internal, InternalNote);
+            return;
+        }
+        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            SetSecurity(tab, ConnectionSecurity.Secure, SecureNote);
+        else if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            SetSecurity(tab, ConnectionSecurity.Insecure, InsecureNote);
+        else
+            SetSecurity(tab, ConnectionSecurity.Internal, InternalNote);
+    }
+
+    private void SetSecurity(BrowserTab tab, ConnectionSecurity state, string note)
+    {
+        tab.Security = state;
+        tab.SecurityNote = note ?? string.Empty;
+        if (_active == tab) UpdateSecurityBadge();
+    }
+
+    private void UpdateSecurityBadge()
+    {
+        if (_security.IsDisposed) return;
+        var tab = _active;
+        var show = tab is not null && !tab.IsStartPage && !tab.IsDownloads;
+        _security.Visible = show;
+        _security.Enabled = show;
+        if (!show) return;
+        _security.State = tab!.Security;
+        _security.AccessibleName = tab.SecurityNote;
+        _securityTip.SetToolTip(_security, tab.SecurityNote);
+        _security.Invalidate();
+    }
+
+    /// <summary>Opens the information card of the current connection, as Firefox does.</summary>
+    private void ShowSecurityInfo()
+    {
+        if (_active is not { } tab) return;
+        var canContinue = tab.Security == ConnectionSecurity.CertificateError &&
+            !string.IsNullOrEmpty(tab.CertificateHost) && !_allowedCertificateHosts.Contains(tab.CertificateHost!);
+        var recorded = tab.Security == ConnectionSecurity.CertificateError && !canContinue && !string.IsNullOrEmpty(tab.CertificateHost);
+        if (!SecurityInfoDialog.ShowInfo(this, _settings.Theme, tab.Security, tab.Url, tab.SecurityNote, canContinue, recorded))
+            return;
+
+        // The user accepted the risk for this host. The engine still reports the error next time.
+        if (tab.CertificateHost is { Length: > 0 } host) _allowedCertificateHosts.Add(host);
+        if (tab.View.CoreWebView2 is { } core && !string.IsNullOrEmpty(tab.CertificateUrl))
+            core.Navigate(tab.CertificateUrl);
+    }
+
+    /// <summary>A failed certificate check stops the page. It is bypassed only by an explicit choice.</summary>
+    private void OnCertificateError(BrowserTab tab, CoreWebView2ServerCertificateErrorDetectedEventArgs e)
+    {
+        var host = string.Empty;
+        try { host = new Uri(e.RequestUri).Host; } catch { }
+        var detail = DescribeCertificateError(e.ErrorStatus);
+        tab.CertificateHost = host;
+        tab.CertificateUrl = e.RequestUri;
+
+        if (host.Length > 0 && _allowedCertificateHosts.Contains(host))
+        {
+            e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow;
+            SetSecurity(tab, ConnectionSecurity.CertificateError,
+                detail + " Вы разрешили это соединение в текущей сессии.");
+            return;
+        }
+
+        e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+        SetSecurity(tab, ConnectionSecurity.CertificateError, detail);
+    }
+
+    private void OnNavigationCompleted(BrowserTab tab, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (_active == tab) UpdateNavigationButtons();
+        if (tab.IsStartPage) ApplyStartPageTheme(tab);
+
+        if (!e.IsSuccess)
+        {
+            if (tab.Security != ConnectionSecurity.CertificateError)
+            {
+                // A typed address is opened as https first. If the host speaks only http,
+                // one fallback opens it, as Firefox does. Nothing is retried twice.
+                if (IsConnectionFailure(e.WebErrorStatus) && !string.IsNullOrEmpty(tab.FallbackHttpsUrl) &&
+                    SameUrl(tab.Url, tab.FallbackHttpsUrl))
+                {
+                    var fallback = tab.FallbackHttpUrl;
+                    tab.FallbackHttpsUrl = null;
+                    tab.FallbackHttpUrl = null;
+                    if (!string.IsNullOrEmpty(fallback) && tab.View.CoreWebView2 is { } core)
+                    {
+                        SetSecurity(tab, ConnectionSecurity.Insecure, InsecureNote);
+                        try { core.Navigate(fallback); } catch { }
+                        ScheduleSessionSave();
+                        return;
+                    }
+                }
+                UpdateSecurityForUrl(tab, tab.Url);
+                tab.SecurityNote = tab.SecurityNote + " Страница не загрузилась: " + DescribeWebError(e.WebErrorStatus);
+            }
+            if (_active == tab) UpdateSecurityBadge();
+        }
+        else if (!tab.IsStartPage && !tab.IsDownloads && tab.Security != ConnectionSecurity.CertificateError)
+        {
+            UpdateSecurityForUrl(tab, tab.Url);
+        }
+
+        ScheduleSessionSave();
+    }
+
+    private static bool IsConnectionFailure(CoreWebView2WebErrorStatus status) => status is
+        CoreWebView2WebErrorStatus.ConnectionAborted or
+        CoreWebView2WebErrorStatus.ConnectionReset or
+        CoreWebView2WebErrorStatus.Disconnected or
+        CoreWebView2WebErrorStatus.CannotConnect or
+        CoreWebView2WebErrorStatus.HostNameNotResolved or
+        CoreWebView2WebErrorStatus.Timeout or
+        CoreWebView2WebErrorStatus.ServerUnreachable or
+        CoreWebView2WebErrorStatus.UnexpectedError;
+
+    private static bool SameUrl(string? left, string? right) =>
+        !string.IsNullOrEmpty(left) && !string.IsNullOrEmpty(right) &&
+        Uri.TryCreate(left, UriKind.Absolute, out var a) && Uri.TryCreate(right, UriKind.Absolute, out var b) &&
+        string.Equals(a.AbsoluteUri, b.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
+
+    private static string DescribeCertificateError(CoreWebView2WebErrorStatus status) => status switch
+    {
+        CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect =>
+            "Сертификат сайта выдан на другое имя. Соединение не защищено.",
+        CoreWebView2WebErrorStatus.CertificateExpired =>
+            "Срок действия сертификата сайта истёк. Соединение не защищено.",
+        CoreWebView2WebErrorStatus.CertificateRevoked =>
+            "Сертификат сайта отозван. Соединение не защищено.",
+        CoreWebView2WebErrorStatus.ClientCertificateContainsErrors =>
+            "Сертификат клиента содержит ошибки. Соединение не защищено.",
+        CoreWebView2WebErrorStatus.CertificateIsInvalid =>
+            "Сертификат сайта недействителен. Соединение не защищено.",
+        _ => "Не удалось проверить подлинность сертификата сайта. Соединение не защищено.",
+    };
+
+    private static string DescribeWebError(CoreWebView2WebErrorStatus status) => status switch
+    {
+        CoreWebView2WebErrorStatus.HostNameNotResolved => "адрес не найден (DNS).",
+        CoreWebView2WebErrorStatus.CannotConnect => "сервер не отвечает.",
+        CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset => "соединение прервано.",
+        CoreWebView2WebErrorStatus.Timeout => "время ожидания истекло.",
+        CoreWebView2WebErrorStatus.Disconnected => "сеть недоступна.",
+        CoreWebView2WebErrorStatus.ServerUnreachable => "сервер недоступен.",
+        _ => "ошибка сети.",
+    };
+
     private void AddressKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyCode != Keys.Enter) return;
@@ -1435,9 +1927,28 @@ function remember() {
         if (string.IsNullOrWhiteSpace(value)) return;
         if (_active is not { } tab || tab.View.CoreWebView2 is not { } core) return;
         if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            tab.FallbackHttpsUrl = null;
+            tab.FallbackHttpUrl = null;
             core.Navigate(value);
+        }
         else if (LooksLikeAddress(value))
-            core.Navigate(ResolveAddress(value));
+        {
+            var target = ResolveAddress(value);
+            // A typed address is tried over https first. One http fallback is allowed if https fails.
+            if (!value.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && !value.StartsWith("about:", StringComparison.OrdinalIgnoreCase) &&
+                target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                tab.FallbackHttpsUrl = target;
+                tab.FallbackHttpUrl = "http://" + value;
+            }
+            else
+            {
+                tab.FallbackHttpsUrl = null;
+                tab.FallbackHttpUrl = null;
+            }
+            core.Navigate(target);
+        }
         else
             _ = RunSearchAsync(tab, core, value);
     }
@@ -1664,7 +2175,7 @@ function remember() {
         if (index < 0) return;
         var wasActive = _active == tab;
         _tabs.Remove(tab);
-        if (_dragTab == tab) { _dragTab = null; _draggingTab = false; _tabDetached = false; }
+        if (_dragTab == tab) { _dragTab = null; _draggingTab = false; _tabDetached = false; _dragSlots = Array.Empty<int>(); }
         if (_resizeTab == tab) _resizeTab = null;
         _content.Controls.Remove(tab.View);
         tab.View.Dispose();
