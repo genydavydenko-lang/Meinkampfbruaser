@@ -9,10 +9,26 @@ namespace Browser;
 
 public sealed class MainForm : Form
 {
+    private sealed class BrowserTabButton : Button
+    {
+        public Image? CloseIcon { get; set; }
+        public bool ShowCloseIcon { get; set; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!ShowCloseIcon || CloseIcon is null) return;
+
+            const int size = 16;
+            var bounds = new Rectangle(ClientSize.Width - 25, (ClientSize.Height - size) / 2, size, size);
+            e.Graphics.DrawImage(CloseIcon, bounds);
+        }
+    }
+
     private sealed class BrowserTab
     {
         public required WebView2 View { get; init; }
-        public required Button Button { get; init; }
+        public required BrowserTabButton Button { get; init; }
         public string Title { get; set; } = "Новая вкладка";
         public string Url { get; set; } = string.Empty;
         public bool IsStartPage { get; set; }
@@ -23,7 +39,7 @@ public sealed class MainForm : Form
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly Panel _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 7), Margin = new Padding(8, 2, 8, 2) };
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 220, WrapContents = false, Padding = new Padding(2, 0, 2, 0) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 234, WrapContents = false, Padding = new Padding(2, 0, 2, 0) };
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -89,6 +105,11 @@ public sealed class MainForm : Form
         _tabStrip.Controls.Add(_closeAll);
         _topBar.Controls.Add(_tabStrip);
         _topBar.Controls.Add(_appMark);
+        foreach (var button in new[] { _minimize, _maximize, _closeWindow })
+        {
+            button.Size = new Size(46, 42);
+            button.Margin = Padding.Empty;
+        }
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
         _topBar.Controls.Add(_windowButtons);
 
@@ -177,7 +198,7 @@ public sealed class MainForm : Form
     private async Task CreateTabAsync(string? address = null)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
-        var tabButton = new Button { Text = "🌐", Width = 176, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 8, 0), Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null, UseVisualStyleBackColor = false };
+        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 28, 0), Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null, UseVisualStyleBackColor = false };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
@@ -386,12 +407,14 @@ document.getElementById('search-form').addEventListener('submit',e=>{
     private static void UpdateTabLabel(BrowserTab tab)
     {
         var title = tab.Title;
-        var available = Math.Max(0, tab.Button.Width - 64);
-        var max = Math.Clamp(available / 8, 0, 22);
+        var available = Math.Max(0, tab.Button.Width - 82);
+        var max = Math.Clamp(available / 8, 0, 16);
         var label = max >= 5 ? (title.Length > max ? title[..(max - 1)] + "…" : title) : string.Empty;
         var hovered = tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
         var prefix = tab.Button.Image is null ? "🌐 " : string.Empty;
-        tab.Button.Text = hovered ? prefix + label + "   ×" : (label.Length > 0 ? prefix + label : "🌐");
+        tab.Button.ShowCloseIcon = hovered;
+        tab.Button.Text = label.Length > 0 ? prefix + label : "🌐";
+        tab.Button.Invalidate();
         tab.Button.AccessibleName = title;
  
     }
@@ -445,6 +468,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
 
         foreach (var tab in _tabs)
         {
+            tab.Button.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
             if (tab.IsStartPage) ApplyStartPageTheme(tab);
@@ -458,7 +482,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
 
     private void ApplyButtonIcon(Button button, string assetName, string fallback)
     {
-        button.Image = IconAssets.Get(assetName, _settings.Theme);
+        button.Image = IconAssets.Get(assetName, _settings.Theme, 20);
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.TextImageRelation = TextImageRelation.Overlay;
         button.Text = button.Image is null ? fallback : string.Empty;
