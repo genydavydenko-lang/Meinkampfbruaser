@@ -153,6 +153,7 @@ public bool IsHighlighted { get; set; }
 
     private sealed class BrowserTab
     {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public required WebView2 View { get; init; }
         public required BrowserTabButton Button { get; init; }
         public string Title { get; set; } = "Новая вкладка";
@@ -514,7 +515,7 @@ public bool IsHighlighted { get; set; }
         SendMessage(Handle, 0xA1, (IntPtr)HtCaption, IntPtr.Zero);
     }
 
-    private async Task CreateTabAsync(string? address = null, bool downloads = false)
+    private async Task CreateTabAsync(string? address = null, bool downloads = false, string? tabId = null)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
         var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
@@ -522,7 +523,7 @@ public bool IsHighlighted { get; set; }
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
-        var tab = new BrowserTab { View = view, Button = tabButton, Title = downloads ? "Загрузки" : "Новая вкладка" };
+        var tab = new BrowserTab { Id = string.IsNullOrWhiteSpace(tabId) ? Guid.NewGuid().ToString("N") : tabId, View = view, Button = tabButton, Title = downloads ? "Загрузки" : "Новая вкладка" };
         tabButton.Tag = tab;
         tabButton.MouseDown += (_, e) =>
         {
@@ -659,7 +660,26 @@ public bool IsHighlighted { get; set; }
         tab.Url = string.Empty;
         tab.Title = "Первичный бульон";
         var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
-        core.NavigateToString(WorkspacePage.Build(theme, _workspaceStore.Load()));
+        var saved = _workspaceStore.Load();
+        var workspaceTabs = _tabs
+            .Where(item => item != tab && !item.IsWorkspace && !item.View.IsDisposed)
+            .Select((item, index) =>
+            {
+                var layout = saved.Tabs.FirstOrDefault(entry => entry.Id == item.Id);
+                return new WorkspaceTabView
+                {
+                    Id = item.Id,
+                    Title = string.IsNullOrWhiteSpace(item.Title) ? "Новая вкладка" : item.Title,
+                    Url = item.Url,
+                    X = layout?.X ?? 34 + (index % 4) * 224,
+                    Y = layout?.Y ?? 34 + (index / 4) * 174,
+                    Width = layout?.Width ?? 194,
+                    Height = layout?.Height ?? 142,
+                    Group = layout?.Group ?? "Вкладки",
+                    Active = item == _active
+                };
+            }).ToList();
+        core.NavigateToString(WorkspacePage.Build(theme, workspaceTabs));
         UpdateTabLabel(tab);
         if (_active == tab) SetAddress(string.Empty);
         ScheduleSessionSave();
@@ -2033,22 +2053,47 @@ function remember() {
             ScheduleSessionSave();
             return;
         }
-        const string workspaceOpenPrefix = "workspace:open:";
-        if (message.StartsWith(workspaceOpenPrefix, StringComparison.Ordinal))
+        const string workspaceActivatePrefix = "workspace:activate:";
+        if (message.StartsWith(workspaceActivatePrefix, StringComparison.Ordinal))
         {
-            var target = message[workspaceOpenPrefix.Length..];
-            if (Uri.TryCreate(target, UriKind.Absolute, out var targetUri) &&
-                (targetUri.Scheme == Uri.UriSchemeHttp || targetUri.Scheme == Uri.UriSchemeHttps))
-                _ = CreateTabAsync(targetUri.AbsoluteUri);
+            var id = message[workspaceActivatePrefix.Length..];
+            var target = _tabs.FirstOrDefault(item => item.Id == id && item != tab);
+            if (target is not null) SelectTab(target);
             return;
         }
-        const string workspaceSavePrefix = "workspace:save:";
+        const string workspaceClosePrefix = "workspace:close:";
+        if (message.StartsWith(workspaceClosePrefix, StringComparison.Ordinal))
+        {
+            var id = message[workspaceClosePrefix.Length..];
+            var target = _tabs.FirstOrDefault(item => item.Id == id && item != tab);
+            if (target is not null) CloseTab(target);
+            return;
+        }
+        const string workspaceCloseSelectedPrefix = "workspace:close-selected:";
+        if (message.StartsWith(workspaceCloseSelectedPrefix, StringComparison.Ordinal))
+        {
+            try
+            {
+                var ids = JsonSerializer.Deserialize<HashSet<string>>(message[workspaceCloseSelectedPrefix.Length..]);
+                if (ids is not null)
+                    foreach (var target in _tabs.Where(item => item != tab && ids.Contains(item.Id)).ToArray())
+                        CloseTab(target);
+            }
+            catch { }
+            return;
+        }
+        const string workspaceSavePrefix = "workspace:layout:";
         if (message.StartsWith(workspaceSavePrefix, StringComparison.Ordinal))
         {
             try
             {
-                var cards = JsonSerializer.Deserialize<List<WorkspaceCard>>(message[workspaceSavePrefix.Length..]);
-                if (cards is not null) _workspaceStore.Save(new WorkspaceState { Cards = cards });
+                var layouts = JsonSerializer.Deserialize<List<WorkspaceTabLayout>>(message[workspaceSavePrefix.Length..]);
+                if (layouts is not null)
+                {
+                    var state = _workspaceStore.Load();
+                    state.Tabs = layouts;
+                    _workspaceStore.Save(state);
+                }
             }
             catch { }
             return;
@@ -2318,6 +2363,7 @@ function remember() {
             {
                 state.Tabs.Add(new SessionTabState
                 {
+                    Id = tab.Id,
                     Url = tab.IsDownloads ? string.Empty : tab.Url,
                     Title = tab.Title,
                     Downloads = tab.IsDownloads,
@@ -2357,8 +2403,8 @@ function remember() {
             // Tabs are appended to the strip, so the saved order is restored from left to right.
             foreach (var item in tabs)
             {
-                if (item.Downloads) await CreateTabAsync(null, true);
-                else await CreateTabAsync(string.IsNullOrWhiteSpace(item.Url) ? null : item.Url);
+                if (item.Downloads) await CreateTabAsync(null, true, item.Id);
+                else await CreateTabAsync(string.IsNullOrWhiteSpace(item.Url) ? null : item.Url, false, item.Id);
             }
 
             var ordered = OrderedTabs();

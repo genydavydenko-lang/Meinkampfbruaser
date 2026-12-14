@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Browser.Workspace;
 
@@ -13,10 +12,10 @@ internal sealed class WorkspaceStore
     {
         Directory.CreateDirectory(BrowserSettings.Folder);
         var state = TryRead(FilePath) ?? TryRead(BackupPath) ?? new WorkspaceState();
-        state.Cards = state.Cards
+        state.Tabs = state.Tabs
             .Where(IsValid)
-            .GroupBy(x => x.Id, StringComparer.Ordinal)
-            .Select(g => g.First())
+            .GroupBy(item => item.Id, StringComparer.Ordinal)
+            .Select(group => group.First())
             .Take(200)
             .ToList();
         return state;
@@ -24,7 +23,7 @@ internal sealed class WorkspaceStore
 
     public void Save(WorkspaceState state)
     {
-        state.Cards = state.Cards.Where(IsValid).Take(200).ToList();
+        state.Tabs = state.Tabs.Where(IsValid).Take(200).ToList();
         Directory.CreateDirectory(BrowserSettings.Folder);
         var temp = FilePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(state, JsonOptions));
@@ -46,36 +45,33 @@ internal sealed class WorkspaceStore
         catch { return null; }
     }
 
-    private static bool IsValid(WorkspaceCard card)
-    {
-        if (string.IsNullOrWhiteSpace(card.Id) || card.Id.Length > 80 ||
-            string.IsNullOrWhiteSpace(card.Title) || card.Title.Length > 100 ||
-            string.IsNullOrWhiteSpace(card.Url) || card.Url.Length > 2048) return false;
-        return Uri.TryCreate(card.Url, UriKind.Absolute, out var uri) &&
-            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-    }
+    private static bool IsValid(WorkspaceTabLayout item) =>
+        !string.IsNullOrWhiteSpace(item.Id) && item.Id.Length <= 80 &&
+        double.IsFinite(item.X) && double.IsFinite(item.Y) &&
+        double.IsFinite(item.Width) && double.IsFinite(item.Height) &&
+        item.Width is >= 150 and <= 420 && item.Height is >= 110 and <= 320 &&
+        (item.Group?.Length ?? 0) <= 60;
 }
 
 internal sealed class WorkspaceState
 {
-    public int Version { get; set; } = 1;
-    public List<WorkspaceCard> Cards { get; set; } = new()
-    {
-        new() { Id = "yandex", Title = "Яндекс", Url = "https://yandex.ru", X = 36, Y = 36 },
-        new() { Id = "youtube", Title = "YouTube", Url = "https://youtube.com", X = 236, Y = 36 },
-        new() { Id = "github", Title = "GitHub", Url = "https://github.com", X = 436, Y = 36 }
-    };
+    public int Version { get; set; } = 2;
+    public List<WorkspaceTabLayout> Tabs { get; set; } = new();
 }
 
-internal sealed class WorkspaceCard
+internal sealed class WorkspaceTabLayout
 {
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string Title { get; set; } = "Новая ссылка";
-    public string Url { get; set; } = "https://example.com";
-    public string Group { get; set; } = "Без группы";
-    public double X { get; set; } = 36;
-    public double Y { get; set; } = 36;
-    public double Width { get; set; } = 176;
-    public double Height { get; set; } = 132;
-    public bool Pinned { get; set; }
+    public string Id { get; set; } = string.Empty;
+    public double X { get; set; } = 34;
+    public double Y { get; set; } = 34;
+    public double Width { get; set; } = 194;
+    public double Height { get; set; } = 142;
+    public string Group { get; set; } = "Вкладки";
+}
+
+internal sealed class WorkspaceTabView : WorkspaceTabLayout
+{
+    public string Title { get; set; } = "Новая вкладка";
+    public string Url { get; set; } = string.Empty;
+    public bool Active { get; set; }
 }
