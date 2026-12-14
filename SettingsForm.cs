@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.ComponentModel;
 
 namespace Browser;
 
@@ -490,9 +491,13 @@ internal sealed class SettingsForm : Form
 
 internal sealed class GlassCard : Panel
 {
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Radius { get; set; } = 20;
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillTop { get; set; } = Color.FromArgb(45, 48, 65);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillBottom { get; set; } = Color.FromArgb(31, 33, 46);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color BorderColor { get; set; } = Color.FromArgb(85, 87, 109);
 
     public GlassCard()
@@ -537,9 +542,13 @@ internal sealed class GlassCard : Panel
 
 internal sealed class GlassButton : Button
 {
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int CornerRadius { get; set; } = 12;
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillTop { get; set; } = Color.FromArgb(48, 49, 67);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillBottom { get; set; } = Color.FromArgb(38, 40, 56);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color BorderColor { get; set; } = Color.FromArgb(91, 91, 117);
     private bool _hover;
 
