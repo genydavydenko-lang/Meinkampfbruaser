@@ -209,7 +209,7 @@ internal sealed class SettingsForm : Form
             }
         };
         ApplyDialogTheme();
-        ApplyRoundedTree(this);
+        StyleTree(this);
     }
 
     private void ShowPage(string page)
@@ -289,36 +289,31 @@ internal sealed class SettingsForm : Form
             content.Controls.Add(group);
         }
 
-        ApplyRoundedTree(content);
+        StyleTree(content);
     }
 
-    private static void ApplyRoundedTree(Control parent)
+    private void StyleTree(Control parent)
     {
         foreach (Control control in parent.Controls)
         {
-            if (control is Button) ApplyRoundedRegion(control, 12);
-            else if (control is GroupBox) ApplyRoundedRegion(control, 16);
-            else if (control is TextBox or ComboBox) ApplyRoundedRegion(control, 9);
-            ApplyRoundedTree(control);
+            if (control is RoundedCard card)
+            {
+                card.FillColor = Color.FromArgb(
+                    Math.Min(255, _window.R + (_window.R > 100 ? 8 : 13)),
+                    Math.Min(255, _window.G + (_window.R > 100 ? 8 : 13)),
+                    Math.Min(255, _window.B + (_window.R > 100 ? 8 : 13)));
+                card.BorderColor = _border;
+                card.Invalidate();
+            }
+            if (control is ModernButton button)
+            {
+                button.SurfaceColor = button == _appearanceNav || button == _privacyNav || button == _aboutNav
+                    ? _sidebar : button.BackColor;
+                button.BorderColor = _border;
+                button.Invalidate();
+            }
+            StyleTree(control);
         }
-    }
-
-    private static void ApplyRoundedRegion(Control control, int radius)
-    {
-        void UpdateRegion()
-        {
-            if (control.Width < 2 || control.Height < 2) return;
-            var diameter = radius * 2;
-            using var path = new GraphicsPath();
-            path.AddArc(0, 0, diameter, diameter, 180, 90);
-            path.AddArc(control.Width - diameter, 0, diameter, diameter, 270, 90);
-            path.AddArc(control.Width - diameter, control.Height - diameter, diameter, diameter, 0, 90);
-            path.AddArc(0, control.Height - diameter, diameter, diameter, 90, 90);
-            path.CloseFigure();
-            control.Region = new Region(path);
-        }
-        UpdateRegion();
-        control.Resize += (_, _) => UpdateRegion();
     }
 
     private void AddHeader(Control parent, string title, string subtitle)
@@ -347,18 +342,32 @@ internal sealed class SettingsForm : Form
         parent.Controls.Add(subheading);
     }
 
-    private GroupBox MakeGroup(string title) => new()
+    private RoundedCard MakeGroup(string title)
     {
-        Text = title,
-        ForeColor = _text,
-        Font = new Font("Segoe UI Semibold", 10),
-        BackColor = _window,
-        Width = 690,
-        Height = 260,
-        Padding = new Padding(16, 18, 16, 12),
-        Margin = new Padding(0, 0, 0, 18),
-        Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
-    };
+        var card = new RoundedCard
+        {
+            Width = 690,
+            Height = 260,
+            Padding = new Padding(18, 42, 18, 16),
+            FillColor = Color.FromArgb(Math.Min(255, _window.R + (_window.R > 100 ? 8 : 13)),
+                Math.Min(255, _window.G + (_window.R > 100 ? 8 : 13)),
+                Math.Min(255, _window.B + (_window.R > 100 ? 8 : 13))),
+            BorderColor = _border,
+            Radius = 18,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+        };
+        var caption = new Label
+        {
+            Text = title,
+            AutoSize = true,
+            Location = new Point(18, 14),
+            ForeColor = _text,
+            BackColor = Color.Transparent,
+            Font = new Font("Segoe UI Semibold", 10.5f)
+        };
+        card.Controls.Add(caption);
+        return card;
+    }
 
     private void AddSettingRow(Control parent, string title, string description, Control input, int top)
     {
@@ -367,35 +376,63 @@ internal sealed class SettingsForm : Form
         {
             Location = new Point(18, top),
             Width = parent.Width - 36,
-            Height = isCustomUrl ? 104 : 76,
-            BackColor = _window,
-            Margin = new Padding(0, 8, 0, 8)
+            Height = isCustomUrl ? 112 : 76,
+            BackColor = Color.Transparent,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
         var name = new Label
         {
             Text = title,
             AutoSize = true,
             ForeColor = _text,
+            BackColor = Color.Transparent,
             Font = new Font("Segoe UI Semibold", 9.5f),
-            Location = new Point(0, 5)
+            Location = new Point(0, 4)
         };
         var hint = new Label
         {
             Tag = "muted",
             Text = description,
             AutoSize = true,
-            MaximumSize = new Size(isCustomUrl ? row.Width - 24 : row.Width - 270, 0),
+            MaximumSize = new Size(isCustomUrl ? row.Width - 8 : Math.Max(180, row.Width - 285), 0),
             ForeColor = _muted,
+            BackColor = Color.Transparent,
             Font = new Font("Segoe UI", 8.5f),
             Location = new Point(0, 29)
         };
-        input.Location = isCustomUrl ? new Point(0, 60) : new Point(row.Width - 248, 15);
-        input.Width = isCustomUrl ? row.Width - 4 : 230;
-        input.Height = 30;
-        StyleCombo(input as ComboBox);
+        var field = new RoundedCard
+        {
+            Radius = 10,
+            BorderColor = _border,
+            FillColor = _window.R > 100 ? Color.White : Color.FromArgb(43, 40, 54),
+            Height = 38,
+            Width = isCustomUrl ? row.Width : 244,
+            Location = isCustomUrl ? new Point(0, 66) : new Point(row.Width - 244, 17),
+            Padding = new Padding(9, 3, 9, 3),
+            Anchor = isCustomUrl ? AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right : AnchorStyles.Top | AnchorStyles.Right
+        };
+        input.Location = new Point(8, 4);
+        input.Width = field.Width - 16;
+        input.Height = 28;
+        input.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        if (input is ComboBox combo)
+        {
+            combo.FlatStyle = FlatStyle.Flat;
+            combo.BackColor = field.FillColor;
+            combo.ForeColor = _text;
+            combo.Font = new Font("Segoe UI", 9.5f);
+        }
+        else if (input is TextBox textBox)
+        {
+            textBox.BorderStyle = BorderStyle.None;
+            textBox.BackColor = field.FillColor;
+            textBox.ForeColor = _text;
+            textBox.Font = new Font("Segoe UI", 9.5f);
+        }
+        field.Controls.Add(input);
         row.Controls.Add(name);
         row.Controls.Add(hint);
-        row.Controls.Add(input);
+        row.Controls.Add(field);
         parent.Controls.Add(row);
     }
 
@@ -412,7 +449,7 @@ internal sealed class SettingsForm : Form
             : "DNS over HTTPS выключен. Используется системный DNS.";
     }
 
-    private Button MakeNavButton(string text) => new Button
+    private Button MakeNavButton(string text) => new ModernButton
     {
         Text = text,
         Width = 178,
@@ -480,7 +517,7 @@ internal sealed class SettingsForm : Form
             button.BackColor = selected ? (_window.R > 100 ? Color.FromArgb(225, 220, 245) : Color.FromArgb(57, 48, 78)) : _sidebar;
             button.ForeColor = selected ? _accent : _text;
         }
-        foreach (var combo in new[] { _theme, _provider, _protocol })
+        StyleTree(this);\n        foreach (var combo in new[] { _theme, _provider, _protocol })
         {
             combo.BackColor = theme == "Светлая" ? Color.White : Color.FromArgb(48, 43, 61);
             combo.ForeColor = _text;
@@ -533,6 +570,83 @@ internal sealed class SettingsForm : Form
         combo.BackColor = _window.R > 100 ? Color.White : Color.FromArgb(48, 43, 61);
         combo.ForeColor = _text;
         combo.Font = new Font("Segoe UI", 9.5f);
-        combo.FlatStyle = FlatStyle.Standard;
+        combo.FlatStyle = FlatStyle.Flat;
+    }
+}
+
+
+internal sealed class RoundedCard : Panel
+{
+    public int Radius { get; set; } = 16;
+    public Color FillColor { get; set; } = Color.FromArgb(38, 35, 50);
+    public Color BorderColor { get; set; } = Color.FromArgb(70, 65, 86);
+
+    public RoundedCard()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Shape(new Rectangle(0, 0, Width - 1, Height - 1), Radius);
+        using var brush = new LinearGradientBrush(ClientRectangle,
+            ControlPaint.Light(FillColor, 0.035f), FillColor, LinearGradientMode.Vertical);
+        e.Graphics.FillPath(brush, path);
+        using var pen = new Pen(BorderColor);
+        e.Graphics.DrawPath(pen, path);
+    }
+
+    private static GraphicsPath Shape(Rectangle r, int radius)
+    {
+        var d = Math.Max(4, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
+        var p = new GraphicsPath();
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+}
+
+internal sealed class ModernButton : Button
+{
+    public Color SurfaceColor { get; set; } = Color.FromArgb(45, 39, 62);
+    public Color BorderColor { get; set; } = Color.FromArgb(80, 72, 101);
+    public int CornerRadius { get; set; } = 11;
+    private bool _hover;
+
+    public ModernButton()
+    {
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var r = new Rectangle(0, 0, Width - 1, Height - 1);
+        var d = Math.Max(4, Math.Min(CornerRadius * 2, Math.Min(r.Width, r.Height)));
+        using var path = new GraphicsPath();
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        var fill = _hover ? ControlPaint.Light(SurfaceColor, 0.13f) : SurfaceColor;
+        using var brush = new LinearGradientBrush(r, ControlPaint.Light(fill, 0.05f), fill, LinearGradientMode.Vertical);
+        e.Graphics.FillPath(brush, path);
+        using var pen = new Pen(BorderColor);
+        e.Graphics.DrawPath(pen, path);
+        TextRenderer.DrawText(e.Graphics, Text, Font, r, Enabled ? ForeColor : SystemColors.GrayText,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 }
