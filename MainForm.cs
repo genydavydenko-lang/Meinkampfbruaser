@@ -36,7 +36,7 @@ public sealed class MainForm : Form
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
     private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
-    private readonly Label _appMark = new() { Text = "◈", ForeColor = Color.FromArgb(180, 155, 255), Font = new Font("Segoe UI", 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Width = 36, Dock = DockStyle.Left };
+    private readonly Label _appMark = new() { Text = "P", AccessibleName = "PacketStauzer", ForeColor = Color.FromArgb(180, 155, 255), Font = new Font("Segoe UI", 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Width = 36, Dock = DockStyle.Left };
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
     private BrowserTab? _active;
@@ -52,7 +52,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Browser";
+        Text = "PacketStauzer";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 520);
