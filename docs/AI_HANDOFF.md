@@ -12,6 +12,19 @@ Updated: 2026-12-14, Freebuff. Browser stage C1 (settings, themes, DoH, session,
 4. `docs/ARCHITECTURE.md` (search engine design)
 5. `NOTES/README.md` (per-agent notes)
 
+## Delivery rule (owner, 2026-12-14)
+
+After every completed stage or substantial update:
+
+1. Push the changes to the GitHub branch.
+2. Check a Release build.
+3. Rebuild the ZIP package.
+4. Make the newest ZIP downloadable and give its direct file link in the report.
+
+The direct link format is `https://github.com/genydavydenko-lang/Meinkampfbruaser/releases/download/<tag>/browser-win-x64.zip`. Do not present an older build as the new one. If the build is not published yet, say so.
+
+Branch builds publish to tag `latest-branch-test` through `.github/workflows/browser-check.yml`. Main builds keep `latest-test` through `build.yml`. Never point a branch build at `latest-test`.
+
 ## Non-negotiable project rules
 
 - Do not add a temporary product name or branding to the GUI. The product name is undecided.
