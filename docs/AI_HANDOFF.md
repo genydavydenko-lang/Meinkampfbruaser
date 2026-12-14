@@ -142,3 +142,12 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 | 2026-12-11 | Freebuff | audit, architecture proposal, `docs/ARCHITECTURE.md`, `NOTES/`, merge with main, stage C (crawler, indexer, storage, 29 tests) |
 | 2026-12-11 | Freebuff | stage D: search, BM25F, BK-tree typos, HTML page, API, admin token, 58 tests, `docs/API.md`, SearchEngine CI |
 | 2026-12-11 | Freebuff | stage E: local backend launch and shutdown, internal error page, URL vs query routing, `NewWindowRequested`, backend in the browser package, branch browser CI |
+
+
+## Stage G — glass UI theme and chrome follow-up (ChatGPT, 2026-12-14)
+
+- Commit `b4a81df`: tracks the internal start page with `BrowserTab.IsStartPage`, applies light/dark theme changes to the live WebView2 document through `ExecuteScriptAsync` instead of reloading the page, and refines toolbar/tab control sizing and glass surfaces.
+- Commit `26e0b8f`: updates the home-button path to the new `ShowStartPage(BrowserTab, CoreWebView2)` signature and keeps the root color scheme theme-aware.
+- `NOTES/GROK.md` contains a specific request for Grok to generate transparent PNG assets under `Assets/Brand/` and `Assets/Icons/{Light,Dark}/`. Grok must commit the actual images; do not claim they exist until visible in the repository.
+- Current UI image assets are not yet wired into controls. Existing glyphs remain fallback until the assets are generated and a follow-up integration commit is made.
+- Required next checks: Windows browser build, manual light → dark → light switch on the start page, verify normal websites are not recolored, inspect tabs/toolbar hover and disabled states. The agent environment cannot run WinForms interactively.
