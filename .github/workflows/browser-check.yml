@@ -9,6 +9,12 @@ on:
       - 'app.manifest'
       - 'build.bat'
       - 'Search/**'
+      - 'Settings/**'
+      - 'Theming/**'
+      - 'Net/**'
+      - 'Session/**'
+      - 'Downloads/**'
+      - 'SettingsForm.cs'
       - 'SearchEngine/**'
       - '.github/workflows/browser-check.yml'
   pull_request:
@@ -19,12 +25,18 @@ on:
       - 'app.manifest'
       - 'build.bat'
       - 'Search/**'
+      - 'Settings/**'
+      - 'Theming/**'
+      - 'Net/**'
+      - 'Session/**'
+      - 'Downloads/**'
+      - 'SettingsForm.cs'
       - 'SearchEngine/**'
       - '.github/workflows/browser-check.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   check:
@@ -73,3 +85,16 @@ jobs:
           path: ./artifacts/browser-win-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+      # Direct ZIP link for branch testing: releases/download/latest-branch-test/browser-win-x64.zip
+      # A separate tag is used so a branch build never overwrites the main latest-test release.
+      - name: Publish branch test download
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-branch-test
+          name: Latest branch test build
+          prerelease: true
+          make_latest: false
+          files: ./artifacts/browser-win-x64.zip
+          overwrite_files: true

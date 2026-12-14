@@ -2,7 +2,7 @@
 
 Shared coordination file for all coding agents. Read with `docs/PROJECT_STATUS.md`.
 
-Updated: 2026-12-11, Freebuff.
+Updated: 2026-12-14, Freebuff. Browser stage C1 (settings, themes, DoH, session, downloads) is implemented but not yet accepted on Windows.
 
 ## Read first
 
@@ -31,8 +31,9 @@ Updated: 2026-12-11, Freebuff.
 - Windows desktop browser prototype: C# WinForms + WebView2, .NET 10, x64.
 - Custom frameless window chrome, compact tab strip, separate address row, local new-tab page.
 - Text search uses the project's own backend on `127.0.0.1:5180`. The browser starts `search\browsersearch-api.exe` on the first query and stops it on exit. No external engine is used.
-- Best-effort inactive-tab suspension; not media-aware.
-- Search backend: stages C and D are done on the agent branch. The API serves the local index on `127.0.0.1:5180`. The browser does not use it yet.
+- Dark and light themes, settings window, DNS over HTTPS, tab session restore and downloads page (stage C1).
+- WebView2 creates one shared environment; tabs are not suspended (Smart Sleep is still absent).
+- Search backend: stages C and D are done on the agent branch. The API serves the local index on `127.0.0.1:5180`.
 
 ## Audit baseline
 
@@ -112,6 +113,21 @@ Done on branch `freebuff/91802d4502b2341bd93d5b86`. DuckDuckGo is removed from t
 
 Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTargeting=true`; backend tests 58 passed; fresh database answers `/api/stats` in 1.6 s. The browser itself was not run: WinForms needs Windows.
 
+## Stage C1 handoff (Freebuff)
+
+Owner asked for C1 only, in this repository. C2–C4 are not started and need separate approval.
+
+- `Settings/AppSettings.cs` — settings file `%LOCALAPPDATA%\Browser\settings.json`, atomic write. Fields: `Theme`, `DohEnabled`, `DohProvider`, `CustomDohTemplate`.
+- `Net/Doh.cs` — `BuildBrowserArguments` returns `--dns-over-https-mode=secure --dns-over-https-templates=<template>` for the WebView2 environment options; `TestAsync` sends a real RFC 8484 wire query with HTTP/2 preferred and GET fallback. No DoH API exists in WebView2, so this remains a Chromium switch.
+- `Session/SessionStore.cs` — `%LOCALAPPDATA%\Browser\session.json`, temp file + `File.Move(..., true)`, maximum 40 tabs. `MainForm.SaveSession`, `RestoreSessionAsync` and a 1.2 s debounce timer.
+- `Downloads/DownloadManager.cs` — attaches to `CoreWebView2.DownloadStarting` for each tab, sets `Handled = true` and writes `ResultFilePath`, tracks real `BytesReceived`/`StateChanged`, saves history to `downloads.json`. Retry uses `HttpClient` and cannot reuse WebView2 cookies.
+- `Downloads/DownloadsPage.cs` — internal page, receives `{type:list, items:[…]}` by `PostWebMessageAsJson`, sends `downloads:list|cancel|retry|open|folder|remove|downloads-folder` by `postMessage`. Polls every 800 ms while visible.
+- `Theming/*` — palette, preview card, rounded tabs, start page. Do not switch the preview to `Region` or layered transparency: that is what makes black corners.
+- `SettingsForm.cs` — theme cards, DoH provider/endpoint, real reachability test, restart prompt on DNS change.
+- `MainForm.cs` — one downloads tab at a time, one start-page tab per new tab, session save on tab/navigation changes, Ctrl+J and Ctrl+,
+
+Verified in the Linux sandbox: build succeeds; DoH test returned records from Cloudflare, Google and Quad9; generated pages have no unreplaced tokens and pass `node --check`; settings round-trip works. Windows UI behaviour is not verified.
+
 ## Technical context
 
 - Browser build: `build.bat` or `dotnet publish NeonBrowser.csproj -c Release -r win-x64`.
@@ -123,6 +139,12 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 ## Traps
 
 - `MainForm.cs` is one large class. Do not add search logic to it; only call the HTTP client and navigate.
+- DoH arguments are read only when `CoreWebView2Environment` is created, and the environment is cached in a static field. Changing DNS at runtime cannot affect existing tabs. The app restarts itself instead.
+- `CoreWebView2EnvironmentOptions.AdditionalBrowserArguments` is the only DoH path. Do not replace it with an `HttpClient` setting and call it DoH.
+- Download history and session files live in `%LOCALAPPDATA%\Browser`, not next to the exe.
+- The WebView2 default download dialog is suppressed (`DownloadStarting.Handled = true`); the internal downloads page is the only download UI.
+- Never use `Control.Region` or a transparent panel behind the theme preview or tabs. Clear with the real parent color and draw rounded paths with anti-aliasing.
+- Theme change reloads start and downloads pages. Do not reload normal web pages on a theme change.
 - WinForms controls must not be touched from background threads. Network calls use `async`/`await`.
 - Do not create a second `CoreWebView2Environment`.
 - Tab removal order: remove from list and strip, then dispose view and button.

@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 2026-12-11, Freebuff.
+Updated: 2026-12-14, Freebuff. Stage C1 of the browser stage C plan is in progress: C1 is implemented, C2–C4 are not started.
 
 ## Baseline
 
@@ -19,6 +19,10 @@ Updated: 2026-12-11, Freebuff.
 - Local custom new-tab start page.
 - URL navigation, back, forward, reload.
 - Text search goes to the project's own local backend on `127.0.0.1:5180`. No external search engine is used, not even as a fallback.
+- Settings (Ctrl+,): dark and light themes with a live preview, DNS over HTTPS section.
+- DNS over HTTPS for the Chromium engine: system DNS, Cloudflare, Google Public DNS, Quad9 or a custom endpoint, with a real RFC 8484 reachability test. Applied at the next browser start.
+- Automatic tab session save and restore (addresses, order, active tab); atomic JSON write.
+- Internal downloads page (Ctrl+J) fed by real WebView2 download events, with cancel, retry, open file, open folder, remove and persisted history.
 - CI publishes a self-contained ZIP artifact `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend
@@ -29,6 +33,43 @@ Updated: 2026-12-11, Freebuff.
 - Stage D (Search API, BM25F, typo fix, HTML results page) is **done** on the same branch. The backend runs on its own; since stage E the browser uses only this backend.
 - Stage E (browser integration, error page, `NewWindowRequested`, backend launch and shutdown) is **done** on the same branch.
 - Stage F (full audit of the current version) is **done**: see the stage F section below.
+
+### Stage C1 result (browser)
+
+Stage C1 was requested by the owner as a separate correction stage. Only C1 is in this branch; C2–C4 are not started. The project had no settings, theme preview, downloads or session code, so C1 created them instead of editing existing screens.
+
+| File | Content |
+| --- | --- |
+| `Settings/AppSettings.cs` | JSON settings in `%LOCALAPPDATA%\Browser\settings.json`, atomic write, enum validation, DoH template rules |
+| `Theming/ThemePalette.cs` | one color key set for the dark and light themes |
+| `Theming/ThemePreviewControl.cs` | settings preview drawn with GDI+ anti-aliasing on an opaque parent background; no `Region`, no layered transparency |
+| `Theming/TabButton.cs` | owner-drawn rounded tab with anti-aliased corners and double buffering |
+| `Theming/Gfx.cs`, `Search/StartPage.cs` | rounded-path helper and theme-aware start page |
+| `SettingsForm.cs` | theme cards, DoH provider/endpoint, reachability test, saved mode status, dark title bar |
+| `Net/Doh.cs` | Chromium switches and a real DNS-over-HTTPS wire-query test |
+| `Session/SessionStore.cs` | tab session file with crash-safe replace |
+| `Downloads/DownloadManager.cs`, `Downloads/DownloadEntry.cs`, `Downloads/DownloadsPage.cs` | download tracking, history, retry, internal page with progress |
+| `MainForm.cs` | theme switch, settings window, session restore, downloads tab and messages, downloads button, Ctrl+J and Ctrl+, |
+
+The theme preview is new, so the reported black-corner defect could not be reproduced in this tree. The preview avoids the known causes: it does not use `Control.Region`, it does not compose a transparent child over a parent panel, it clears with the real parent color, and it draws arcs with `SmoothingMode.AntiAlias`. Tabs use the same approach instead of flat rectangular buttons.
+
+Checks in the Linux sandbox on 2026-12-14:
+
+- `dotnet build NeonBrowser.csproj -c Release -p:EnableWindowsTargeting=true` — succeeded.
+- DoH test code (real network): Cloudflare, Google and Quad9 returned an A record for `example.com`; a closed port returned a connection error. Quad9 answers only over HTTP/2, so the test requests HTTP/2 with fallback to HTTP/1.1.
+- Start page and downloads page generated for both themes; no unreplaced `__TOKEN__` remains; both inline scripts pass `node --check`; download list JSON serializes quotes safely.
+- Settings save/load round-trip: theme, DoH mode and template survive; `http://` endpoint is rejected, `https://…{?dns}` is accepted.
+
+Not verified: the WinForms windows, the theme preview image, the downloads page layout inside WebView2 and the actual browser DNS traffic. These need a Windows run. The Chromium DoH switches are not a public WebView2 API and Microsoft does not guarantee them across versions.
+
+Stage C1 limits:
+
+- DoH is applied only when the WebView2 environment is created, so a saved DNS change needs a browser restart. The app offers the restart.
+- In `secure` mode there is no fallback to system DNS; an unreachable server blocks page loads. The DNS test checks the endpoint, not the resolver the browser process really used.
+- No pinned tabs exist, so the session cannot restore them.
+- Retry of a failed download uses a separate `HttpClient` request without WebView2 cookies or authorization; speed is not displayed.
+- Theme change reloads internal pages. Search result pages keep their own `prefers-color-scheme` styling.
+- The start page, downloads page and settings stayed in Russian because the rest of the UI is Russian; README is English.
 
 ### Stage F result
 
@@ -167,6 +208,10 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 - No custom domain reputation/security layer is implemented. Keep WebView2 security checks enabled.
 - `NewWindowRequested` opens http/https links in an app tab; other schemes are left to the system.
 - Inactive tabs are never suspended, so many open tabs keep their full memory and CPU cost.
+- Settings and theme preview are not tested on Windows. Theme preview geometry was not viewed.
+- DoH is applied with Chromium switches and cannot be confirmed from inside the app; Windows testing is required.
+- Downloads page actions (open/cancel/retry/remove) are not tested on Windows.
+- Session restore opens every saved tab at once, up to 40, which can be slow and memory-heavy.
 - Navigation buttons refresh on `NavigationCompleted` only; SPA route changes may leave them stale.
 - The search backend ships with an empty index; first results appear only after a crawl.
 - The search API has no crawl trigger; a user must run the CLI to add documents.
@@ -175,6 +220,11 @@ Google, Bing, Brave and SearXNG are not used in the browser code on main.
 - Search results were checked on a 6-document index only; behaviour on 100k+ documents is unmeasured.
 
 ## Next steps
+
+1. Owner test of stage C1 on Windows: settings, both themes, DoH, session restore, downloads.
+2. Owner decision: continue with C2 (Windows 11 snap layouts and Liquid Glass) only after C1 is accepted.
+
+### Older next steps
 
 1. Owner test of stage E on Windows from `browser-win-x64-branch`.
 2. Owner decision on backend publication size:
