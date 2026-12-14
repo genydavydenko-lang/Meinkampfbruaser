@@ -188,7 +188,7 @@ public sealed class MainForm : Form
         public static Region CreateRoundedRegion(int radius, int width, int height)
         {
             var path = new System.Drawing.Drawing2D.GraphicsPath();
-            var d = Math.Max(2, radius * 2);
+            var d = Math.Max(2, Math.Min(radius * 2, Math.Min(width, height)));
             path.AddArc(0, 0, d, d, 180, 90);
             path.AddArc(Math.Max(0, width - d), 0, d, d, 270, 90);
             path.AddArc(Math.Max(0, width - d), Math.Max(0, height - d), d, d, 0, 90);
