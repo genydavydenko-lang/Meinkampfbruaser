@@ -150,8 +150,12 @@ internal sealed class SettingsForm : Form
         _theme.SetBounds(24, 102, 280, 40);
         card.Controls.Add(_theme);
 
-        var preview = MakeCard(280, 136);
-        preview.Location = new Point(376, 54);
+        var preview = new Panel
+        {
+            Location = new Point(376, 54),
+            Size = new Size(280, 136),
+            BackColor = GlassTheme.Get(_settings.Theme).Glass
+        };
         card.Controls.Add(preview);
         var previewTitle = new Label
         {
@@ -163,10 +167,10 @@ internal sealed class SettingsForm : Form
             BackColor = Color.Transparent
         };
         preview.Controls.Add(previewTitle);
-        var previewBar = new Panel { Location = new Point(18, 46), Size = new Size(244, 28), BackColor = GlassTheme.Get(_settings.Theme).Glass };
+        var previewBar = new Panel { Location = new Point(18, 46), Size = new Size(244, 28), BackColor = GlassTheme.Get(_settings.Theme).Input };
         GlassTheme.ApplyRoundedRegion(previewBar, 10);
         preview.Controls.Add(previewBar);
-        var previewField = new Panel { Location = new Point(18, 84), Size = new Size(244, 32), BackColor = GlassTheme.Get(_settings.Theme).Input };
+        var previewField = new Panel { Location = new Point(18, 84), Size = new Size(244, 32), BackColor = GlassTheme.Get(_settings.Theme).Surface };
         GlassTheme.ApplyRoundedRegion(previewField, 12);
         preview.Controls.Add(previewField);
     }
