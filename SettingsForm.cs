@@ -548,7 +548,7 @@ internal sealed class SettingsForm : Form
         {
             textBox.BackColor = _window.R > 100 ? Color.White : Color.FromArgb(48, 43, 61);
             textBox.ForeColor = _text;
-            textBox.BorderStyle = BorderStyle.FixedSingle;
+            textBox.BorderStyle = BorderStyle.None;
         }
         else if (control is CheckBox check)
         {
