@@ -37,7 +37,7 @@ internal sealed class SettingsForm : Form
         Text = "Настройки";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimumSize = new Size(900, 640);
+        MinimumSize = new Size(1000, 640);
         ClientSize = new Size(1080, 720);
         ShowInTaskbar = false;
         Font = new Font("Segoe UI", 9.5f);
@@ -361,7 +361,7 @@ internal sealed class SettingsForm : Form
         var button = new GlassButton
         {
             Text = glyph + "   " + text,
-            Size = new Size(196, 46),
+            Size = new Size(174, 46),
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0),
             Font = new Font("Segoe UI", 9.5f),
@@ -378,9 +378,9 @@ internal sealed class SettingsForm : Form
         var palette = GlassTheme.Get(_settings.Theme);
         if (button is GlassButton glass)
         {
-            glass.FillTop = selected ? palette.ActiveTab : palette.Chrome;
-            glass.FillBottom = selected ? palette.ActiveTab : palette.Chrome;
-            glass.BorderColor = selected ? palette.Accent : palette.Border;
+            glass.FillTop = selected ? palette.Hover : palette.Chrome;
+            glass.FillBottom = selected ? palette.Hover : palette.Chrome;
+            glass.BorderColor = selected ? palette.Hover : palette.Chrome;
             glass.Invalidate();
         }
         button.ForeColor = selected ? palette.Accent : palette.Text;
