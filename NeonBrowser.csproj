@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Browser</AssemblyName>
     <RootNamespace>Browser</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Authors>Browser Project</Authors>
     <Description>Minimal Chromium-based browser prototype.</Description>
   </PropertyGroup>
