@@ -537,12 +537,15 @@ internal sealed class GlassCard : Panel
     {
         DoubleBuffered = true;
         ResizeRedraw = true;
-        BackColor = Color.Transparent;
+        BackColor = SystemColors.Control;
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
+        if (Width < 2 || Height < 2) return;
+        e.Graphics.Clear(BackColor);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
         using var path = CreatePath(bounds, Radius);
         using var brush = new LinearGradientBrush(bounds, FillTop, FillBottom, LinearGradientMode.Vertical);
@@ -553,8 +556,9 @@ internal sealed class GlassCard : Panel
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);
+        if (Width < 2 || Height < 2) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         using var path = CreatePath(new Rectangle(0, 0, Width - 1, Height - 1), Radius);
         using var pen = new Pen(BorderColor);
         e.Graphics.DrawPath(pen, path);
@@ -589,6 +593,7 @@ internal sealed class GlassButton : Button
     {
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
+        BackColor = SystemColors.Control;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
@@ -599,7 +604,10 @@ internal sealed class GlassButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width < 2 || Height < 2) return;
+        var clearColor = Parent is not null && Parent.BackColor.A > 0 ? Parent.BackColor : BackColor;
+        e.Graphics.Clear(clearColor);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
         var d = Math.Max(4, Math.Min(CornerRadius * 2, Math.Min(bounds.Width, bounds.Height)));
         using var path = new GraphicsPath();
