@@ -15,6 +15,7 @@ public sealed class MainForm : Form
         public required Button Button { get; init; }
         public string Title { get; set; } = "Новая вкладка";
         public string Url { get; set; } = string.Empty;
+        public bool IsStartPage { get; set; }
     }
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
@@ -103,6 +104,7 @@ public sealed class MainForm : Form
             };
         }
 
+        _nav.Padding = new Padding(6, 1, 4, 1);
         _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _settingsButton });
         _addressFrame.Controls.Add(_address);
         _addressBar.Controls.Add(_addressFrame);
@@ -134,7 +136,7 @@ public sealed class MainForm : Form
 
     private static Button MakeButton(string text, string tooltip)
     {
-        var button = new Button { Text = text, Width = 42, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 11), Margin = new Padding(0), Cursor = Cursors.Hand, TabStop = false };
+        var button = new Button { Text = text, Width = 38, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 13, FontStyle.Regular), Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand, TabStop = false, UseVisualStyleBackColor = false };
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
         button.AccessibleDescription = tooltip;
@@ -175,7 +177,7 @@ public sealed class MainForm : Form
     private async Task CreateTabAsync(string? address = null)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
-        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new Button { Text = "🌐", Width = 176, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 8, 0), Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null, UseVisualStyleBackColor = false };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
@@ -202,7 +204,12 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
-            core.NavigationStarting += (_, e) => { tab.Url = e.Uri; if (_active == tab) SetAddress(e.Uri); };
+            core.NavigationStarting += (_, e) =>
+            {
+                tab.IsStartPage = false;
+                tab.Url = e.Uri;
+                if (_active == tab) SetAddress(e.Uri);
+            };
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
             core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
@@ -224,7 +231,7 @@ public sealed class MainForm : Form
             };
             core.NavigationCompleted += (_, _) => { if (_active == tab) UpdateNavigationButtons(); };
             if (string.IsNullOrWhiteSpace(address))
-                ShowStartPage(core);
+                ShowStartPage(tab, core);
             else
                 core.Navigate(ResolveAddress(address));
         }
@@ -234,8 +241,9 @@ public sealed class MainForm : Form
         }
     }
 
-    private void ShowStartPage(CoreWebView2 core)
+    private void ShowStartPage(BrowserTab tab, CoreWebView2 core)
     {
+        tab.IsStartPage = true;
         core.NavigateToString(BuildStartPageHtml());
     }
 
@@ -368,7 +376,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         var palette = GlassTheme.Get(_settings.Theme);
         tab.Button.FlatAppearance.BorderSize = highlighted ? 1 : 0;
         tab.Button.FlatAppearance.BorderColor = palette.Border;
-        tab.Button.BackColor = highlighted ? palette.ActiveTab : palette.Chrome;
+        tab.Button.BackColor = highlighted ? palette.ActiveTab : palette.Glass;
         tab.Button.ForeColor = palette.Text;
         tab.Button.FlatAppearance.MouseOverBackColor = palette.Hover;
         UpdateTabLabel(tab);
@@ -407,19 +415,23 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         _windowButtons.BackColor = palette.Chrome;
         _appMark.ForeColor = palette.Accent;
         _nav.BackColor = Color.Transparent;
+        _addressFrame.Padding = new Padding(15, 8, 15, 8);
+        _addressFrame.Invalidate();
 
         foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton })
         {
-            button.BackColor = palette.Surface;
+            button.BackColor = palette.Glass;
             button.ForeColor = palette.Text;
             button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.BorderSize = 0;
         }
 
         foreach (var button in new[] { _newTab, _closeAll })
         {
-            button.BackColor = palette.Surface;
+            button.BackColor = palette.Glass;
             button.ForeColor = palette.Text;
             button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.BorderSize = 0;
         }
 
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
@@ -433,8 +445,12 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         {
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
-            if (string.IsNullOrEmpty(tab.Url) && tab.View.CoreWebView2 is { } startPageCore)
-                ShowStartPage(startPageCore);
+            if (tab.IsStartPage && tab.View.CoreWebView2 is { } startPageCore)
+            {
+                var pageTheme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
+                _ = startPageCore.ExecuteScriptAsync(
+                    $"document.body.dataset.theme='{pageTheme}';document.documentElement.style.colorScheme='{pageTheme}';");
+            }
         }
 
         _topBar.Invalidate();
