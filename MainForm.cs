@@ -171,7 +171,7 @@ public sealed class MainForm : Form
     private void ToggleMaximize()
     {
         WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
-        _maximize.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
+        ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□");
     }
 
     private async Task CreateTabAsync(string? address = null)
