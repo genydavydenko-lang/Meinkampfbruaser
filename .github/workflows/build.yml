@@ -1,4 +1,4 @@
-name: Windows build
+name: Windows browser build
 
 on:
   push:
@@ -26,24 +26,15 @@ jobs:
       - name: Restore
         run: dotnet restore NeonBrowser.csproj
 
-      - name: Publish
+      - name: Publish browser
         run: dotnet publish NeonBrowser.csproj --configuration Release --runtime win-x64 --self-contained true --output ./artifacts/browser-win-x64
 
-      # The browser starts this backend on the first search. It must run without an installed .NET runtime.
-      - name: Publish search backend
+      - name: Publish local search backend
         run: dotnet publish SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output ./artifacts/browser-win-x64/search
 
       - name: Package
         shell: pwsh
         run: Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath ./artifacts/browser-win-x64.zip -Force
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-win-x64
-          path: ./artifacts/browser-win-x64.zip
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Publish latest download
         if: github.event_name != 'pull_request'
