@@ -186,7 +186,10 @@ internal class GlassButton : Button
     {
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        BackColor = SystemColors.Control;
+        FlatAppearance.MouseOverBackColor = BackColor;
+        FlatAppearance.MouseDownBackColor = BackColor;
+        FlatAppearance.BorderColor = BackColor;
+        UseVisualStyleBackColor = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         _fade.Tick += (_, _) => StepFade();
@@ -220,6 +223,17 @@ internal class GlassButton : Button
     }
 
     protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+    // Do not let the native Button renderer paint its themed hot/pressed bands underneath
+    // the custom surface. Those stale native pixels were the thin stripes visible on hover.
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        var background = Parent is not null && Parent.BackColor.A == 255
+            ? Parent.BackColor
+            : BackColor;
+        using var brush = new SolidBrush(background);
+        e.Graphics.FillRectangle(brush, ClientRectangle);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {

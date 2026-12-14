@@ -570,6 +570,42 @@ internal sealed class SettingsForm : Form
                 label.ForeColor = palette.Accent;
             }
         }
+        else if (control is GlassButton button)
+        {
+            button.BackColor = palette.Surface;
+            button.ForeColor = palette.Text;
+            button.FillTop = palette.Surface;
+            button.FillBottom = palette.Surface;
+            button.BorderColor = palette.Border;
+            button.HoverTint = palette.Text;
+            button.FlatAppearance.BorderColor = palette.Surface;
+            button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.MouseDownBackColor = palette.Hover;
+            button.Invalidate();
+        }
+        else if (control is ThemedComboBox combo)
+        {
+            combo.BackColor = palette.Input;
+            combo.ForeColor = palette.Text;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
+            combo.Invalidate();
+        }
+        else if (control is TextBox textBox)
+        {
+            textBox.BackColor = palette.Input;
+            textBox.ForeColor = palette.Text;
+        }
+        else if (control is ToggleSwitch toggle)
+        {
+            toggle.TrackOn = palette.Accent;
+            toggle.TrackOff = palette.Border;
+            toggle.Knob = Color.White;
+            toggle.BackColor = palette.Surface;
+            toggle.Invalidate();
+        }
         else if (control is Panel panel && panel.Tag?.ToString() == "settings-page-root")
         {
             panel.BackColor = palette.Window;
