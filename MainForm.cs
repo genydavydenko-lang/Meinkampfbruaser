@@ -102,11 +102,13 @@ public bool IsHighlighted { get; set; }
     }
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
-    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
+    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
-    private readonly Panel _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 7), Margin = new Padding(8, 2, 8, 2) };
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 276, WrapContents = false, Padding = new Padding(2, 0, 2, 0) };
+    private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 186, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
+    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
+    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 92, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -124,6 +126,12 @@ public bool IsHighlighted { get; set; }
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
     private readonly System.Windows.Forms.Timer _sessionTimer = new() { Interval = 1200 };
+    private readonly System.Windows.Forms.Timer _tabWidthTimer = new() { Interval = 16 };
+    private const int TabMaxWidth = 176;
+    private const int TabMinWidth = 40;
+    private BrowserTab? _dragTab;
+    private Point _dragOrigin;
+    private bool _draggingTab;
     private BrowserTab? _active;
     private bool _restoringSession;
     private const int PreparingDelayMs = 400;
@@ -133,6 +141,7 @@ public bool IsHighlighted { get; set; }
     private static Task<CoreWebView2Environment>? _environmentTask;
     private bool _changingAddress;
     private const int WmNcHitTest = 0x84;
+    private const int HtCaption = 2;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
 
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
@@ -152,7 +161,12 @@ public bool IsHighlighted { get; set; }
         Controls.Add(_topBar);
 
         _newTab.Click += async (_, _) => await CreateTabAsync();
-        _closeAll.Click += async (_, _) => await CloseAllTabsAsync();
+        _closeAll.Click += async (_, _) =>
+        {
+            var confirmed = ConfirmDialog.Ask(this, _settings.Theme, "Закрыть все вкладки",
+                "Вы действительно хотите закрыть все вкладки?", "Закрыть все", "Отмена");
+            if (confirmed) await CloseAllTabsAsync();
+        };
         _back.Click += (_, _) => NavigateHistory(-1);
         _forward.Click += (_, _) => NavigateHistory(1);
         _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
@@ -178,56 +192,48 @@ public bool IsHighlighted { get; set; }
 
     private void BuildChrome()
     {
-        _tabStrip.Controls.Add(_newTab);
-        _tabStrip.Controls.Add(_closeAll);
-        _topBar.Controls.Add(_tabStrip);
-        _topBar.Controls.Add(_appMark);
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
             button.Size = new Size(46, 42);
             button.Margin = Padding.Empty;
         }
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
+        _tabActions.Controls.AddRange(new Control[] { _newTab, _closeAll });
+
+        // Dock order matters: fill goes first, then the side panels take their space.
+        _topBar.Controls.Add(_tabStrip);
+        _topBar.Controls.Add(_tabActions);
         _topBar.Controls.Add(_windowButtons);
+        _topBar.Controls.Add(_appMark);
 
-        foreach (var control in new Control[] { _appMark, _tabStrip })
-        {
-            control.MouseDown += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Left)
-                {
-                    ReleaseCapture();
-                    SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
-                }
-            };
-        }
+        // The empty part of the tab strip moves the window. Tabs handle their own drag.
+        _tabStrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
+        _tabStrip.DoubleClick += (_, _) => ToggleMaximize();
+        _tabStrip.Resize += (_, _) => ScheduleTabLayout();
+        _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
+        _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
-        _nav.Padding = new Padding(6, 1, 4, 1);
-        _nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _downloads, _settingsButton });
+        _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
+        _navRight.Controls.AddRange(new Control[] { _downloads });
+
+        _reload.Size = new Size(26, 26);
+        if (_reload is GlassButton reloadButton) reloadButton.CornerRadius = 8;
+        _reload.Margin = new Padding(0, 1, 2, 0);
+        _reload.Dock = DockStyle.Right;
         _addressFrame.Controls.Add(_address);
+        _addressFrame.Controls.Add(_reload);
+
         _addressBar.Controls.Add(_addressFrame);
         _addressBar.Controls.Add(_nav);
+        _addressBar.Controls.Add(_navRight);
 
-        _topBar.Paint += (_, e) =>
-        {
-            if (_topBar.ClientRectangle.Width < 1 || _topBar.ClientRectangle.Height < 1) return;
-            var palette = GlassTheme.Get(_settings.Theme);
-            using var brush = new LinearGradientBrush(_topBar.ClientRectangle, palette.TopStart, palette.TopEnd, 0f);
-            e.Graphics.FillRectangle(brush, _topBar.ClientRectangle);
-        };
+        _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
+        _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
 
-        _addressBar.Paint += (_, e) =>
-        {
-            if (_addressBar.ClientRectangle.Width < 1 || _addressBar.ClientRectangle.Height < 1) return;
-            var palette = GlassTheme.Get(_settings.Theme);
-            using var brush = new LinearGradientBrush(_addressBar.ClientRectangle, palette.ToolbarStart, palette.ToolbarEnd, 0f);
-            e.Graphics.FillRectangle(brush, _addressBar.ClientRectangle);
-        };
-
-        GlassTheme.ApplyRoundedRegion(_addressFrame, 18);
-        GlassTheme.ApplyRoundedRegion(_address, 10);
         foreach (var button in new[] { _back, _forward, _reload, _home, _newTab, _closeAll, _downloads, _settingsButton })
             GlassTheme.ApplyRoundedRegion(button, 12);
+
+        _tabWidthTimer.Tick += (_, _) => AnimateTabWidths();
 
         ApplyTheme();
     }
@@ -267,7 +273,43 @@ public bool IsHighlighted { get; set; }
     private void ToggleMaximize()
     {
         WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
-        ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□");
+        SyncWindowChrome();
+    }
+
+    /// <summary>The icon always follows the real window state, also after a system restore or a drag.</summary>
+    private void SyncWindowChrome()
+    {
+        if (IsDisposed || _maximize is null) return;
+        var maximized = WindowState == FormWindowState.Maximized;
+        ApplyButtonIcon(_maximize, maximized ? "window-restore" : "window-maximize", "□");
+        _maximize.AccessibleDescription = maximized ? "Восстановить" : "Развернуть";
+        _maximize.Invalidate();
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        SyncWindowChrome();
+        ScheduleTabLayout();
+    }
+
+    /// <summary>Starts a native window move. A maximized window is first restored under the pointer.</summary>
+    private void BeginWindowDrag()
+    {
+        if (WindowState == FormWindowState.Maximized)
+        {
+            var cursor = Cursor.Position;
+            var work = Screen.FromPoint(cursor).WorkingArea;
+            var ratio = Math.Clamp((cursor.X - Left) / (double)Math.Max(1, Width), .12, .88);
+            WindowState = FormWindowState.Normal;
+            var newLeft = cursor.X - (int)(Width * ratio);
+            Location = new Point(
+                Math.Clamp(newLeft, work.Left, Math.Max(work.Left, work.Right - Width)),
+                Math.Clamp(cursor.Y - 18, work.Top, Math.Max(work.Top, work.Bottom - 40)));
+            SyncWindowChrome();
+        }
+        ReleaseCapture();
+        SendMessage(Handle, 0xA1, (IntPtr)HtCaption, IntPtr.Zero);
     }
 
     private async Task CreateTabAsync(string? address = null, bool downloads = false)
@@ -280,18 +322,35 @@ public bool IsHighlighted { get; set; }
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
         var tab = new BrowserTab { View = view, Button = tabButton, Title = downloads ? "Загрузки" : "Новая вкладка" };
         tabButton.Tag = tab;
+        tabButton.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            _dragTab = tab;
+            _dragOrigin = e.Location;
+            _draggingTab = false;
+        };
+        tabButton.MouseMove += (_, e) =>
+        {
+            if (_dragTab != tab || e.Button != MouseButtons.Left) return;
+            if (!_draggingTab && Math.Abs(e.X - _dragOrigin.X) >= 8) _draggingTab = true;
+            if (_draggingTab) MoveTabToCursor(tab);
+        };
         tabButton.MouseUp += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
-            if (e.X >= tabButton.Width - 30) CloseTab(tab);
+            var wasDragging = _draggingTab && _dragTab == tab;
+            _dragTab = null;
+            _draggingTab = false;
+            if (wasDragging) { ScheduleSessionSave(); return; }
+            if (e.X >= tabButton.Width - 30 && tabButton.Width >= 88) CloseTab(tab);
             else SelectTab(tab);
         };
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
         tabButton.MouseLeave += (_, _) => StyleTab(tab, false);
         _tabs.Add(tab);
         _tabStrip.Controls.Add(tabButton);
-        _tabStrip.Controls.SetChildIndex(tabButton, 0);
         _content.Controls.Add(view);
+        LayoutTabs();
         SelectTab(tab);
 
         try
@@ -342,7 +401,7 @@ public bool IsHighlighted { get; set; }
                 tab.IsStartPage = false;
                 tab.Url = string.Empty;
                 var kind = GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light;
-                core.NavigateToString(DownloadsPage.Html(ThemePalette.For(kind)));
+                core.NavigateToString(DownloadsPage.Html(ThemePalette.FromPalette(GlassTheme.Get(_settings.Theme), kind)));
             }
             else if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(tab, core);
@@ -495,19 +554,107 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         UpdateTabLabel(tab);
     }
 
+    /// <summary>Tab labels shrink in steps: full title, then the first word, then only the page icon.</summary>
     private static void UpdateTabLabel(BrowserTab tab)
     {
-        var title = tab.Title;
-        var available = Math.Max(0, tab.Button.Width - 82);
-        var max = Math.Clamp(available / 8, 0, 16);
-        var label = max >= 5 ? (title.Length > max ? title[..(max - 1)] + "…" : title) : string.Empty;
-        var hovered = tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
-        var prefix = tab.Button.Image is null ? "🌐 " : string.Empty;
-        tab.Button.ShowCloseIcon = hovered;
-        tab.Button.Text = label.Length > 0 ? prefix + label : "🌐";
-        tab.Button.Invalidate();
+        var title = string.IsNullOrWhiteSpace(tab.Title) ? "Новая вкладка" : tab.Title.Trim();
+        var width = tab.Button.Width;
+        var hasIcon = tab.Button.Image is not null;
+        var showClose = width >= 88 && tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
+        var prefix = hasIcon ? string.Empty : "🌐 ";
+        var reserved = (hasIcon ? 32 : 12) + (showClose ? 28 : 8) + prefix.Length * 7;
+        var capacity = Math.Max(0, (width - reserved) / 7);
+
+        string label;
+        if (capacity < 5)
+        {
+            label = string.Empty;
+        }
+        else if (width < 132)
+        {
+            var firstWord = title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? title;
+            label = firstWord.Length > capacity ? firstWord[..Math.Max(1, capacity - 1)] + "…" : firstWord;
+        }
+        else
+        {
+            label = title.Length > capacity ? title[..Math.Max(1, capacity - 1)] + "…" : title;
+        }
+
+        tab.Button.ShowCloseIcon = showClose;
+        tab.Button.Text = label.Length > 0 ? prefix + label : hasIcon ? string.Empty : "🌐";
         tab.Button.AccessibleName = title;
- 
+        tab.Button.Invalidate();
+    }
+
+    /// <summary>Widths follow the strip. The controls on the strip never change size.</summary>
+    private void LayoutTabs(bool animate = true)
+    {
+        if (_tabs is null || _tabs.Count == 0 || _tabStrip is null || _tabWidthTimer is null || _tabStrip.IsDisposed)
+        {
+            _tabWidthTimer?.Stop();
+            return;
+        }
+        var target = TargetTabWidth();
+        if (animate) { _tabWidthTimer.Start(); return; }
+        _tabWidthTimer.Stop();
+        foreach (var tab in _tabs) ApplyTabWidth(tab, target);
+    }
+
+    private int TargetTabWidth()
+    {
+        var available = Math.Max(0, _tabStrip.ClientSize.Width - _tabStrip.Padding.Horizontal - 8);
+        var count = Math.Max(1, _tabs.Count);
+        return Math.Clamp(available / count - 6, TabMinWidth, TabMaxWidth);
+    }
+
+    private void AnimateTabWidths()
+    {
+        if (_tabs.Count == 0) { _tabWidthTimer.Stop(); return; }
+        var target = TargetTabWidth();
+        var moving = false;
+        foreach (var tab in _tabs)
+        {
+            var current = tab.Button.Width;
+            if (current == target) continue;
+            var step = Math.Max(3, Math.Abs(target - current) / 3);
+            var next = current < target ? Math.Min(target, current + step) : Math.Max(target, current - step);
+            ApplyTabWidth(tab, next);
+            if (next != target) moving = true;
+        }
+        if (!moving) _tabWidthTimer.Stop();
+    }
+
+    private static void ApplyTabWidth(BrowserTab tab, int width)
+    {
+        if (tab.Button.Width != width) tab.Button.Width = width;
+        UpdateTabLabel(tab);
+    }
+
+    private void ScheduleTabLayout()
+    {
+        if (IsDisposed) return;
+        LayoutTabs();
+    }
+
+    /// <summary>Moves a dragged tab to the position under the pointer. The active tab does not change.</summary>
+    private void MoveTabToCursor(BrowserTab tab)
+    {
+        if (_tabs.Count < 2) return;
+        var local = _tabStrip.PointToClient(Cursor.Position);
+        var targetIndex = _tabs.Count - 1;
+        for (var i = 0; i < _tabs.Count; i++)
+        {
+            var bounds = _tabs[i].Button.Bounds;
+            if (local.X < bounds.Left + bounds.Width / 2) { targetIndex = i; break; }
+        }
+        var currentIndex = _tabs.IndexOf(tab);
+        if (currentIndex < 0) return;
+        targetIndex = Math.Clamp(targetIndex, 0, _tabs.Count - 1);
+        if (targetIndex == currentIndex) return;
+        _tabs.RemoveAt(currentIndex);
+        _tabs.Insert(targetIndex, tab);
+        for (var i = 0; i < _tabs.Count; i++)
+            _tabStrip.Controls.SetChildIndex(_tabs[i].Button, i);
     }
 
     private void OpenSettings()
@@ -520,17 +667,26 @@ document.getElementById('search-form').addEventListener('submit',e=>{
     private void ApplyTheme()
     {
         var palette = GlassTheme.Get(_settings.Theme);
+        var barColor = palette.ToolbarEnd;
+        var kind = GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light;
+
         _topBar.BackColor = palette.Chrome;
         _tabStrip.BackColor = palette.Chrome;
-        _addressBar.BackColor = palette.ToolbarEnd;
-        _addressFrame.BackColor = palette.Glass;
+        _tabActions.BackColor = palette.Chrome;
+        _addressBar.BackColor = barColor;
+        _nav.BackColor = barColor;
+        _navRight.BackColor = barColor;
+        // The capsule paints its own background; this colour is only what its children clear to.
+        _addressFrame.BackColor = palette.Input;
+        _addressFrame.FillColor = palette.Input;
+        _addressFrame.BorderColor = palette.Border;
+        _addressFrame.AccentColor = palette.Accent;
         _address.BackColor = palette.Input;
         _address.ForeColor = palette.Text;
         _content.BackColor = palette.Page;
         _windowButtons.BackColor = palette.Chrome;
         _appMark.Image = IconAssets.GetLogo();
-        _nav.BackColor = Color.Transparent;
-        _addressFrame.Padding = new Padding(15, 8, 15, 8);
+        _addressFrame.Padding = new Padding(16, 6, 8, 6);
         _addressFrame.Invalidate();
 
         ApplyButtonIcon(_back, "nav-back", "‹");
@@ -541,20 +697,33 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         ApplyButtonIcon(_settingsButton, "action-settings", "⚙");
         ApplyButtonIcon(_newTab, "action-new-tab", "+");
         ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
-        foreach (var button in new[] { _back, _forward, _reload, _home, _downloads, _settingsButton, _newTab, _closeAll })
+
+        // One button system: the same gradient, border and hover rules everywhere.
+        foreach (var button in new[] { _back, _forward, _reload, _home, _downloads, _settingsButton })
         {
-            button.BackColor = palette.Glass;
+            button.BackColor = barColor;
             button.ForeColor = palette.Text;
             if (button is GlassButton glass)
             {
-                glass.FillTop = palette.Glass;
+                glass.FillTop = ControlPaint.Light(palette.Glass, .08f);
                 glass.FillBottom = palette.Glass;
-                glass.BorderColor = Color.Transparent;
+                glass.BorderColor = ControlPaint.Light(palette.Glass, .12f);
                 glass.Invalidate();
             }
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.BorderSize = 0;
         }
+        foreach (var button in new[] { _newTab, _closeAll })
+        {
+            button.BackColor = palette.Chrome;
+            button.ForeColor = palette.Text;
+            if (button is GlassButton glass)
+            {
+                glass.FillTop = ControlPaint.Light(palette.Glass, .08f);
+                glass.FillBottom = palette.Glass;
+                glass.BorderColor = ControlPaint.Light(palette.Glass, .12f);
+                glass.Invalidate();
+            }
+        }
+
         ApplyButtonIcon(_minimize, "window-minimize", "—");
         ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□");
         ApplyButtonIcon(_closeWindow, "window-close", "×");
@@ -564,26 +733,32 @@ document.getElementById('search-form').addEventListener('submit',e=>{
             button.ForeColor = palette.Text;
             if (button is GlassButton glass)
             {
-                glass.FillTop = palette.Chrome;
+                glass.FillTop = ControlPaint.Light(palette.Chrome, .05f);
                 glass.FillBottom = palette.Chrome;
-                glass.BorderColor = Color.Transparent;
+                glass.BorderColor = palette.Chrome;
                 glass.Invalidate();
             }
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
         }
 
+        var downloadsHtml = DownloadsPage.Html(ThemePalette.FromPalette(palette, kind));
         foreach (var tab in _tabs)
         {
             tab.Button.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
             if (tab.IsStartPage) ApplyStartPageTheme(tab);
+            if (tab.IsDownloads && tab.View.CoreWebView2 is { } downloadsCore)
+            {
+                try { downloadsCore.NavigateToString(downloadsHtml); }
+                catch { /* the tab can be closing */ }
+            }
         }
 
         _topBar.Invalidate();
         _addressBar.Invalidate();
         _addressFrame.Invalidate();
         _content.Invalidate();
+        LayoutTabs(animate: false);
     }
 
     private void ApplyButtonIcon(Button button, string assetName, string fallback)
@@ -852,6 +1027,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         tab.Button.Dispose();
         if (_tabs.Count == 0) { _active = null; _ = CreateTabAsync(); return; }
         if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
+        LayoutTabs();
         ScheduleSessionSave();
     }
 
@@ -927,10 +1103,9 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         try
         {
             var tabs = state.Tabs.Take(MaxRestoredTabs).ToList();
-            // New tabs are inserted at the left, so create them from the right end.
-            for (var i = tabs.Count - 1; i >= 0; i--)
+            // Tabs are appended to the strip, so the saved order is restored from left to right.
+            foreach (var item in tabs)
             {
-                var item = tabs[i];
                 if (item.Downloads) await CreateTabAsync(null, true);
                 else await CreateTabAsync(string.IsNullOrWhiteSpace(item.Url) ? null : item.Url);
             }

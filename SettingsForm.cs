@@ -26,9 +26,7 @@ internal sealed class SettingsForm : Form
     private readonly Label _dohState = new() { AutoSize = true };
     private readonly Button _save;
     private readonly Button _cancel;
-    private GlassCard? _previewCard;
-    private GlassCard? _previewBar;
-    private GlassCard? _previewField;
+    private ThemePreview? _preview;
     private string _page = "appearance";
     private bool _saved;
 
@@ -165,49 +163,24 @@ internal sealed class SettingsForm : Form
         searchCard.Controls.Add(_searchEngine);
 
         var palette = GlassTheme.Get(_settings.Theme);
-        _previewCard = new GlassCard
-        {
-            Location = new Point(376, 45),
-            Size = new Size(280, 146),
-            Radius = 18,
-            BackColor = palette.Window,
-            FillTop = palette.Glass,
-            FillBottom = palette.Surface,
-            BorderColor = palette.Border
-        };
-        card.Controls.Add(_previewCard);
         var previewTitle = new Label
         {
             Text = "ПРЕДПРОСМОТР",
             AutoSize = true,
-            Location = new Point(18, 14),
+            Location = new Point(376, 26),
             Font = new Font("Segoe UI Semibold", 8.5f),
             ForeColor = palette.Muted,
             BackColor = Color.Transparent
         };
-        _previewCard.Controls.Add(previewTitle);
-        _previewBar = new GlassCard
+        card.Controls.Add(previewTitle);
+        _preview = new ThemePreview
         {
-            Location = new Point(18, 44),
-            Size = new Size(244, 30),
-            Radius = 10,
-            BackColor = palette.Window,
-            FillTop = palette.Input,
-            FillBottom = palette.Input,
-            BorderColor = palette.Border
+            Theme = _settings.Theme,
+            Location = new Point(370, 46),
+            Size = new Size(292, 152),
+            BackColor = Color.Transparent
         };
-        _previewCard.Controls.Add(_previewBar);
-        _previewField = new GlassCard
-        {
-            Location = new Point(18, 84),
-            Size = new Size(244, 38),
-            Radius = 12,
-            BackColor = palette.Window,
-            FillTop = palette.Surface,
-            FillBottom = palette.Surface,
-            BorderColor = palette.Border
-        };
-        _previewCard.Controls.Add(_previewField);
+        card.Controls.Add(_preview);
     }
 
     private void BuildPrivacyPage(Control root)
@@ -472,29 +445,10 @@ internal sealed class SettingsForm : Form
         _cancel.ForeColor = palette.Text;
         _cancel.FlatAppearance.MouseOverBackColor = palette.Hover;
         _cancel.FlatAppearance.MouseDownBackColor = palette.Border;
-        if (_previewCard is not null)
+        if (_preview is not null)
         {
-            _previewCard.BackColor = palette.Window;
-            _previewCard.FillTop = palette.Glass;
-            _previewCard.FillBottom = palette.Surface;
-            _previewCard.BorderColor = palette.Border;
-            _previewCard.Invalidate();
-        }
-        if (_previewBar is not null)
-        {
-            _previewBar.BackColor = palette.Window;
-            _previewBar.FillTop = palette.Input;
-            _previewBar.FillBottom = palette.Input;
-            _previewBar.BorderColor = palette.Border;
-            _previewBar.Invalidate();
-        }
-        if (_previewField is not null)
-        {
-            _previewField.BackColor = palette.Window;
-            _previewField.FillTop = palette.Surface;
-            _previewField.FillBottom = palette.Surface;
-            _previewField.BorderColor = palette.Border;
-            _previewField.Invalidate();
+            _preview.Theme = _settings.Theme;
+            _preview.Invalidate();
         }
         _brand.ForeColor = palette.Accent;
         _brand.BackColor = Color.Transparent;
@@ -669,6 +623,7 @@ internal sealed class GlassButton : Button
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color BorderColor { get; set; } = Color.FromArgb(91, 91, 117);
     private bool _hover;
+    private bool _pressed;
 
     public GlassButton()
     {
@@ -680,29 +635,61 @@ internal sealed class GlassButton : Button
     }
 
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); } base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { if (_pressed) { _pressed = false; Invalidate(); } base.OnMouseUp(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width < 2 || Height < 2) return;
-        var clearColor = Parent is not null && Parent.BackColor.A > 0 ? Parent.BackColor : BackColor;
-        e.Graphics.Clear(clearColor);
-        e.Graphics.CompositingQuality = CompositingQuality.HighQuality;
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-        var d = Math.Max(4, Math.Min(CornerRadius * 2, Math.Min(bounds.Width, bounds.Height)));
-        using var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        var top = _hover ? ControlPaint.Light(FillTop, .08f) : FillTop;
-        using var brush = new LinearGradientBrush(bounds, top, FillBottom, LinearGradientMode.Vertical);
-        e.Graphics.FillPath(brush, path);
-        using var pen = new Pen(BorderColor);
-        e.Graphics.DrawPath(pen, path);
+        var clearColor = Parent is not null && Parent.BackColor.A == 255 ? Parent.BackColor : BackColor;
+        var g = e.Graphics;
+        g.Clear(clearColor);
+        g.CompositingQuality = CompositingQuality.HighQuality;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+        var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+        var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
+        using var path = AddressField.Rounded(bounds, radius);
+
+        var top = FillTop;
+        var bottom = FillBottom;
+        if (!Enabled)
+        {
+            top = Blend(top, clearColor, .55f);
+            bottom = Blend(bottom, clearColor, .55f);
+        }
+        else if (_pressed)
+        {
+            top = ControlPaint.Dark(top, .09f);
+            bottom = ControlPaint.Dark(bottom, .05f);
+        }
+        else if (_hover)
+        {
+            top = ControlPaint.Light(top, .12f);
+            bottom = ControlPaint.Light(bottom, .06f);
+        }
+
+        using (var brush = new LinearGradientBrush(bounds, top, bottom, LinearGradientMode.Vertical))
+            g.FillPath(brush, path);
+
+        var borderColor = !Enabled ? Blend(BorderColor, clearColor, .45f)
+            : _hover ? ControlPaint.Light(BorderColor, .16f)
+            : BorderColor;
+        if (borderColor.A > 0)
+        {
+            using var pen = new Pen(borderColor, 1f);
+            g.DrawPath(pen, path);
+        }
+
+        if (Height >= 12)
+        {
+            using var gloss = new Pen(Color.FromArgb(Enabled ? (Focused ? 46 : 26) : 12, 255, 255, 255), 1f);
+            g.DrawLine(gloss, bounds.X + radius + 1f, 1.5f, bounds.Right - radius - 1f, 1.5f);
+        }
+
         if (Image is not null)
         {
             var imageSize = new Size(Math.Min(20, Image.Width), Math.Min(20, Image.Height));
@@ -712,9 +699,19 @@ internal sealed class GlassButton : Button
         }
         else
         {
-            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
+            var textColor = Enabled ? ForeColor : Blend(ForeColor, clearColor, .55f);
+            TextRenderer.DrawText(g, Text, Font, Rectangle.Round(bounds), textColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine |
                 (TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter));
         }
+    }
+
+    private static Color Blend(Color from, Color to, float amount)
+    {
+        amount = Math.Clamp(amount, 0f, 1f);
+        return Color.FromArgb(
+            (int)(from.R + (to.R - from.R) * amount),
+            (int)(from.G + (to.G - from.G) * amount),
+            (int)(from.B + (to.B - from.B) * amount));
     }
 }

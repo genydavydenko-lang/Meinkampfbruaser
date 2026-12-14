@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Browser</AssemblyName>
     <RootNamespace>Browser</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Authors>PacketStauzer Project</Authors>
     <Description>PacketStauzer browser for Windows, powered by Microsoft Edge WebView2.</Description>
   </PropertyGroup>

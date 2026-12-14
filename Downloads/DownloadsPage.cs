@@ -7,13 +7,20 @@ namespace Browser.Downloads;
 internal static class DownloadsPage
 {
     public static string Html(ThemePalette palette) => Template
+        .Replace("__SCHEME__", palette.ContentBack.GetBrightness() < 0.5f ? "dark" : "light")
+        .Replace("__CHROME__", palette.Hex(palette.Chrome))
+        .Replace("__GLASS_TOP__", palette.Hex(palette.GlassTop))
         .Replace("__BG__", palette.Hex(palette.ContentBack))
         .Replace("__SURFACE__", palette.Hex(palette.Surface))
         .Replace("__SURFACE_ALT__", palette.Hex(palette.SurfaceAlt))
         .Replace("__BORDER__", palette.Hex(palette.Border))
         .Replace("__TEXT__", palette.Hex(palette.Text))
         .Replace("__MUTED__", palette.Hex(palette.Muted))
-        .Replace("__ACCENT__", palette.Hex(palette.Accent));
+        .Replace("__ACCENT__", palette.Hex(palette.Accent))
+        .Replace("__HOVER__", palette.Hex(palette.Hover))
+        .Replace("__ERROR_BG__", palette.Hex(palette.ErrorBg))
+        .Replace("__ERROR_TEXT__", palette.Hex(palette.ErrorText))
+        .Replace("__SUCCESS__", palette.Hex(palette.Success));
 
     public static string Payload(IEnumerable<DownloadView> items) =>
         JsonSerializer.Serialize(new { type = "list", items }, new JsonSerializerOptions
@@ -27,24 +34,32 @@ internal static class DownloadsPage
 <title>Загрузки</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:__BG__;color:__TEXT__;font:14px 'Segoe UI',sans-serif}
-header{display:flex;align-items:center;gap:14px;padding:26px 32px 18px}
-h1{font-size:22px;font-weight:600;margin:0;flex:1}
-button{font:inherit;color:inherit;cursor:pointer;border:1px solid __BORDER__;background:__SURFACE__;border-radius:10px;padding:8px 14px}
-button:hover{border-color:__ACCENT__}
-button:disabled{opacity:.45;cursor:default;border-color:__BORDER__}
+html{color-scheme:__SCHEME__}
+body{margin:0;min-height:100vh;color:__TEXT__;font:14px 'Segoe UI',sans-serif;
+  background:radial-gradient(1200px 520px at 50% -12%,__GLASS_TOP__ 0,__CHROME__ 38%,__BG__ 100%)}
+header{display:flex;align-items:center;gap:14px;padding:26px 32px 16px}
+h1{font-size:22px;font-weight:600;margin:0;flex:1;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid __BORDER__;background:__SURFACE__;
+  border-radius:11px;padding:8px 15px;transition:background .15s,border-color .15s,transform .12s}
+button:hover{background:__HOVER__;border-color:__ACCENT__}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default;border-color:__BORDER__;background:__SURFACE__}
 main{padding:0 32px 36px;max-width:1100px}
-.empty{margin-top:40px;padding:38px;border:1px dashed __BORDER__;border-radius:16px;color:__MUTED__;text-align:center}
-.row{display:grid;grid-template-columns:44px 1fr auto;gap:16px;align-items:center;padding:16px 18px;margin-bottom:10px;border:1px solid __BORDER__;border-radius:14px;background:__SURFACE__}
-.icon{width:44px;height:44px;border-radius:12px;background:__SURFACE_ALT__;display:grid;place-items:center;color:__ACCENT__;font-weight:600;font-size:12px;text-transform:uppercase;overflow:hidden}
+.empty{margin-top:40px;padding:38px;border:1px dashed __BORDER__;border-radius:16px;color:__MUTED__;text-align:center;background:__SURFACE__}
+.row{display:grid;grid-template-columns:44px 1fr auto;gap:16px;align-items:center;padding:16px 18px;margin-bottom:10px;
+  border:1px solid __BORDER__;border-radius:15px;background:__SURFACE__;
+  box-shadow:0 6px 22px rgba(0,0,0,.07),inset 0 1px 0 rgba(255,255,255,.05)}
+.icon{width:44px;height:44px;border-radius:12px;background:__SURFACE_ALT__;display:grid;place-items:center;
+  color:__ACCENT__;font-weight:600;font-size:12px;text-transform:uppercase;overflow:hidden;border:1px solid __BORDER__}
 .name{font-size:14.5px;font-weight:600;margin-bottom:3px;word-break:break-all}
 .url{color:__MUTED__;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
 .meta{color:__MUTED__;font-size:12px;margin-top:6px}
-.bar{height:6px;background:__SURFACE_ALT__;border-radius:4px;margin-top:9px;overflow:hidden}
+.bar{height:6px;background:__SURFACE_ALT__;border-radius:4px;margin-top:9px;overflow:hidden;border:1px solid __BORDER__}
 .bar>i{display:block;height:100%;background:__ACCENT__;border-radius:4px;transition:width .2s linear}
 .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:330px}
-.error{margin:0 32px 14px;padding:10px 14px;border:1px solid #a85555;border-radius:10px;color:#e6a0a0;background:#3a1f24;display:none}
-.status-done{color:#6fca96}.status-bad{color:#e08888}
+.error{margin:0 32px 14px;padding:10px 14px;border:1px solid __ERROR_TEXT__;border-radius:11px;color:__ERROR_TEXT__;background:__ERROR_BG__;display:none}
+.status-done{color:__SUCCESS__}.status-bad{color:__ERROR_TEXT__}
+@media(max-width:720px){header{padding:18px 16px 12px}main{padding:0 16px 24px}.row{grid-template-columns:38px 1fr}.actions{grid-column:1/-1;justify-content:flex-start}}
 </style></head><body>
 <header><h1>Загрузки</h1><button id="folder" type="button">Папка загрузок</button></header>
 <div class="error" id="error"></div>

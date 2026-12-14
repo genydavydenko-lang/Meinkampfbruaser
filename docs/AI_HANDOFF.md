@@ -181,3 +181,17 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 - Fixed start-page state tracking: WebView2 `about:blank` navigation from `NavigateToString` is kept classified as the internal start page. The address bar remains empty for it, and live theme changes are applied to the already-open start page after navigation completion and when the theme changes.
 - `SettingsForm.cs` receives a more compact layout: narrower sidebar, reduced padding and footer height, tighter navigation and action buttons, and cards sized to fit the minimum window width. Theme, DNS-over-HTTPS and protocol settings are retained.
 - Windows build and browser-check workflows were triggered after these changes. Their final results are not yet confirmed; do not describe the stage as CI-verified until both are green. WinForms still needs a manual Windows visual check.
+
+## Stage C1A — toolbar, tabs, dialogs, live theme preview (Freebuff, 2026-12-14)
+
+- Toolbar order is now Back, Forward, Home, Settings, address field, Downloads. Reload moved inside the address capsule, so the requested order stays exact.
+- `MainForm.cs` no longer paints the bars with gradients. Both bars use one solid colour per theme, so rounding a child button can not leave a colour seam or a rectangle.
+- `AddressField` (`ModernControls.cs`) paints a rounded capsule with border and focus accent. The text box sits inside it, so the corners are clean.
+- `GlassButton` (`SettingsForm.cs`) now has hover, pressed, disabled and focus states, and clears its background with the parent colour. No flat strips or pixel edges.
+- Tabs: `LayoutTabs` / `AnimateTabWidths` shrink tabs in steps — full title, first word, icon only — with a 16 ms timer. `TabMinWidth` 40, `TabMaxWidth` 176. Tab controls (`+`, close all) were moved out of the tab strip into `_tabActions`, so they never shrink.
+- Tab drag: `MoveTabToCursor` reorders `_tabs` and the child indexes. A drag suppresses the click, and the close area is ignored on narrow tabs.
+- Close all now uses `ConfirmDialog` (new file, themed, Escape/Enter, draggable card).
+- Window chrome: `OnResize` calls `SyncWindowChrome`, so the maximize/restore icon follows the real `WindowState` after a system restore. `BeginWindowDrag` restores a maximized window under the pointer before the native move starts. Snap Layouts are still a C2 task.
+- Downloads page uses `ThemePalette.FromPalette`, so it reads the same `GlassPalette` as the window. `ApplyTheme` re-renders an open downloads tab, and the hard-coded red/green values were replaced by theme tokens.
+- `ThemePreview` (new file) paints a miniature window instead of nesting `GlassCard` controls. This removes the dark corner artefacts.
+- Project version is 0.2.1. `dotnet build -c Release -p:EnableWindowsTargeting=true` passes with 0 errors. WinForms was not run on Windows: the toolbar, drag, window state and preview are built, not visually verified. Do not call them verified until the owner checks them on Windows 11.

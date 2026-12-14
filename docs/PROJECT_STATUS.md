@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 2026-12-11, Freebuff.
+Updated: 2026-12-14, Freebuff (stage C1A).
 
 ## Baseline
 
@@ -19,7 +19,8 @@ Updated: 2026-12-11, Freebuff.
 - Local custom new-tab start page.
 - URL navigation, back, forward, reload.
 - Text search goes to Yandex by default (`https://yandex.ru/search/?text=…`). The local backend on `127.0.0.1:5180` is a separate mode that the user must select; it never replaces Yandex.
-- Settings (Ctrl+,): light, dark and system themes, search engine choice, DNS over HTTPS and default protocol.
+- Settings (Ctrl+,): light, dark and system themes, search engine choice, DNS over HTTPS and default protocol. The theme preview is a painted miniature of the real chrome (top bar, tabs, address row, buttons, cards) and updates before the save button is used.
+- Stage C1A: toolbar order is Back, Forward, Home, Settings, address, Downloads; reload sits inside the address field. Tabs shrink in steps (full title, first word, icon only) with an animated width timer, tabs can be dragged to reorder, and closing all tabs asks for confirmation in a themed dialog. Downloads page and dialogs read one palette, so light, dark and system themes stay consistent.
 - Tab session save and restore (addresses, visual order, active tab) and a downloads page (Ctrl+J) with real WebView2 events and history. Added on 2026-12-14.
 - CI publishes a self-contained ZIP release asset `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
