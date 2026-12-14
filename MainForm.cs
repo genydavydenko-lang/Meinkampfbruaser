@@ -275,9 +275,12 @@ public bool IsHighlighted { get; set; }
         get
         {
             var cp = base.CreateParams;
-            cp.Style |= 0x00040000; // WS_THICKFRAME: edge resizing
+            cp.Style |= 0x00040000; // WS_THICKFRAME: retain native edge resizing
             cp.Style |= 0x00010000; // WS_MAXIMIZEBOX
             cp.Style |= 0x00020000; // WS_MINIMIZEBOX
+            // WS_THICKFRAME is needed for resize hit-testing, but it must not
+            // bring the native caption back. The browser draws its own chrome.
+            cp.Style &= ~0x00C00000; // WS_CAPTION (WS_BORDER | WS_DLGFRAME)
             cp.ExStyle &= ~0x00000100; // no WS_EX_WINDOWEDGE
             return cp;
         }
