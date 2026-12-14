@@ -474,9 +474,9 @@ internal sealed class SettingsForm : Form
         {
             panel.BackColor = palette.Window;
         }
-        else if (control is Panel panel && panel.BackColor != Color.Transparent && panel.Tag?.ToString() != "preserve-palette")
+        else if (control is Panel surfacePanel && surfacePanel.BackColor != Color.Transparent && surfacePanel.Tag?.ToString() != "preserve-palette")
         {
-            panel.BackColor = palette.Window;
+            surfacePanel.BackColor = palette.Window;
         }
 
         foreach (Control child in control.Controls)
