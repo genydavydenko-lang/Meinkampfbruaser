@@ -1329,6 +1329,8 @@ function remember() {
         SetAddress(tab.Url);
         UpdateNavigationButtons();
         UpdateSecurityBadge();
+        if (tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
+            ShowWorkspacePage(tab, workspaceCore);
     }
 
     private void StyleTab(BrowserTab tab, bool highlighted)
@@ -2319,6 +2321,8 @@ function remember() {
         }
         if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
         LayoutTabs();
+        if (_active is { IsWorkspace: true } workspace && workspace.View.CoreWebView2 is { } workspaceCore)
+            ShowWorkspacePage(workspace, workspaceCore);
         ScheduleSessionSave();
     }
 
