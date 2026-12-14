@@ -95,7 +95,7 @@ function moveCard(e){
 }
 function endCard(e){if(!drag)return;const el=e.currentTarget;el.classList.remove('dragging');el.onpointermove=null;el.onpointerup=null;el.onpointercancel=null;const moved=drag.moved;drag=null;if(moved)saveLayout()}
 canvas.addEventListener('pointerdown',e=>{
- if(e.pointerType==='touch'){touchSwipe={x:e.clientX,y:e.clientY};return}
+ if(e.pointerType==='touch'&&!e.target.closest('.tab-card')){touchSwipe={x:e.clientX,y:e.clientY};return}
  if(e.button!==0||e.target.closest('.tab-card'))return;
  const p=point(e);marquee={x:p.x,y:p.y};
  if(!e.ctrlKey)selected.clear();
