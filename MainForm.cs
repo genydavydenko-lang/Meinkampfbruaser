@@ -6,6 +6,7 @@ using Browser.Downloads;
 using Browser.Search;
 using Browser.Session;
 using Browser.Theming;
+using Browser.Workspace;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -157,6 +158,7 @@ public bool IsHighlighted { get; set; }
         public string Title { get; set; } = "Новая вкладка";
         public string Url { get; set; } = string.Empty;
         public bool IsStartPage { get; set; }
+        public bool IsWorkspace { get; set; }
         public bool IsDownloads { get; set; }
         /// <summary>What the engine says about the connection of the page in this tab.</summary>
         public ConnectionSecurity Security { get; set; } = ConnectionSecurity.Internal;
@@ -182,6 +184,7 @@ public bool IsHighlighted { get; set; }
     private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
     private readonly TabAddButton _newTab = new();
     private readonly BrowserSettings _settings = BrowserSettings.Load();
+    private readonly WorkspaceStore _workspaceStore = new();
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
@@ -589,7 +592,8 @@ public bool IsHighlighted { get; set; }
             {
                 var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
                 if (!isInternalPage) tab.IsDownloads = false;
-                tab.IsStartPage = isInternalPage && !tab.IsDownloads;
+                tab.IsWorkspace = isInternalPage && tab.IsWorkspace;
+                tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace;
                 tab.Url = isInternalPage ? string.Empty : e.Uri;
                 tab.CertificateHost = null;
                 tab.CertificateUrl = null;
@@ -602,7 +606,7 @@ public bool IsHighlighted { get; set; }
             core.ServerCertificateErrorDetected += (_, e) => OnCertificateError(tab, e);
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
-            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
+            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += async (_, _) =>
             {
@@ -642,8 +646,23 @@ public bool IsHighlighted { get; set; }
 
     private void ShowStartPage(BrowserTab tab, CoreWebView2 core)
     {
+        tab.IsWorkspace = false;
         tab.IsStartPage = true;
         core.NavigateToString(BuildStartPageHtml());
+    }
+
+    private void ShowWorkspacePage(BrowserTab tab, CoreWebView2 core)
+    {
+        tab.IsWorkspace = true;
+        tab.IsStartPage = false;
+        tab.IsDownloads = false;
+        tab.Url = string.Empty;
+        tab.Title = "Первичный бульон";
+        var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
+        core.NavigateToString(WorkspacePage.Build(theme, _workspaceStore.Load()));
+        UpdateTabLabel(tab);
+        if (_active == tab) SetAddress(string.Empty);
+        ScheduleSessionSave();
     }
 
     private string BuildStartPageHtml()
@@ -771,6 +790,7 @@ input{width:100%;border:0;outline:0;background:transparent;color:var(--text);fon
 input::placeholder{color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);margin:16px 0 0}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:26px auto 0;max-width:680px;min-height:104px;align-content:flex-start}
+.workspace-entry{margin-top:16px;padding:11px 18px;border:1px solid var(--stroke);border-radius:14px;background:var(--glass);color:var(--text);font:13px 'Segoe UI',sans-serif;cursor:pointer;backdrop-filter:blur(16px);transition:.2s}.workspace-entry:hover{border-color:var(--accent);transform:translateY(-2px)}.workspace-entry span{color:var(--accent);font-size:17px;margin-left:8px}
 .tile{width:96px;height:96px;border-radius:22px;background:var(--glass);border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:var(--text);font-size:12px;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px var(--shadow);transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s,border-color .25s,background .25s;will-change:transform;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
 .tile:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 38px var(--shadow)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent)}
@@ -795,6 +815,7 @@ input::placeholder{color:var(--muted)}
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   <div class="tiles" id="tiles"></div>
+  <button class="workspace-entry" id="workspace-entry" type="button">Открыть «Первичный бульон» <span>→</span></button>
 </main>
 <script>
 const links = __QUICKLINKS__;
@@ -1161,6 +1182,23 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
+document.getElementById('workspace-entry').addEventListener('click', () => {
+  if (window.chrome && chrome.webview) chrome.webview.postMessage('workspace:open');
+});
+// A right swipe on the free background opens the separate workspace.
+let swipeStart = null;
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || e.target.closest('button,a,input,form,.tile,main')) return;
+  swipeStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
+}, { passive: true });
+document.addEventListener('pointerup', e => {
+  if (!swipeStart || e.pointerId !== swipeStart.id) return;
+  const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+  if (dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.35 && window.chrome && chrome.webview)
+    chrome.webview.postMessage('workspace:open');
+  swipeStart = null;
+}, { passive: true });
+document.addEventListener('pointercancel', () => swipeStart = null, { passive: true });
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1981,6 +2019,40 @@ function remember() {
 
         if (message is null) return;
 
+        if (message == "workspace:open")
+        {
+            ShowWorkspacePage(tab, core);
+            return;
+        }
+        if (message == "workspace:home")
+        {
+            ShowStartPage(tab, core);
+            tab.Title = "Новая вкладка";
+            UpdateTabLabel(tab);
+            if (_active == tab) SetAddress(string.Empty);
+            ScheduleSessionSave();
+            return;
+        }
+        const string workspaceOpenPrefix = "workspace:open:";
+        if (message.StartsWith(workspaceOpenPrefix, StringComparison.Ordinal))
+        {
+            var target = message[workspaceOpenPrefix.Length..];
+            if (Uri.TryCreate(target, UriKind.Absolute, out var targetUri) &&
+                (targetUri.Scheme == Uri.UriSchemeHttp || targetUri.Scheme == Uri.UriSchemeHttps))
+                _ = CreateTabAsync(targetUri.AbsoluteUri);
+            return;
+        }
+        const string workspaceSavePrefix = "workspace:save:";
+        if (message.StartsWith(workspaceSavePrefix, StringComparison.Ordinal))
+        {
+            try
+            {
+                var cards = JsonSerializer.Deserialize<List<WorkspaceCard>>(message[workspaceSavePrefix.Length..]);
+                if (cards is not null) _workspaceStore.Save(new WorkspaceState { Cards = cards });
+            }
+            catch { }
+            return;
+        }
         if (message.StartsWith("downloads:", StringComparison.Ordinal))
         {
             HandleDownloadsMessage(core, message);
