@@ -36,7 +36,7 @@ public sealed class MainForm : Form
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
     private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
-    private readonly PictureBox _appMark = new() { AccessibleName = "PacketStauzer", SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(36, 36), Padding = new Padding(3), Width = 42, Dock = DockStyle.Left };
+    private readonly PictureBox _appMark = new() { AccessibleName = "PacketStauzer", SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(36, 36), Padding = new Padding(3), BackColor = Color.Transparent, Width = 42, Dock = DockStyle.Left };
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
     private BrowserTab? _active;
@@ -213,7 +213,7 @@ public sealed class MainForm : Form
             };
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
-            core.SourceChanged += (_, _) => { tab.Url = core.Source; if (_active == tab) SetAddress(core.Source); };
+            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += async (_, _) =>
             {
