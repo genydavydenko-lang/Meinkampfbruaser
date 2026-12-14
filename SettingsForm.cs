@@ -3,13 +3,14 @@ using System.Drawing.Drawing2D;
 using System.ComponentModel;
 using System.Net.Http;
 using Browser.Theming;
+using System.Runtime.InteropServices;
 
 namespace Browser;
 
 internal sealed class SettingsForm : Form
 {
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private const string AppearancePage = "appearance";
     private const string PrivacyPage = "privacy";
@@ -41,6 +42,9 @@ internal sealed class SettingsForm : Form
     private ThemePreview? _preview;
     private string _page = AppearancePage;
     private bool _saved;
+    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
+    private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
+    private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
 
     public SettingsForm(BrowserSettings settings, Action? themePreview = null)
     {
@@ -128,59 +132,24 @@ internal sealed class SettingsForm : Form
             _themePreview?.Invoke();
         };
 
-        // Custom title bar to kill the system П-shaped strip
-        var titleBar = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 36,
-            BackColor = GlassTheme.Get(_settings.Theme).Chrome
-        };
-        var titleLabel = new Label
-        {
-            Text = Text,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(14, 0, 0, 0),
-            Font = new Font("Segoe UI", 9.5f),
-            ForeColor = GlassTheme.Get(_settings.Theme).Text,
-            BackColor = Color.Transparent
-        };
-        var btnClose = new Button
-        {
-            Text = "×",
-            Dock = DockStyle.Right,
-            Width = 46,
-            FlatStyle = FlatStyle.Flat,
-            ForeColor = GlassTheme.Get(_settings.Theme).Text,
-            BackColor = Color.Transparent,
-            Font = new Font("Segoe UI", 12f),
-            Cursor = Cursors.Hand
-        };
-        btnClose.FlatAppearance.BorderSize = 0;
-        btnClose.FlatAppearance.MouseOverBackColor = Color.FromArgb(200, 60, 60);
-        btnClose.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
-        titleBar.Controls.Add(titleLabel);
-        titleBar.Controls.Add(btnClose);
-        titleBar.MouseDown += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left)
-            {
-                ReleaseCapture();
-                SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
-            }
-        };
-        titleLabel.MouseDown += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left)
-            {
-                ReleaseCapture();
-                SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
-            }
-        };
-        Controls.Add(titleBar);
-        titleBar.BringToFront();
+        // Borderless settings window: Windows no longer paints the bright native title strip.
+        _titleLabel.Text = Text;
+        _titleClose.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+        _titleBar.Controls.Add(_titleLabel);
+        _titleBar.Controls.Add(_titleClose);
+        _titleBar.MouseDown += DragWindow;
+        _titleLabel.MouseDown += DragWindow;
+        Controls.Add(_titleBar);
+        _titleBar.BringToFront();
 
-        Shown += (_, _) => { GlassTheme.ApplyBackdrop(this); LayoutFooter(); };
+        Shown += (_, _) => { LayoutFooter(); };
+    }
+
+    private void DragWindow(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        ReleaseCapture();
+        SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); // WM_NCLBUTTONDOWN / HTCAPTION
     }
 
     private void LayoutFooter()
@@ -189,6 +158,654 @@ internal sealed class SettingsForm : Form
         _save.Left = _cancel.Left - _save.Width - 10;
     }
 
-    // ... rest of the original methods remain unchanged — truncated for push size, full file is in the prepared version
-    private void ShowPage(string page) { /* original body kept in full local file */ }
+    private void ShowPage(string page)
+    {
+        _page = page;
+        _pageHost.SuspendLayout();
+        _pageHost.Controls.Clear();
+
+        SetNavState(_appearanceNav, page == AppearancePage);
+        SetNavState(_privacyNav, page == PrivacyPage);
+        SetNavState(_securityNav, page == SecurityPage);
+
+        var root = new Panel { Dock = DockStyle.Fill, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
+        _pageHost.Controls.Add(root);
+
+        switch (page)
+        {
+            case PrivacyPage:
+                BuildPrivacyPage(root);
+                break;
+            case SecurityPage:
+                BuildSecurityPage(root);
+                break;
+            default:
+                BuildAppearancePage(root);
+                break;
+        }
+
+        _pageHost.ResumeLayout(true);
+        ApplyPalette();
+    }
+
+    private void BuildAppearancePage(Control root)
+    {
+        AddHeader(root, "Внешний вид", "Две спокойные темы, единая геометрия и матовые поверхности.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 226);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+
+        AddCaption(card, "Цветовая схема", "Изменяет оформление браузера и стартовой страницы.", 24, 25);
+        StyleInput(_theme);
+        _theme.SetBounds(24, 102, 280, 40);
+        card.Controls.Add(_theme);
+
+        var searchCard = MakeCard(Math.Max(620, root.ClientSize.Width), 168);
+        searchCard.Location = new Point(0, 342);
+        root.Controls.Add(searchCard);
+        AddCaption(searchCard, "Поисковая система", "Яндекс открывает страницу в интернете. Локальный индекс ищет только по базе браузера и не заменяет Яндекс.", 24, 20);
+        StyleInput(_searchEngine);
+        _searchEngine.SetBounds(24, 96, 320, 40);
+        searchCard.Controls.Add(_searchEngine);
+
+        var palette = GlassTheme.Get(_settings.Theme);
+        var previewTitle = new Label
+        {
+            Text = "ПРЕДПРОСМОТР",
+            AutoSize = true,
+            Location = new Point(376, 26),
+            Font = new Font("Segoe UI Semibold", 8.5f),
+            ForeColor = palette.Muted,
+            BackColor = Color.Transparent
+        };
+        card.Controls.Add(previewTitle);
+        _preview = new ThemePreview
+        {
+            Theme = _settings.Theme,
+            Location = new Point(370, 46),
+            Size = new Size(292, 152)
+        };
+        card.Controls.Add(_preview);
+    }
+
+    private void BuildPrivacyPage(Control root)
+    {
+        AddHeader(root, "Конфиденциальность", "Сетевые параметры и защищённые DNS-запросы.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 470);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+
+        var toggleTitle = new Label
+        {
+            Text = "DNS over HTTPS",
+            AutoSize = true,
+            Location = new Point(24, 30),
+            Font = new Font("Segoe UI Semibold", 10.5f),
+            BackColor = Color.Transparent
+        };
+        var toggleHint = new Label
+        {
+            Text = "Шифрует DNS-запросы, но не скрывает IP-адрес и не заменяет VPN.",
+            AutoSize = true,
+            Location = new Point(24, 56),
+            Font = new Font("Segoe UI", 8.8f),
+            BackColor = Color.Transparent
+        };
+        _dohToggle.Location = new Point(28, 86);
+        card.Controls.Add(toggleTitle);
+        card.Controls.Add(toggleHint);
+        card.Controls.Add(_dohToggle);
+
+        AddField(card, "Поставщик DNS", "Готовый сервис или собственный HTTPS-резолвер.", _provider, 128, 280);
+        AddField(card, "Свой HTTPS-адрес DNS", "Нужен адрес DNS over HTTPS, а не адрес обычного сайта.", _customDohUrl, 216, 520);
+        AddField(card, "Протокол по умолчанию", "Для адресов, введённых без http:// или https://.", _protocol, 304, 280);
+
+        _check.Location = new Point(24, 396);
+        _checkResult.Location = new Point(232, 406);
+        _checkResult.MaximumSize = new Size(420, 0);
+        card.Controls.Add(_check);
+        card.Controls.Add(_checkResult);
+
+        _dohState.Location = new Point(2, 584);
+        _dohState.MaximumSize = new Size(680, 0);
+        root.Controls.Add(_dohState);
+
+        var note = new Label
+        {
+            Text = "Настройки DNS применяются после полного перезапуска браузера.",
+            AutoSize = true,
+            Location = new Point(2, 614),
+            BackColor = Color.Transparent
+        };
+        root.Controls.Add(note);
+    }
+
+    /// <summary>A prepared place for the future password and key manager. It stores nothing yet.</summary>
+    private void BuildSecurityPage(Control root)
+    {
+        AddHeader(root, "Пароли и ключи", "Место для будущего менеджера паролей и ключей.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 220);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+
+        var title = new Label
+        {
+            Text = "Раздел готовится",
+            AutoSize = true,
+            Location = new Point(24, 28),
+            Font = new Font("Segoe UI Semibold", 12f),
+            BackColor = Color.Transparent
+        };
+        var body = new Label
+        {
+            Text = "Здесь появятся сохранённые пароли, ключи доступа и связанные с ними настройки.\r\n" +
+                   "Хранилище ещё не создано: раздел ничего не сохраняет и не подставляет.",
+            Location = new Point(24, 64),
+            Size = new Size(560, 74),
+            Font = new Font("Segoe UI", 9.5f),
+            BackColor = Color.Transparent
+        };
+        var badge = new Label
+        {
+            Text = "ПОЗЖЕ",
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Location = new Point(24, 150),
+            Size = new Size(92, 26),
+            Font = new Font("Segoe UI Semibold", 8f),
+            BackColor = Color.Transparent
+        };
+        card.Controls.Add(title);
+        card.Controls.Add(body);
+        card.Controls.Add(badge);
+    }
+
+    private void AddHeader(Control parent, string title, string subtitle)
+    {
+        var heading = new Label
+        {
+            Text = title,
+            AutoSize = true,
+            Location = new Point(0, 0),
+            Font = new Font("Segoe UI Semibold", 21),
+            ForeColor = GlassTheme.Get(_settings.Theme).Text,
+            BackColor = Color.Transparent
+        };
+        var sub = new Label
+        {
+            Text = subtitle,
+            AutoSize = true,
+            Location = new Point(2, 52),
+            Font = new Font("Segoe UI", 9.5f),
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted,
+            BackColor = Color.Transparent,
+            Tag = "muted"
+        };
+        parent.Controls.Add(heading);
+        parent.Controls.Add(sub);
+    }
+
+    private void AddCaption(Control parent, string title, string description, int x, int y)
+    {
+        var heading = new Label
+        {
+            Text = title,
+            AutoSize = true,
+            Location = new Point(x, y),
+            Font = new Font("Segoe UI Semibold", 10.5f),
+            ForeColor = GlassTheme.Get(_settings.Theme).Text,
+            BackColor = Color.Transparent
+        };
+        var sub = new Label
+        {
+            Text = description,
+            AutoSize = true,
+            Location = new Point(x, y + 30),
+            Font = new Font("Segoe UI", 8.8f),
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted,
+            BackColor = Color.Transparent,
+            Tag = "muted"
+        };
+        parent.Controls.Add(heading);
+        parent.Controls.Add(sub);
+    }
+
+    private void AddField(Control parent, string title, string description, Control input, int y, int width)
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        var heading = new Label
+        {
+            Text = title,
+            AutoSize = true,
+            Location = new Point(24, y),
+            Font = new Font("Segoe UI Semibold", 9.5f),
+            ForeColor = palette.Text,
+            BackColor = Color.Transparent
+        };
+        var sub = new Label
+        {
+            Text = description,
+            AutoSize = true,
+            Location = new Point(24, y + 25),
+            Font = new Font("Segoe UI", 8.5f),
+            ForeColor = palette.Muted,
+            BackColor = Color.Transparent,
+            Tag = "muted"
+        };
+        input.SetBounds(24, y + 47, width, 36);
+        StyleInput(input);
+        parent.Controls.Add(heading);
+        parent.Controls.Add(sub);
+        parent.Controls.Add(input);
+    }
+
+    private GlassCard MakeCard(int width, int height)
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        return new GlassCard
+        {
+            Size = new Size(width, height),
+            BackColor = palette.Surface,
+            OutsideColor = palette.Window,
+            FillTop = palette.Surface,
+            FillBottom = palette.Surface,
+            BorderColor = palette.Border,
+            Radius = 18,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Margin = new Padding(0)
+        };
+    }
+
+    private void StyleInput(Control input)
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        input.BackColor = palette.Input;
+        input.ForeColor = palette.Text;
+        input.Font = new Font("Segoe UI", 9.5f);
+        if (input is ThemedComboBox combo)
+        {
+            combo.FlatStyle = FlatStyle.Flat;
+            combo.DrawMode = DrawMode.OwnerDrawFixed;
+            combo.ItemHeight = 27;
+            combo.IntegralHeight = false;
+            combo.DropDownHeight = 220;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
+            combo.DrawItem -= DrawComboItem;
+            combo.DrawItem += DrawComboItem;
+        }
+        if (input is TextBox textBox)
+        {
+            textBox.BorderStyle = BorderStyle.FixedSingle;
+        }
+    }
+
+    private void DrawComboItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ComboBox combo) return;
+        var palette = GlassTheme.Get(_settings.Theme);
+        var fill = (e.State & DrawItemState.Selected) != 0 ? palette.Hover : palette.Input;
+        using (var brush = new SolidBrush(fill))
+            e.Graphics.FillRectangle(brush, e.Bounds);
+        var itemText = e.Index >= 0
+            ? combo.Items[e.Index]?.ToString() ?? string.Empty
+            : combo.SelectedItem?.ToString() ?? string.Empty;
+        var textBounds = Rectangle.Inflate(e.Bounds, -9, 0);
+        textBounds.Width = Math.Max(0, textBounds.Width - 26);
+        if (!string.IsNullOrEmpty(itemText))
+            TextRenderer.DrawText(e.Graphics, itemText, combo.Font, textBounds, palette.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+    }
+
+    private Button MakeNavButton(string text, string glyph)
+    {
+        var button = new GlassButton
+        {
+            Text = glyph + "   " + text,
+            BackColor = GlassTheme.Get(_settings.Theme).Chrome,
+            Size = new Size(166, 44),
+            IsFlat = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(12, 0, 0, 0),
+            Font = new Font("Segoe UI", 9.5f),
+            Cursor = Cursors.Hand,
+            Margin = new Padding(0, 3, 0, 3),
+            CornerRadius = 12
+        };
+        GlassTheme.ApplyRoundedRegion(button, 12);
+        return button;
+    }
+
+    private void SetNavState(Button button, bool selected)
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        if (button is GlassButton glass)
+        {
+            glass.FillTop = selected ? palette.Hover : palette.Chrome;
+            glass.FillBottom = selected ? palette.Hover : palette.Chrome;
+            glass.BorderColor = Color.Transparent;
+            glass.HoverTint = palette.Text;
+            glass.Invalidate();
+        }
+        button.ForeColor = selected ? palette.Accent : palette.Text;
+    }
+
+    private Button MakeActionButton(string text, bool primary)
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        return new GlassButton
+        {
+            Text = text,
+            Size = new Size(primary ? 132 : 112, 40),
+            Font = new Font("Segoe UI Semibold", 9.5f),
+            Cursor = Cursors.Hand,
+            CornerRadius = 11,
+            TabStop = false,
+            ForeColor = primary ? Color.White : palette.Text,
+            FillTop = primary ? palette.Accent : palette.Surface,
+            FillBottom = primary ? palette.Accent : palette.Surface,
+            BorderColor = primary ? Color.Transparent : palette.Border,
+            HoverTint = primary ? Color.White : palette.Text,
+            BackColor = palette.Window
+        };
+    }
+
+    private void ApplyPalette()
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        BackColor = palette.Window;
+        ForeColor = palette.Text;
+        _sidebar.BackColor = palette.Chrome;
+        _titleBar.BackColor = palette.Chrome;
+        _titleLabel.ForeColor = palette.Text;
+        _titleClose.BackColor = palette.Chrome;
+        _titleClose.FillTop = palette.Chrome;
+        _titleClose.FillBottom = palette.Chrome;
+        _titleClose.ForeColor = palette.Text;
+        _titleClose.HoverTint = Color.FromArgb(220, 80, 80);
+        _titleClose.BorderColor = Color.Transparent;
+        _titleClose.Invalidate();
+        _main.BackColor = palette.Window;
+        _footer.BackColor = palette.Chrome;
+        _pageHost.BackColor = palette.Window;
+        _version.Text = $"Версия {AppInfo.Version}\r\nСборка {AppInfo.BuildDate}";
+        _version.ForeColor = palette.Muted;
+        _version.BackColor = Color.Transparent;
+        StyleActionButton(_save, true, palette);
+        StyleActionButton(_cancel, false, palette);
+        StyleActionButton(_check, false, palette);
+        if (_preview is not null)
+        {
+            _preview.Theme = _settings.Theme;
+            _preview.Invalidate();
+        }
+        _brand.ForeColor = palette.Accent;
+        _brand.BackColor = Color.Transparent;
+
+        foreach (var button in new[] { _appearanceNav, _privacyNav, _securityNav })
+            SetNavState(button, button == (_page == AppearancePage ? _appearanceNav : _page == PrivacyPage ? _privacyNav : _securityNav));
+
+        foreach (Control control in _pageHost.Controls)
+            ApplyControlPalette(control, palette);
+
+        foreach (var combo in new[] { _theme, _searchEngine, _provider, _protocol })
+        {
+            combo.BackColor = palette.Input;
+            combo.ForeColor = palette.Text;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
+            combo.Invalidate();
+        }
+        _customDohUrl.BackColor = palette.Input;
+        _customDohUrl.ForeColor = palette.Text;
+        _dohToggle.TrackOn = palette.Accent;
+        _dohToggle.TrackOff = palette.Border;
+        _dohToggle.BackColor = palette.Surface;
+        _dohState.ForeColor = palette.Muted;
+        _dohState.BackColor = Color.Transparent;
+        Invalidate(true);
+    }
+
+    private void StyleActionButton(Button button, bool primary, GlassPalette palette)
+    {
+        if (button is not GlassButton glass) return;
+        glass.BackColor = primary ? palette.Window : palette.Chrome;
+        glass.ForeColor = primary ? Color.White : palette.Text;
+        glass.FillTop = primary ? palette.Accent : palette.Surface;
+        glass.FillBottom = primary ? palette.Accent : palette.Surface;
+        glass.BorderColor = primary ? Color.Transparent : palette.Border;
+        glass.HoverTint = primary ? Color.White : palette.Text;
+        glass.Invalidate();
+    }
+
+    private static void ApplyControlPalette(Control control, GlassPalette palette)
+    {
+        if (control is GlassCard card)
+        {
+            card.BackColor = palette.Surface;
+            card.OutsideColor = palette.Window;
+            card.FillTop = palette.Surface;
+            card.FillBottom = palette.Surface;
+            card.BorderColor = palette.Border;
+            card.Invalidate();
+        }
+        else if (control is Label label)
+        {
+            label.ForeColor = Equals(label.Tag, "muted") || label.Text == "ПОЗЖЕ" || label.Text == "ПРЕДПРОСМОТР"
+                ? palette.Muted
+                : palette.Text;
+            if (label.Text == "ПОЗЖЕ")
+            {
+                label.BackColor = palette.Glass;
+                label.ForeColor = palette.Accent;
+            }
+        }
+        else if (control is GlassButton button)
+        {
+            button.BackColor = palette.Surface;
+            button.ForeColor = palette.Text;
+            button.FillTop = palette.Surface;
+            button.FillBottom = palette.Surface;
+            button.BorderColor = palette.Border;
+            button.HoverTint = palette.Text;
+            button.FlatAppearance.BorderColor = palette.Surface;
+            button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.MouseDownBackColor = palette.Hover;
+            button.Invalidate();
+        }
+        else if (control is ThemedComboBox combo)
+        {
+            combo.BackColor = palette.Input;
+            combo.ForeColor = palette.Text;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
+            combo.Invalidate();
+        }
+        else if (control is TextBox textBox)
+        {
+            textBox.BackColor = palette.Input;
+            textBox.ForeColor = palette.Text;
+        }
+        else if (control is ToggleSwitch toggle)
+        {
+            toggle.TrackOn = palette.Accent;
+            toggle.TrackOff = palette.Border;
+            toggle.Knob = Color.White;
+            toggle.BackColor = palette.Surface;
+            toggle.Invalidate();
+        }
+        else if (control is Panel panel && panel.Tag?.ToString() == "settings-page-root")
+        {
+            panel.BackColor = palette.Window;
+        }
+
+        foreach (Control child in control.Controls)
+            ApplyControlPalette(child, palette);
+    }
+
+    private void UpdateDohState()
+    {
+        var enabled = _dohToggle.Checked;
+        _provider.Enabled = enabled;
+        _protocol.Enabled = true;
+        var custom = _provider.SelectedItem?.ToString() == "Свой сервер";
+        _customDohUrl.Enabled = enabled && custom;
+        _check.Enabled = enabled;
+        _checkResult.Text = string.Empty;
+        _dohState.Text = enabled
+            ? "DNS over HTTPS включён. Перезапустите браузер, чтобы применить настройку."
+            : "DNS over HTTPS выключен. Используется системный DNS.";
+    }
+
+    /// <summary>Sends a real DNS question to the chosen resolver and shows what came back.</summary>
+    private async Task CheckConnectionAsync()
+    {
+        _check.Enabled = false;
+        _checkResult.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
+        _checkResult.Text = "Проверяю…";
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, BuildCheckUrl());
+            request.Headers.TryAddWithoutValidation("Accept", "application/dns-json");
+            using var response = await client.SendAsync(request);
+            var palette = GlassTheme.Get(_settings.Theme);
+            if (response.IsSuccessStatusCode)
+            {
+                _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
+                _checkResult.Text = $"Ответ получен ({(int)response.StatusCode}).";
+            }
+            else
+            {
+                _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
+                _checkResult.Text = $"Сервер ответил {(int)response.StatusCode}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
+            _checkResult.Text = "Нет ответа: " + ex.Message;
+        }
+        finally
+        {
+            _check.Enabled = _dohToggle.Checked;
+        }
+    }
+
+    private string BuildCheckUrl()
+    {
+        var provider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
+        const string question = "name=example.com&type=A";
+        return provider switch
+        {
+            "Google" => "https://dns.google/resolve?" + question,
+            "Quad9" => "https://dns.quad9.net/dns-query?" + question,
+            "Свой сервер" => _customDohUrl.Text.Trim().Replace("{?dns}", string.Empty).TrimEnd('?') +
+                             (_customDohUrl.Text.Contains('?') ? "&" : "?") + question,
+            _ => "https://cloudflare-dns.com/dns-query?" + question,
+        };
+    }
+
+    private void SaveSettings()
+    {
+        _settings.Theme = _theme.SelectedItem?.ToString() ?? _settings.Theme;
+        _settings.DohEnabled = _dohToggle.Checked;
+        _settings.DohProvider = _provider.SelectedItem?.ToString() == "Свой сервер"
+            ? "Custom"
+            : _provider.SelectedItem?.ToString() ?? "Cloudflare";
+        _settings.CustomDohUrl = _customDohUrl.Text.Trim();
+        _settings.DefaultProtocol = _protocol.SelectedItem?.ToString() == "HTTP" ? "http" : "https";
+        _settings.SearchEngine = _searchEngine.SelectedIndex == 1 ? "LocalIndex" : "Yandex";
+
+        if (_settings.DohEnabled && _settings.DohProvider == "Custom" && !IsValidCustomDohUrl(_settings.CustomDohUrl))
+        {
+            MessageBox.Show(this,
+                "Укажи адрес DNS over HTTPS по HTTPS. Например: https://dns.google/dns-query{?dns}. Адрес обычного сайта не подойдёт.",
+                "Некорректный адрес DNS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            _settings.Save();
+            _saved = true;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось сохранить настройки.\n\n" + ex.Message,
+                "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static bool IsValidCustomDohUrl(string value)
+    {
+        if (!Uri.TryCreate(value.Replace("{?dns}", ""), UriKind.Absolute, out var uri))
+            return false;
+        return uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(uri.Host);
+    }
+}
+
+internal sealed class GlassCard : Panel
+{
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int Radius { get; set; } = 20;
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color FillTop { get; set; } = Color.FromArgb(45, 48, 65);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color FillBottom { get; set; } = Color.FromArgb(31, 33, 46);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color BorderColor { get; set; } = Color.FromArgb(85, 87, 109);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color OutsideColor { get; set; } = Color.FromArgb(22, 24, 33);
+
+    public GlassCard()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        BackColor = SystemColors.Control;
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (Width < 2 || Height < 2) return;
+        e.Graphics.Clear(OutsideColor);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+        using var path = CreatePath(bounds, Radius);
+        using var brush = new LinearGradientBrush(bounds, FillTop, FillBottom, LinearGradientMode.Vertical);
+        e.Graphics.FillPath(brush, path);
+        using var gloss = new Pen(Color.FromArgb(34, 255, 255, 255));
+        e.Graphics.DrawLine(gloss, 22, 1, Math.Max(22, Width - 22), 1);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Width < 2 || Height < 2) return;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        using var path = CreatePath(new Rectangle(0, 0, Width - 1, Height - 1), Radius);
+        using var pen = new Pen(BorderColor);
+        e.Graphics.DrawPath(pen, path);
+    }
+
+    private static GraphicsPath CreatePath(Rectangle bounds, int radius)
+    {
+        var d = Math.Max(4, Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height)));
+        var path = new GraphicsPath();
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
 }
