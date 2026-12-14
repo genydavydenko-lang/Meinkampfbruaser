@@ -33,8 +33,8 @@ button:disabled{opacity:.35;cursor:default}.spacer{flex:1}
 .tab-title{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tab-url{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tab-group{font-size:10px;color:var(--muted);margin-top:auto;letter-spacing:.04em}
-.close{position:absolute;right:8px;top:7px;width:25px;height:25px;padding:0;border-radius:8px;opacity:0;display:grid;place-items:center}
-.tab-card:hover .close,.tab-card.selected .close{opacity:1}
+.close{position:absolute;right:8px;top:7px;width:25px;height:25px;padding:0;border-radius:8px;opacity:0;pointer-events:none;display:grid;place-items:center}
+.tab-card:hover .close,.tab-card.selected .close{opacity:1;pointer-events:auto}
 #selection{position:absolute;display:none;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 17%,transparent);pointer-events:none;z-index:100}
 #empty{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);font-size:14px;pointer-events:none}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:9px 14px;border:1px solid var(--stroke);border-radius:11px;background:var(--glass);color:var(--muted);opacity:0;transition:.2s;pointer-events:none}
@@ -42,7 +42,7 @@ button:disabled{opacity:.35;cursor:default}.spacer{flex:1}
 <body data-theme="__THEME__">
 <header>
  <button id="home">← Главная</button>
- <div><h1>Первичный бульон</h1><div class="sub">Рабочее пространство открытых вкладок</div></div>
+ <div><h1>Первичный бульон</h1><div class="sub">Зажми левую кнопку на пустом поле и протяни рамку, чтобы выделить вкладки</div></div>
  <div class="spacer"></div>
  <span id="counter" class="sub">0 вкладок</span>
  <button id="close-selected" disabled>Закрыть выбранные</button>
@@ -69,7 +69,7 @@ function render(){
   top.append(favicon,title);
   const url=document.createElement('div');url.className='tab-url';url.textContent=safeText(tab.url||'Внутренняя страница');
   const group=document.createElement('div');group.className='tab-group';group.textContent=safeText(tab.group||'Вкладки');
-  const close=document.createElement('button');close.className='close';close.type='button';close.textContent='×';close.title='Закрыть вкладку';
+  const close=document.createElement('button');close.className='close';close.type='button';close.textContent='×';close.title='Закрыть вкладку';close.setAttribute('aria-label','Закрыть вкладку');
   close.addEventListener('pointerdown',e=>e.stopPropagation());
   close.addEventListener('click',e=>{e.stopPropagation();post('workspace:close:'+tab.id)});
   el.append(top,url,group,close);
