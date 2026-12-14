@@ -102,7 +102,7 @@ public bool IsHighlighted { get; set; }
     }
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
-    private readonly FlowLayoutPanel _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
+    private readonly BrowserTabStrip _tabStrip = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.FromArgb(25, 27, 33), Padding = new Padding(5, 5, 0, 0) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
@@ -648,6 +648,30 @@ input::placeholder{color:var(--muted)}
   <div class="tiles" id="tiles"></div>
 </main>
 <script>
+let pointerTargetX = window.innerWidth * .5, pointerTargetY = window.innerHeight * .45;
+let pointerX = pointerTargetX, pointerY = pointerTargetY, pointerFrame = 0;
+function animatePointerGlow() {
+  pointerX += (pointerTargetX - pointerX) * .16;
+  pointerY += (pointerTargetY - pointerY) * .16;
+  document.documentElement.style.setProperty('--pointer-x', pointerX + 'px');
+  document.documentElement.style.setProperty('--pointer-y', pointerY + 'px');
+  if (Math.abs(pointerTargetX - pointerX) + Math.abs(pointerTargetY - pointerY) > 0.8)
+    pointerFrame = requestAnimationFrame(animatePointerGlow);
+  else pointerFrame = 0;
+}
+window.addEventListener('pointermove', e => {
+  pointerTargetX = e.clientX; pointerTargetY = e.clientY;
+  if (!pointerFrame) pointerFrame = requestAnimationFrame(animatePointerGlow);
+}, { passive: true });
+window.addEventListener('pointerdown', e => {
+  const wave = document.createElement('span');
+  wave.className = 'click-wave';
+  wave.style.left = e.clientX + 'px';
+  wave.style.top = e.clientY + 'px';
+  document.body.appendChild(wave);
+  wave.addEventListener('animationend', () => wave.remove(), { once: true });
+}, { passive: true });
+
 const links = __QUICKLINKS__;
 const grid = document.getElementById('tiles');
 let drag = null, startX = 0, startY = 0, active = false, moved = false;
