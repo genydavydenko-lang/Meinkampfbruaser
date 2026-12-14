@@ -26,6 +26,8 @@ public sealed class MainForm : Form
     private readonly Button _forward = MakeButton("›", "Вперёд");
     private readonly Button _reload = MakeButton("⟳", "Обновить");
     private readonly Button _home = MakeButton("⌂", "Новая вкладка");
+    private readonly Button _themeToggle = MakeButton("☀", "Переключить светлую или тёмную тему");
+    private readonly GlassPanel _addressFrame = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = new Padding(14, 8, 14, 7) };
     private readonly Button _newTab = MakeButton("+", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("×", "Закрыть все вкладки");
     private readonly Button _minimize = MakeButton("—", "Свернуть");
@@ -39,6 +41,7 @@ public sealed class MainForm : Form
 
     private static Task<CoreWebView2Environment>? _environmentTask;
     private bool _changingAddress;
+    private bool _isLightTheme;
     private const int WmNcHitTest = 0x84;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
 
@@ -64,6 +67,7 @@ public sealed class MainForm : Form
         _forward.Click += (_, _) => NavigateHistory(1);
         _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
         _home.Click += (_, _) => GoHome();
+        _themeToggle.Click += (_, _) => ToggleTheme();
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -93,14 +97,14 @@ public sealed class MainForm : Form
             control.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
         }
 
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 174, WrapContents = false, Padding = new Padding(0), BackColor = Color.Transparent };
-        nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home });
-        var addressFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(37, 41, 51), Padding = new Padding(12, 8, 12, 6) };
-        addressFrame.Region = RoundedButton.CreateRoundedRegion(14, addressFrame.Width, addressFrame.Height);
-        addressFrame.Resize += (_, _) => addressFrame.Region = RoundedButton.CreateRoundedRegion(14, addressFrame.Width, addressFrame.Height);
-        addressFrame.Controls.Add(_address);
-        _addressBar.Controls.Add(addressFrame);
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 218, WrapContents = false, Padding = new Padding(4, 0, 4, 0), BackColor = Color.Transparent };
+        nav.Controls.AddRange(new Control[] { _back, _forward, _reload, _home, _themeToggle });
+        _addressFrame.Controls.Add(_address);
+        _addressBar.Controls.Add(_addressFrame);
         _addressBar.Controls.Add(nav);
+        _addressFrame.Region = RoundedButton.CreateRoundedRegion(20, Math.Max(2, _addressFrame.Width), Math.Max(2, _addressFrame.Height));
+        _addressFrame.Resize += (_, _) => _addressFrame.Region = RoundedButton.CreateRoundedRegion(20, _addressFrame.Width, _addressFrame.Height);
+        ApplyChromeTheme();
     }
 
     private static Button MakeButton(string text, string tooltip)
@@ -127,6 +131,37 @@ public sealed class MainForm : Form
         {
             using var brush = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, StartColor, EndColor, 0f);
             e.Graphics.FillRectangle(brush, ClientRectangle);
+        }
+    }
+
+    private sealed class GlassPanel : Panel
+    {
+        public bool LightTheme { get; set; }
+
+        public GlassPanel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (ClientRectangle.Width < 2 || ClientRectangle.Height < 2) return;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var bounds = ClientRectangle;
+            bounds.Inflate(-1, -1);
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            var d = 38;
+            path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            var start = LightTheme ? Color.FromArgb(224, 255, 255, 255) : Color.FromArgb(100, 255, 255, 255);
+            var end = LightTheme ? Color.FromArgb(174, 241, 245, 255) : Color.FromArgb(62, 167, 151, 218);
+            using var brush = new System.Drawing.Drawing2D.LinearGradientBrush(bounds, start, end, 35f);
+            e.Graphics.FillPath(brush, path);
+            using var pen = new Pen(LightTheme ? Color.FromArgb(180, 255, 255, 255) : Color.FromArgb(92, 224, 211, 255), 1f);
+            e.Graphics.DrawPath(pen, path);
         }
     }
 
@@ -218,6 +253,50 @@ public sealed class MainForm : Form
         base.WndProc(ref m);
     }
 
+    private void ToggleTheme()
+    {
+        _isLightTheme = !_isLightTheme;
+        ApplyChromeTheme();
+        if (_active?.View.CoreWebView2 is { } core)
+        {
+            var theme = _isLightTheme ? "light" : "dark";
+            _ = core.ExecuteScriptAsync($"document.documentElement.dataset.theme='{theme}'");
+        }
+    }
+
+    private void ApplyChromeTheme()
+    {
+        var light = _isLightTheme;
+        _topBar.StartColor = light ? Color.FromArgb(246, 248, 253) : Color.FromArgb(39, 37, 54);
+        _topBar.EndColor = light ? Color.FromArgb(226, 232, 244) : Color.FromArgb(19, 21, 32);
+        _addressBar.StartColor = light ? Color.FromArgb(238, 242, 250) : Color.FromArgb(32, 31, 46);
+        _addressBar.EndColor = light ? Color.FromArgb(222, 229, 242) : Color.FromArgb(20, 22, 33);
+        _topBar.Invalidate();
+        _addressBar.Invalidate();
+        _tabStrip.BackColor = Color.Transparent;
+        _content.BackColor = light ? Color.FromArgb(246, 248, 252) : Color.FromArgb(14, 15, 23);
+        _address.BackColor = light ? Color.FromArgb(239, 243, 250) : Color.FromArgb(39, 38, 54);
+        _address.ForeColor = light ? Color.FromArgb(39, 43, 58) : Color.FromArgb(244, 241, 255);
+        _addressFrame.LightTheme = light;
+        _appMark.ForeColor = light ? Color.FromArgb(105, 88, 190) : Color.FromArgb(194, 169, 255);
+        _themeToggle.Text = light ? "☾" : "☀";
+        _themeToggle.AccessibleDescription = light ? "Включить тёмную тему" : "Включить светлую тему";
+
+        foreach (var control in new Control[] { _back, _forward, _reload, _home, _themeToggle, _newTab, _closeAll, _minimize, _maximize, _closeWindow })
+        {
+            if (control is RoundedButton button)
+            {
+                button.GradientStart = light ? Color.FromArgb(255, 255, 255) : Color.FromArgb(67, 61, 88);
+                button.GradientEnd = light ? Color.FromArgb(229, 235, 246) : Color.FromArgb(39, 39, 58);
+                button.ForeColor = light ? Color.FromArgb(53, 56, 75) : Color.FromArgb(244, 240, 255);
+                button.Invalidate();
+            }
+        }
+
+        foreach (var tab in _tabs)
+            StyleTab(tab, tab == _active);
+    }
+
     private void ToggleMaximize()
     {
         WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
@@ -228,7 +307,7 @@ public sealed class MainForm : Form
     {
         CrashLogger.Info("Tabs", $"Creating tab. Existing tabs: {_tabs.Count}.");
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 20, 25), Visible = false };
-        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _isLightTheme ? Color.FromArgb(235, 239, 248) : Color.FromArgb(31, 30, 45), ForeColor = _isLightTheme ? Color.FromArgb(57, 61, 78) : Color.FromArgb(224, 220, 241), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         var tab = new BrowserTab { View = view, Button = tabButton };
@@ -304,47 +383,76 @@ public sealed class MainForm : Form
 
     private const string StartPageHtml = """
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Поиск</title>
+<title>Новая вкладка</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;height:100%}
-body{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#29243e 0,#171923 48%,#111319 100%);color:#f1eff8;font:16px 'Segoe UI',sans-serif}
-main{width:min(720px,88vw);margin-top:-7vh;text-align:center}
-.mark{font-size:30px;color:#b59aff;margin-bottom:20px;text-shadow:0 0 28px #a98bff66}
-h1{font-size:36px;font-weight:600;letter-spacing:.3px;margin:0 0 34px}
-form{height:62px;border:1px solid #444052;border-radius:19px;background:linear-gradient(135deg,#292b39,#222430);display:flex;align-items:center;padding:0 19px;box-shadow:0 14px 44px #0006;transition:border-color .18s,box-shadow .18s}
-form:focus-within{border-color:#a98bff;box-shadow:0 0 0 3px #a98bff25,0 14px 44px #0006}
-form span{color:#aaa2bd;font-size:23px;margin-right:13px}
-input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:17px 'Segoe UI',sans-serif}
-input::placeholder{color:#9293a3}
-button{border:0;border-radius:13px;padding:11px 20px;margin-left:12px;background:linear-gradient(135deg,#b59aff,#8069d7);color:#171321;font:600 15px 'Segoe UI',sans-serif;cursor:pointer;box-shadow:0 5px 22px #8d75e544}
-button:hover{filter:brightness(1.09);transform:translateY(-1px)}
-.hint{color:#898b9a;font-size:13px;margin-top:18px}
-@media(max-width:560px){h1{font-size:28px}form{padding:0 12px}button{padding:10px 13px}}
+:root{color-scheme:dark;--text:#f7f5ff;--muted:#aaa8bd;--surface:rgba(35,34,53,.54);--surface-strong:rgba(43,41,64,.72);--line:rgba(255,255,255,.15);--field:rgba(14,15,26,.42);--accent:#b9a2ff;--accent2:#7b8cff;--shadow:0 28px 90px rgba(0,0,0,.32)}
+:root[data-theme="light"]{color-scheme:light;--text:#292d42;--muted:#737b91;--surface:rgba(255,255,255,.58);--surface-strong:rgba(255,255,255,.78);--line:rgba(255,255,255,.78);--field:rgba(255,255,255,.64);--accent:#7764d7;--accent2:#5c9de9;--shadow:0 28px 90px rgba(68,81,120,.16)}
+html,body{margin:0;min-height:100%;height:100%;font-family:'Segoe UI',sans-serif}
+body{min-height:100vh;overflow:hidden;color:var(--text);background:linear-gradient(135deg,#111522,#19172b 48%,#101b29);transition:background .45s,color .35s}
+:root[data-theme="light"] body{background:linear-gradient(135deg,#edf2fb,#e9e9f8 48%,#e5f2f5)}
+.ambient{position:fixed;inset:-18%;pointer-events:none;overflow:hidden;filter:saturate(115%)}
+.orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.48;transform:translate3d(calc(var(--px,0)*1px),calc(var(--py,0)*1px),0);transition:transform .28s ease-out}
+.orb.one{top:0;left:8%;background:radial-gradient(circle,#8c68df 0,rgba(107,83,194,.38) 42%,transparent 72%)}
+.orb.two{right:4%;top:20%;background:radial-gradient(circle,#398ec5 0,rgba(62,123,181,.25) 44%,transparent 72%);transform:translate3d(calc(var(--px,0)*-.7px),calc(var(--py,0)*-.7px),0)}
+.orb.three{left:28%;bottom:-30%;background:radial-gradient(circle,#b26dc4 0,rgba(160,93,183,.2) 45%,transparent 72%);transform:translate3d(calc(var(--px,0)*.45px),calc(var(--py,0)*.45px),0)}
+:root[data-theme="light"] .orb{opacity:.34}
+.grain{position:fixed;inset:0;pointer-events:none;opacity:.13;background-image:radial-gradient(rgba(255,255,255,.6) .55px,transparent .7px);background-size:5px 5px;mask-image:linear-gradient(to bottom,black,transparent 90%)}
+.top-actions{position:fixed;top:26px;right:30px;z-index:3;display:flex;gap:10px}
+.glass-button{border:1px solid var(--line);border-radius:16px;background:var(--surface);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);color:var(--text);box-shadow:0 8px 26px rgba(0,0,0,.1);cursor:pointer;transition:transform .2s,border-color .2s,background .2s}
+.glass-button:hover{transform:translateY(-2px);border-color:var(--accent)}
+.theme{width:46px;height:46px;font-size:19px}
+main{position:relative;z-index:2;width:min(760px,90vw);margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px 0 70px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:20px;color:var(--accent);font-size:13px;font-weight:650;letter-spacing:3px;text-transform:uppercase}
+.brand-mark{width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--line);border-radius:15px;background:var(--surface);backdrop-filter:blur(18px);font-size:21px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+h1{font-size:clamp(38px,6vw,58px);line-height:1.05;letter-spacing:-1.8px;font-weight:650;margin:0;text-align:center}
+.subtitle{margin:15px 0 34px;color:var(--muted);font-size:15px;text-align:center}
+.search-card{width:100%;padding:13px;border:1px solid var(--line);border-radius:28px;background:var(--surface);backdrop-filter:blur(30px) saturate(155%);-webkit-backdrop-filter:blur(30px) saturate(155%);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.search-card:before{content:"";position:absolute;inset:0 12% auto;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent)}
+form{height:62px;display:flex;align-items:center;gap:12px;padding:0 8px 0 18px;border:1px solid var(--line);border-radius:19px;background:var(--field);transition:border-color .2s,box-shadow .2s}
+form:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent)}
+.search-icon{font-size:22px;color:var(--muted)}
+input{min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--text);font:16px 'Segoe UI',sans-serif}
+input::placeholder{color:var(--muted)}
+.submit{height:46px;padding:0 23px;border:0;border-radius:14px;background:linear-gradient(120deg,var(--accent),var(--accent2));color:#17162a;font:650 14px 'Segoe UI',sans-serif;box-shadow:0 7px 22px color-mix(in srgb,var(--accent) 28%,transparent);cursor:pointer;transition:transform .2s,filter .2s}
+.submit:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.meta{display:flex;justify-content:space-between;gap:12px;margin:15px 5px 1px;color:var(--muted);font-size:12px}
+.key{padding:3px 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface-strong);color:var(--text)}
+.footer{position:fixed;bottom:22px;left:0;right:0;text-align:center;color:var(--muted);font-size:12px;letter-spacing:.2px}
+@media(max-width:560px){.top-actions{top:16px;right:16px}main{width:92vw;padding-top:90px}.search-card{padding:9px;border-radius:23px}form{height:58px;padding-left:13px;gap:8px}.submit{padding:0 15px}.meta{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}.orb{transform:none!important}}
 </style>
 </head>
 <body>
+<div class="ambient" aria-hidden="true"><div class="orb one"></div><div class="orb two"></div><div class="orb three"></div></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="top-actions"><button class="glass-button theme" id="theme" type="button" aria-label="Переключить тему">☾</button></div>
 <main>
-<div class="mark">✧</div>
-<h1>Поиск рядом</h1>
-<form id="searchForm">
-<span>⌕</span>
-<input id="query" autofocus autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта">
-<button type="submit">Найти</button>
-</form>
-<div class="hint">Введите адрес сайта или поисковый запрос</div>
+  <div class="brand"><span class="brand-mark">◈</span><span>Browser experience</span></div>
+  <h1>Поиск рядом</h1>
+  <p class="subtitle">Ваше пространство для новых открытий.</p>
+  <section class="search-card">
+    <form id="searchForm">
+      <span class="search-icon">⌕</span>
+      <input id="query" autofocus autocomplete="off" spellcheck="false" aria-label="Поисковый запрос или адрес сайта" placeholder="Поиск или адрес сайта">
+      <button class="submit" type="submit">Найти <span aria-hidden="true">↗</span></button>
+    </form>
+    <div class="meta"><span>Введите адрес сайта или поисковый запрос</span><span><kbd class="key">Enter</kbd> для поиска</span></div>
+  </section>
 </main>
+<div class="footer">Чистый интерфейс. Ничего лишнего.</div>
 <script>
-document.getElementById('searchForm').addEventListener('submit',event=>{
-  event.preventDefault();
-  const query=document.getElementById('query').value.trim();
-  if(query && window.chrome && window.chrome.webview)
-    window.chrome.webview.postMessage('search:'+query);
-});
+const root=document.documentElement;
+const themeButton=document.getElementById('theme');
+function setTheme(theme,notify){root.dataset.theme=theme;themeButton.textContent=theme==='light'?'☼':'☾';if(notify&&window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('theme:toggle')}
+themeButton.addEventListener('click',()=>setTheme(root.dataset.theme==='light'?'dark':'light',true));
+document.getElementById('searchForm').addEventListener('submit',event=>{event.preventDefault();const query=document.getElementById('query').value.trim();if(query&&window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('search:'+query)});
+let frame=0,lastX=0,lastY=0;
+window.addEventListener('pointermove',event=>{lastX=(event.clientX-innerWidth/2)/innerWidth*24;lastY=(event.clientY-innerHeight/2)/innerHeight*24;if(!frame)frame=requestAnimationFrame(()=>{root.style.setProperty('--px',lastX.toFixed(2));root.style.setProperty('--py',lastY.toFixed(2));frame=0})},{passive:true});
 </script>
 </body>
 </html>
@@ -376,8 +484,11 @@ document.getElementById('searchForm').addEventListener('submit',event=>{
     {
         highlighted = highlighted || tab == _active;
         tab.Button.FlatAppearance.BorderSize = highlighted ? 1 : 0;
-        tab.Button.FlatAppearance.BorderColor = Color.FromArgb(105, 91, 139);
-        tab.Button.BackColor = highlighted ? Color.FromArgb(43, 40, 54) : Color.FromArgb(25, 27, 33);
+        tab.Button.FlatAppearance.BorderColor = _isLightTheme ? Color.FromArgb(155, 143, 205) : Color.FromArgb(135, 116, 190);
+        tab.Button.BackColor = _isLightTheme
+            ? (highlighted ? Color.FromArgb(255, 255, 255) : Color.FromArgb(232, 237, 247))
+            : (highlighted ? Color.FromArgb(62, 56, 82) : Color.FromArgb(29, 29, 43));
+        tab.Button.ForeColor = _isLightTheme ? Color.FromArgb(49, 53, 70) : Color.FromArgb(229, 225, 243);
         UpdateTabLabel(tab);
     }
 
@@ -448,6 +559,11 @@ document.getElementById('searchForm').addEventListener('submit',event=>{
             return;
         }
 
+        if (message == "theme:toggle")
+        {
+            ToggleTheme();
+            return;
+        }
         const string prefix = "search:";
         if (message is null || !message.StartsWith(prefix, StringComparison.Ordinal)) return;
         var query = message[prefix.Length..].Trim();
