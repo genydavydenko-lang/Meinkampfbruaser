@@ -330,9 +330,30 @@ internal sealed class SettingsForm : Form
         input.ForeColor = palette.Text;
         input.Font = new Font("Segoe UI", 9.5f);
         if (input is ComboBox combo)
+        {
             combo.FlatStyle = FlatStyle.Flat;
+            combo.DrawMode = DrawMode.OwnerDrawFixed;
+            combo.ItemHeight = 27;
+            combo.DrawItem -= DrawComboItem;
+            combo.DrawItem += DrawComboItem;
+        }
         if (input is TextBox textBox)
+        {
             textBox.BorderStyle = BorderStyle.FixedSingle;
+        }
+    }
+
+    private void DrawComboItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ComboBox combo || e.Index < 0) return;
+        var palette = GlassTheme.Get(_settings.Theme);
+        var fill = (e.State & DrawItemState.Selected) != 0 ? palette.Hover : palette.Input;
+        using (var brush = new SolidBrush(fill))
+            e.Graphics.FillRectangle(brush, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, combo.Items[e.Index]?.ToString() ?? string.Empty,
+            combo.Font, e.Bounds, palette.Text,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        e.DrawFocusRectangle();
     }
 
     private Button MakeNavButton(string text, string glyph)
