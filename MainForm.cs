@@ -36,7 +36,7 @@ public sealed class MainForm : Form
     private readonly Button _minimize = MakeButton("—", "Свернуть");
     private readonly Button _maximize = MakeButton("□", "Развернуть");
     private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
-    private readonly Label _appMark = new() { Text = "P", AccessibleName = "PacketStauzer", ForeColor = Color.FromArgb(180, 155, 255), Font = new Font("Segoe UI", 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Width = 36, Dock = DockStyle.Left };
+    private readonly PictureBox _appMark = new() { AccessibleName = "PacketStauzer", SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(36, 36), Padding = new Padding(3), Width = 42, Dock = DockStyle.Left };
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
     private BrowserTab? _active;
@@ -206,9 +206,10 @@ public sealed class MainForm : Form
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) =>
             {
-                tab.IsStartPage = false;
-                tab.Url = e.Uri;
-                if (_active == tab) SetAddress(e.Uri);
+                var isInternalStartPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase);
+                tab.IsStartPage = isInternalStartPage;
+                tab.Url = isInternalStartPage ? string.Empty : e.Uri;
+                if (_active == tab) SetAddress(tab.Url);
             };
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
@@ -229,7 +230,11 @@ public sealed class MainForm : Form
                 }
                 catch { }
             };
-            core.NavigationCompleted += (_, _) => { if (_active == tab) UpdateNavigationButtons(); };
+            core.NavigationCompleted += (_, _) =>
+            {
+                if (_active == tab) UpdateNavigationButtons();
+                if (tab.IsStartPage) ApplyStartPageTheme(tab);
+            };
             if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(tab, core);
             else
@@ -247,8 +252,15 @@ public sealed class MainForm : Form
         core.NavigateToString(BuildStartPageHtml());
     }
 
-    private string BuildStartPageHtml() =>
-        StartPageHtml.Replace("__THEME__", GlassTheme.IsDark(_settings.Theme) ? "dark" : "light");
+    private string BuildStartPageHtml()
+    {
+        var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "app-logo.png");
+        var logoMarkup = File.Exists(logoPath)
+            ? $"<img class=\"mark\" alt=\"PacketStauzer\" src=\"data:image/png;base64,{Convert.ToBase64String(File.ReadAllBytes(logoPath))}\">"
+            : "<div class=\"mark mark-fallback\">P</div>";
+        return StartPageHtml.Replace("__THEME__", theme).Replace("__BRAND_MARK__", logoMarkup);
+    }
 
     private const string StartPageHtml = """
 <!doctype html>
@@ -271,7 +283,7 @@ body[data-theme="light"]{--bg:#f4f6fb;--text:#252b3a;--muted:#747e91;--glass:rgb
 .orb.c{width:24vw;height:24vw;left:42%;bottom:4%;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.18}
 main{position:relative;width:min(760px,88vw);margin-top:-5vh;text-align:center;padding:20px}
 .brand{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:26px}
-.mark{width:42px;height:42px;border-radius:15px;display:grid;place-items:center;font-size:23px;color:var(--accent);background:var(--glass2);border:1px solid var(--stroke);box-shadow:0 10px 32px var(--shadow)}
+.mark{width:42px;height:42px;object-fit:contain;padding:4px;border-radius:14px;background:var(--glass2);border:1px solid var(--stroke);box-shadow:0 10px 32px var(--shadow)}.mark-fallback{display:grid;place-items:center;font-size:23px;font-weight:700;color:var(--accent)}
 .brand-name{font-size:13px;letter-spacing:.22em;text-transform:uppercase;font-weight:650;color:var(--muted)}
 h1{font-size:clamp(30px,4vw,43px);font-weight:620;letter-spacing:-.045em;margin:0 0 12px}
 .sub{font-size:14px;color:var(--muted);margin:0 0 30px}
@@ -291,7 +303,7 @@ input::placeholder{color:var(--muted)}
 <body data-theme="__THEME__">
 <div class="ambient"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
 <main>
-  <div class="brand"><div class="mark">◈</div><div class="brand-name">Your browser</div></div>
+  <div class="brand">__BRAND_MARK__<div class="brand-name">PACKETSTAUZER</div></div>
   <h1>Новая вкладка</h1>
   <p class="sub">Всё нужное начинается с одного запроса.</p>
   <div class="glass">
@@ -402,27 +414,28 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         _address.ForeColor = palette.Text;
         _content.BackColor = palette.Page;
         _windowButtons.BackColor = palette.Chrome;
-        _appMark.ForeColor = palette.Accent;
+        _appMark.Image = IconAssets.GetLogo();
         _nav.BackColor = Color.Transparent;
         _addressFrame.Padding = new Padding(15, 8, 15, 8);
         _addressFrame.Invalidate();
 
-        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton })
+        ApplyButtonIcon(_back, "nav-back", "‹");
+        ApplyButtonIcon(_forward, "nav-forward", "›");
+        ApplyButtonIcon(_reload, "nav-reload", "⟳");
+        ApplyButtonIcon(_home, "nav-home", "⌂");
+        ApplyButtonIcon(_settingsButton, "action-settings", "⚙");
+        ApplyButtonIcon(_newTab, "action-new-tab", "+");
+        ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
+        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _newTab, _closeAll })
         {
             button.BackColor = palette.Glass;
             button.ForeColor = palette.Text;
             button.FlatAppearance.MouseOverBackColor = palette.Hover;
             button.FlatAppearance.BorderSize = 0;
         }
-
-        foreach (var button in new[] { _newTab, _closeAll })
-        {
-            button.BackColor = palette.Glass;
-            button.ForeColor = palette.Text;
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.BorderSize = 0;
-        }
-
+        ApplyButtonIcon(_minimize, "window-minimize", "—");
+        ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□");
+        ApplyButtonIcon(_closeWindow, "window-close", "×");
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
             button.BackColor = palette.Chrome;
@@ -434,12 +447,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         {
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
-            if (tab.IsStartPage && tab.View.CoreWebView2 is { } startPageCore)
-            {
-                var pageTheme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
-                _ = startPageCore.ExecuteScriptAsync(
-                    $"document.body.dataset.theme='{pageTheme}';document.documentElement.style.colorScheme='{pageTheme}';");
-            }
+            if (tab.IsStartPage) ApplyStartPageTheme(tab);
         }
 
         _topBar.Invalidate();
@@ -448,6 +456,21 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         _content.Invalidate();
     }
 
+    private void ApplyButtonIcon(Button button, string assetName, string fallback)
+    {
+        button.Image = IconAssets.Get(assetName, _settings.Theme);
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
+        button.Text = button.Image is null ? fallback : string.Empty;
+    }
+
+    private void ApplyStartPageTheme(BrowserTab tab)
+    {
+        if (tab.View.IsDisposed || tab.View.CoreWebView2 is not { } core) return;
+        var pageTheme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
+        _ = core.ExecuteScriptAsync(
+            $"document.body.dataset.theme='{pageTheme}';document.documentElement.style.colorScheme='{pageTheme}';");
+    }
     private void AddressKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyCode != Keys.Enter) return;
