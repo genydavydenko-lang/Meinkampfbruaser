@@ -607,8 +607,19 @@ public bool IsHighlighted { get; set; }
             core.ServerCertificateErrorDetected += (_, e) => OnCertificateError(tab, e);
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
-            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
-            core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
+            core.SourceChanged += (_, _) =>
+            {
+                tab.Url = tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace ? string.Empty : core.Source;
+                if (_active == tab) SetAddress(tab.Url);
+                else RefreshVisibleWorkspace(tab);
+                ScheduleSessionSave();
+            };
+            core.DocumentTitleChanged += (_, _) =>
+            {
+                tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle;
+                UpdateTabLabel(tab);
+                RefreshVisibleWorkspace(tab);
+            };
             core.FaviconChanged += async (_, _) =>
             {
                 try
@@ -650,6 +661,15 @@ public bool IsHighlighted { get; set; }
         tab.IsWorkspace = false;
         tab.IsStartPage = true;
         core.NavigateToString(BuildStartPageHtml());
+    }
+
+    private void RefreshVisibleWorkspace(BrowserTab changedTab)
+    {
+        if (_active is not { IsWorkspace: true } workspace || workspace == changedTab ||
+            workspace.View.IsDisposed || workspace.View.CoreWebView2 is not { } workspaceCore)
+            return;
+
+        ShowWorkspacePage(workspace, workspaceCore);
     }
 
     private void ShowWorkspacePage(BrowserTab tab, CoreWebView2 core)
