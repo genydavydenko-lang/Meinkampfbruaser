@@ -25,6 +25,9 @@ internal sealed class SettingsForm : Form
     private readonly Label _dohState = new() { AutoSize = true };
     private readonly Button _save;
     private readonly Button _cancel;
+    private GlassCard? _previewCard;
+    private GlassCard? _previewBar;
+    private GlassCard? _previewField;
     private string _page = "appearance";
     private bool _saved;
 
@@ -150,30 +153,50 @@ internal sealed class SettingsForm : Form
         _theme.SetBounds(24, 102, 280, 40);
         card.Controls.Add(_theme);
 
-        var preview = new Panel
+        var palette = GlassTheme.Get(_settings.Theme);
+        _previewCard = new GlassCard
         {
-            Location = new Point(376, 54),
-            Size = new Size(280, 136),
-            BackColor = GlassTheme.Get(_settings.Theme).Glass,
-            Tag = "preserve-palette"
+            Location = new Point(376, 45),
+            Size = new Size(280, 146),
+            Radius = 18,
+            BackColor = palette.Window,
+            FillTop = palette.Glass,
+            FillBottom = palette.Surface,
+            BorderColor = palette.Border
         };
-        card.Controls.Add(preview);
+        card.Controls.Add(_previewCard);
         var previewTitle = new Label
         {
             Text = "ПРЕДПРОСМОТР",
             AutoSize = true,
-            Location = new Point(18, 16),
+            Location = new Point(18, 14),
             Font = new Font("Segoe UI Semibold", 8.5f),
-            ForeColor = GlassTheme.Get(_settings.Theme).Muted,
+            ForeColor = palette.Muted,
             BackColor = Color.Transparent
         };
-        preview.Controls.Add(previewTitle);
-        var previewBar = new Panel { Location = new Point(18, 46), Size = new Size(244, 28), BackColor = GlassTheme.Get(_settings.Theme).Input, Tag = "preserve-palette" };
-        GlassTheme.ApplyRoundedRegion(previewBar, 10);
-        preview.Controls.Add(previewBar);
-        var previewField = new Panel { Location = new Point(18, 84), Size = new Size(244, 32), BackColor = GlassTheme.Get(_settings.Theme).Surface, Tag = "preserve-palette" };
-        GlassTheme.ApplyRoundedRegion(previewField, 12);
-        preview.Controls.Add(previewField);
+        _previewCard.Controls.Add(previewTitle);
+        _previewBar = new GlassCard
+        {
+            Location = new Point(18, 44),
+            Size = new Size(244, 30),
+            Radius = 10,
+            BackColor = palette.Window,
+            FillTop = palette.Input,
+            FillBottom = palette.Input,
+            BorderColor = palette.Border
+        };
+        _previewCard.Controls.Add(_previewBar);
+        _previewField = new GlassCard
+        {
+            Location = new Point(18, 84),
+            Size = new Size(244, 38),
+            Radius = 12,
+            BackColor = palette.Window,
+            FillTop = palette.Surface,
+            FillBottom = palette.Surface,
+            BorderColor = palette.Border
+        };
+        _previewCard.Controls.Add(_previewField);
     }
 
     private void BuildPrivacyPage(Control root)
@@ -402,20 +425,22 @@ internal sealed class SettingsForm : Form
     private Button MakeActionButton(string text, bool primary)
     {
         var palette = GlassTheme.Get(_settings.Theme);
-        var button = new GlassButton
+        var button = new Button
         {
             Text = text,
-            BackColor = GlassTheme.Get(_settings.Theme).Chrome,
-            Size = new Size(primary ? 132 : 112, 42),
-            Font = new Font("Segoe UI Semibold", 9),
+            Size = new Size(primary ? 132 : 112, 40),
+            Font = new Font("Segoe UI Semibold", 9.5f),
             Cursor = Cursors.Hand,
-            CornerRadius = 13,
+            FlatStyle = FlatStyle.Flat,
+            UseVisualStyleBackColor = false,
             ForeColor = primary ? Color.White : palette.Text,
-            FillTop = primary ? palette.Accent : palette.Surface,
-            FillBottom = primary ? ControlPaint.Dark(palette.Accent, .08f) : palette.Surface,
-            BorderColor = primary ? palette.Accent : palette.Border
+            BackColor = primary ? palette.Accent : palette.Surface,
+            TextAlign = ContentAlignment.MiddleCenter,
+            TabStop = false
         };
-        GlassTheme.ApplyRoundedRegion(button, 13);
+        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.MouseOverBackColor = primary ? ControlPaint.Light(palette.Accent, .10f) : palette.Hover;
+        button.FlatAppearance.MouseDownBackColor = primary ? ControlPaint.Dark(palette.Accent, .08f) : palette.Border;
         return button;
     }
 
@@ -428,23 +453,37 @@ internal sealed class SettingsForm : Form
         _main.BackColor = palette.Window;
         _footer.BackColor = palette.Chrome;
         _pageHost.BackColor = palette.Window;
-        _save.BackColor = palette.Chrome;
-        _cancel.BackColor = palette.Chrome;
-        if (_save is GlassButton saveButton)
+        _save.BackColor = palette.Accent;
+        _save.ForeColor = Color.White;
+        _save.FlatAppearance.MouseOverBackColor = ControlPaint.Light(palette.Accent, .10f);
+        _save.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(palette.Accent, .10f);
+        _cancel.BackColor = palette.Surface;
+        _cancel.ForeColor = palette.Text;
+        _cancel.FlatAppearance.MouseOverBackColor = palette.Hover;
+        _cancel.FlatAppearance.MouseDownBackColor = palette.Border;
+        if (_previewCard is not null)
         {
-            saveButton.FillTop = palette.Accent;
-            saveButton.FillBottom = ControlPaint.Dark(palette.Accent, .08f);
-            saveButton.BorderColor = palette.Accent;
-            saveButton.ForeColor = Color.White;
-            saveButton.Invalidate();
+            _previewCard.BackColor = palette.Window;
+            _previewCard.FillTop = palette.Glass;
+            _previewCard.FillBottom = palette.Surface;
+            _previewCard.BorderColor = palette.Border;
+            _previewCard.Invalidate();
         }
-        if (_cancel is GlassButton cancelButton)
+        if (_previewBar is not null)
         {
-            cancelButton.FillTop = palette.Surface;
-            cancelButton.FillBottom = palette.Surface;
-            cancelButton.BorderColor = palette.Border;
-            cancelButton.ForeColor = palette.Text;
-            cancelButton.Invalidate();
+            _previewBar.BackColor = palette.Window;
+            _previewBar.FillTop = palette.Input;
+            _previewBar.FillBottom = palette.Input;
+            _previewBar.BorderColor = palette.Border;
+            _previewBar.Invalidate();
+        }
+        if (_previewField is not null)
+        {
+            _previewField.BackColor = palette.Window;
+            _previewField.FillTop = palette.Surface;
+            _previewField.FillBottom = palette.Surface;
+            _previewField.BorderColor = palette.Border;
+            _previewField.Invalidate();
         }
         _brand.ForeColor = palette.Accent;
         _brand.BackColor = Color.Transparent;
@@ -457,8 +496,6 @@ internal sealed class SettingsForm : Form
 
         _theme.BackColor = palette.Input;
         _theme.ForeColor = palette.Text;
-        _save.BackColor = palette.Chrome;
-        _cancel.BackColor = palette.Chrome;
         _theme.ForeColor = palette.Text;
         _provider.BackColor = palette.Input;
         _provider.ForeColor = palette.Text;
@@ -636,6 +673,7 @@ internal sealed class GlassButton : Button
         if (Width < 2 || Height < 2) return;
         var clearColor = Parent is not null && Parent.BackColor.A > 0 ? Parent.BackColor : BackColor;
         e.Graphics.Clear(clearColor);
+        e.Graphics.CompositingQuality = CompositingQuality.HighQuality;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
@@ -651,8 +689,18 @@ internal sealed class GlassButton : Button
         e.Graphics.FillPath(brush, path);
         using var pen = new Pen(BorderColor);
         e.Graphics.DrawPath(pen, path);
-        TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine |
-            (TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter));
+        if (Image is not null)
+        {
+            var imageSize = new Size(Math.Min(20, Image.Width), Math.Min(20, Image.Height));
+            var imageBounds = new Rectangle((ClientSize.Width - imageSize.Width) / 2,
+                (ClientSize.Height - imageSize.Height) / 2, imageSize.Width, imageSize.Height);
+            e.Graphics.DrawImage(Image, imageBounds);
+        }
+        else
+        {
+            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine |
+                (TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter));
+        }
     }
 }
