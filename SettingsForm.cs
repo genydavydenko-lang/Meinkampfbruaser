@@ -12,7 +12,7 @@ internal sealed class SettingsForm : Form
     private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 194, Padding = new Padding(16, 20, 12, 16) };
     private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(28, 26, 28, 18) };
     private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(20, 10, 24, 10) };
-    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = false };
     private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Button _appearanceNav;
     private readonly Button _privacyNav;
@@ -124,7 +124,7 @@ internal sealed class SettingsForm : Form
         SetNavState(_privacyNav, page == "privacy");
         SetNavState(_aboutNav, page == "about");
 
-        var root = new Panel { Dock = DockStyle.Top, Height = page == "privacy" ? 650 : 560, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
+        var root = new Panel { Dock = DockStyle.Fill, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
         _pageHost.Controls.Add(root);
 
         if (page == "appearance")
@@ -141,7 +141,7 @@ internal sealed class SettingsForm : Form
     private void BuildAppearancePage(Control root)
     {
         AddHeader(root, "Внешний вид", "Две спокойные темы, единая геометрия и матовые поверхности.");
-        var card = MakeCard(700, 226);
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 226);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -179,7 +179,7 @@ internal sealed class SettingsForm : Form
     private void BuildPrivacyPage(Control root)
     {
         AddHeader(root, "Конфиденциальность", "Сетевые параметры и защищённые DNS-запросы.");
-        var card = MakeCard(700, 456);
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 430);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -192,7 +192,7 @@ internal sealed class SettingsForm : Form
         AddField(card, "Протокол по умолчанию", "Для адресов, введённых без http:// или https://.", _protocol, 174, 280);
         AddField(card, "Свой HTTPS-адрес DNS", "Нужен адрес DNS over HTTPS, а не адрес обычного сайта.", _customDohUrl, 262, 520);
 
-        _dohState.Location = new Point(24, 390);
+        _dohState.Location = new Point(24, 360);
         _dohState.MaximumSize = new Size(620, 0);
         _dohState.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
         card.Controls.Add(_dohState);
@@ -203,7 +203,7 @@ internal sealed class SettingsForm : Form
             AutoSize = true,
             MaximumSize = new Size(680, 0),
             ForeColor = GlassTheme.Get(_settings.Theme).Muted,
-            Location = new Point(2, 574),
+            Location = new Point(2, 442),
             BackColor = Color.Transparent
         };
         root.Controls.Add(note);
@@ -212,7 +212,7 @@ internal sealed class SettingsForm : Form
     private void BuildAboutPage(Control root)
     {
         AddHeader(root, "О браузере", "Быстрый и аккуратный браузер на базе Microsoft Edge WebView2.");
-        var card = MakeCard(700, 190);
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 190);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -341,6 +341,8 @@ internal sealed class SettingsForm : Form
             combo.FlatStyle = FlatStyle.Flat;
             combo.DrawMode = DrawMode.OwnerDrawFixed;
             combo.ItemHeight = 27;
+            combo.IntegralHeight = false;
+            combo.DropDownHeight = 220;
             combo.DrawItem -= DrawComboItem;
             combo.DrawItem += DrawComboItem;
         }
@@ -428,6 +430,22 @@ internal sealed class SettingsForm : Form
         _pageHost.BackColor = palette.Window;
         _save.BackColor = palette.Chrome;
         _cancel.BackColor = palette.Chrome;
+        if (_save is GlassButton saveButton)
+        {
+            saveButton.FillTop = palette.Accent;
+            saveButton.FillBottom = ControlPaint.Dark(palette.Accent, .08f);
+            saveButton.BorderColor = palette.Accent;
+            saveButton.ForeColor = Color.White;
+            saveButton.Invalidate();
+        }
+        if (_cancel is GlassButton cancelButton)
+        {
+            cancelButton.FillTop = palette.Surface;
+            cancelButton.FillBottom = palette.Surface;
+            cancelButton.BorderColor = palette.Border;
+            cancelButton.ForeColor = palette.Text;
+            cancelButton.Invalidate();
+        }
         _brand.ForeColor = palette.Accent;
         _brand.BackColor = Color.Transparent;
 
