@@ -29,7 +29,14 @@ internal sealed class ThemePreview : Control
         DoubleBuffered = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // The settings card behind this model is a flat Surface fill, so we paint the same
+        // colour here. A transparent background is not allowed on a plain Control: it throws.
+        if (Width < 1 || Height < 1) return;
+        e.Graphics.Clear(GlassTheme.Get(_theme).Surface);
     }
 
     protected override void OnPaint(PaintEventArgs e)

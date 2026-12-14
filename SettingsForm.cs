@@ -177,8 +177,7 @@ internal sealed class SettingsForm : Form
         {
             Theme = _settings.Theme,
             Location = new Point(370, 46),
-            Size = new Size(292, 152),
-            BackColor = Color.Transparent
+            Size = new Size(292, 152)
         };
         card.Controls.Add(_preview);
     }
