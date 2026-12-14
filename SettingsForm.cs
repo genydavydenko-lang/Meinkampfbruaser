@@ -101,8 +101,8 @@ public sealed class SettingsForm : Form
         };
         _dohEnabled.CheckedChanged += (_, _) =>
         {
-            if (_dohEnabled.Checked && _draft.DohProvider == DohMode.System && _provider.Items.Count > 1)
-                _provider.SelectedIndex = 1;
+            if (_dohEnabled.Checked && _draft.DohProvider == DohMode.System && _provider is { Items.Count: > 1 } provider)
+                provider.SelectedIndex = 1;
             UpdateDnsControls();
         };
 
