@@ -106,7 +106,7 @@ public bool IsHighlighted { get; set; }
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly Panel _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 7), Margin = new Padding(8, 2, 8, 2) };
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 234, WrapContents = false, Padding = new Padding(2, 0, 2, 0) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 276, WrapContents = false, Padding = new Padding(2, 0, 2, 0) };
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
@@ -614,6 +614,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         else if (e.Control && e.KeyCode == Keys.T) { _ = CreateTabAsync(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.W) { CloseActiveTab(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.J) { OpenDownloads(); e.SuppressKeyPress = true; }
+        else if (e.Control && e.KeyCode == Keys.Oemcomma) { OpenSettings(); e.SuppressKeyPress = true; }
     }
 
     private void NavigateAddress(string input)
