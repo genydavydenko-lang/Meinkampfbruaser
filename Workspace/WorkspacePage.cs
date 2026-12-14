@@ -83,7 +83,7 @@ function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.le
 function startCard(e,tab,el){
  if(e.button!==0||e.target.closest('button'))return;
  e.preventDefault();
- if(!selected.has(tab.id)){selected.clear();selected.add(tab.id);render()}
+ if(!selected.has(tab.id)){selected.clear();selected.add(tab.id);canvas.querySelectorAll('.tab-card').forEach(card=>card.classList.toggle('selected',selected.has(card.dataset.id)));updateToolbar()}
  const p=point(e);drag={id:tab.id,startX:p.x,startY:p.y,items:[...selected].map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}}),moved:false};
  el.setPointerCapture(e.pointerId);el.classList.add('dragging');
  el.onpointermove=moveCard;el.onpointerup=endCard;el.onpointercancel=endCard;

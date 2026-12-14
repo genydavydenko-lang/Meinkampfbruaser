@@ -59,7 +59,7 @@ internal sealed class WorkspaceState
     public List<WorkspaceTabLayout> Tabs { get; set; } = new();
 }
 
-internal sealed class WorkspaceTabLayout
+internal class WorkspaceTabLayout
 {
     public string Id { get; set; } = string.Empty;
     public double X { get; set; } = 34;
