@@ -113,6 +113,21 @@ internal static class GlassTheme
         }
     }
 
+    /// <summary>A maximized window shows square corners, so the desktop edge is fully covered.</summary>
+    public static void SetRoundedCorners(Form form, bool rounded)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || !form.IsHandleCreated) return;
+        try
+        {
+            var preference = rounded ? DwmCornerRound : 1; // 1 = do not round
+            DwmSetWindowAttribute(form.Handle, DwmwaWindowCornerPreference, ref preference, sizeof(int));
+        }
+        catch
+        {
+            // Corners are cosmetic; the window keeps working without DWM.
+        }
+    }
+
     public static void ApplyRoundedRegion(Control control, int radius)
     {
         // Avoid aliased native clipping; custom controls render rounded paths with anti-aliasing.

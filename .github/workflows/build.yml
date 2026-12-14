@@ -35,17 +35,40 @@ jobs:
       - name: Publish local indexer
         run: dotnet publish SearchEngine/src/BrowserSearch.Cli/BrowserSearch.Cli.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output ./artifacts/browser-win-x64/search
 
-      - name: Package
+      - name: Show build stamp
         shell: pwsh
-        run: Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath ./artifacts/browser-win-x64.zip -Force
+        run: |
+          $stamp = "./artifacts/browser-win-x64/VERSION.txt"
+          if (-not (Test-Path $stamp)) {
+            # The MSBuild target writes the stamp; this block is a hard stop if it ever stops doing that.
+            Write-Error "VERSION.txt is missing from the publish output."
+            exit 1
+          }
+          Get-Content $stamp
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $line = Get-Content ./artifacts/browser-win-x64/VERSION.txt -Raw
+          $match = [regex]::Match($line, 'Version:\s*([0-9]+\.[0-9]+\.[0-9]+[^\s;]*)')
+          if (-not $match.Success) { Write-Error "Version not found in VERSION.txt"; exit 1 }
+          $version = $match.Groups[1].Value
+          $name = "browser-win-x64-$version.zip"
+          Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath "./artifacts/$name" -Force
+          Copy-Item "./artifacts/$name" ./artifacts/browser-win-x64.zip -Force
+          "zip_name=$name" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Publish latest download
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-test
-          name: Latest test build
+          name: Latest test build ${{ steps.package.outputs.version }}
           prerelease: true
           make_latest: false
-          files: ./artifacts/browser-win-x64.zip
+          files: |
+            ./artifacts/browser-win-x64.zip
+            ./artifacts/${{ steps.package.outputs.zip_name }}
           overwrite_files: true

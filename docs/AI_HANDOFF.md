@@ -195,3 +195,15 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 - Downloads page uses `ThemePalette.FromPalette`, so it reads the same `GlassPalette` as the window. `ApplyTheme` re-renders an open downloads tab, and the hard-coded red/green values were replaced by theme tokens.
 - `ThemePreview` (new file) paints a miniature window instead of nesting `GlassCard` controls. This removes the dark corner artefacts.
 - Project version is 0.2.1. `dotnet build -c Release -p:EnableWindowsTargeting=true` passes with 0 errors. WinForms was not run on Windows: the toolbar, drag, window state and preview are built, not visually verified. Do not call them verified until the owner checks them on Windows 11.
+
+## Stage C2 — versions, chrome clean-up, window sizing, start page (Freebuff, 2026-12-14)
+
+- Version is 0.3.0. `NeonBrowser.csproj` writes `VERSION.txt` on every build and every publish: version, UTC build time, short commit, build type. `AppInfo.cs` reads the file; the settings sidebar shows version and build date, and the window title carries the version.
+- CI packages `browser-win-x64-<version>.zip`, also overwrites `browser-win-x64.zip`, and stops with an error if `VERSION.txt` is missing.
+- All buttons use one `GlassButton` in `ModernControls.cs`. It fills with a single solid colour (no vertical gradient, no gloss line), so the stripes on the top edge of small buttons are gone. Hover and press fade with a 16 ms timer. `WindowChromeButton` and `TabAddButton` derive from it and keep no plate at rest.
+- The `+` button is a child of `_tabStrip`, not of `_tabActions`. `MoveAddButtonLast` keeps it after the last tab. `TargetTabWidth` subtracts its slot, so tabs and `+` never overlap.
+- `_toolbarReserve` is a 138 px right-docked empty panel in the address bar (three window buttons wide). Nothing is placed inside it.
+- Window sizing: `CreateParams` adds `WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX`, `WM_NCCALCSIZE` returns an empty non-client area, and `WM_GETMINMAXINFO` clamps a maximized window to the monitor work area. `GlassTheme.SetRoundedCorners` turns DWM rounding off when maximized. Native Snap Layouts are still not wired: the caption buttons are WinForms controls, so Windows does not get `HTMAXBUTTON` for them.
+- Settings: the About page and its nav item are removed. Save and Cancel are `GlassButton`s. DNS over HTTPS has a `ToggleSwitch`, the custom URL field enables only for "Свой сервер", and `CheckConnectionAsync` sends a real DNS question to the chosen resolver. The "Пароли и ключи" page is a placeholder and stores nothing.
+- Start page: `main` is shifted up by `translateY(-7vh)`. Quick-access tiles come from `LoadQuickLinks` / `SaveQuickLinks` (`%LOCALAPPDATA%\Browser\quicklinks.json`). Drag reorder uses a FLIP animation with the Web Animations API, and the page posts the new order to the host.
+- `dotnet build -c Release` passes with 0 errors. WinForms and the new page were not run on Windows. Do not call the visual result verified until the owner checks it.

@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 2026-12-14, Freebuff (stage C1A).
+Updated: 2026-12-14, Freebuff (stage C2).
 
 ## Baseline
 
@@ -22,7 +22,16 @@ Updated: 2026-12-14, Freebuff (stage C1A).
 - Settings (Ctrl+,): light, dark and system themes, search engine choice, DNS over HTTPS and default protocol. The theme preview is a painted miniature of the real chrome (top bar, tabs, address row, buttons, cards) and updates before the save button is used.
 - Stage C1A: toolbar order is Back, Forward, Home, Settings, address, Downloads; reload sits inside the address field. Tabs shrink in steps (full title, first word, icon only) with an animated width timer, tabs can be dragged to reorder, and closing all tabs asks for confirmation in a themed dialog. Downloads page and dialogs read one palette, so light, dark and system themes stay consistent.
 - Tab session save and restore (addresses, visual order, active tab) and a downloads page (Ctrl+J) with real WebView2 events and history. Added on 2026-12-14.
-- CI publishes a self-contained ZIP release asset `browser-win-x64` after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
+- Stage C2 (version 0.3.0):
+  - `VERSION.txt` is written by MSBuild next to the exe and into the publish folder on every build. It holds the version, UTC build time, short commit and build type. `AppInfo` reads it, the settings sidebar shows it, and the window title carries it.
+  - CI names the archive `browser-win-x64-<version>.zip` and also overwrites `browser-win-x64.zip`, so an old link never serves a stale build.
+  - One glass button system (`GlassButton` in `ModernControls.cs`) fills with a single solid colour, so no gradient bands or top stripes appear in any state or theme.
+  - Tab strip: the `+` button lives on the strip and is always placed after the last tab. Window buttons are flat and show only a hover tint.
+  - Address bar keeps a 138 px empty reserve right of the downloads button (three window buttons wide). Nothing is placed inside it.
+  - The window has `WS_THICKFRAME` with a zero non-client area, so edge resizing works on a borderless window. `WM_GETMINMAXINFO` clamps the maximized window to the monitor work area, and DWM corners switch off when maximized.
+  - Settings: rounded Save/Cancel, toggle switch for DNS over HTTPS, real connection check against the chosen resolver, no About page, prepared "Пароли и ключи" placeholder page that stores nothing.
+  - New tab page: content moved up, a grid of quick-access tiles below the search field. Tiles reorder by mouse drag with a FLIP animation and the order is saved in `%LOCALAPPDATA%\Browser\quicklinks.json`.
+- CI publishes a self-contained ZIP release asset after a successful main-branch build. WebView2 Evergreen Runtime stays an external prerequisite.
 
 ## Search backend
 

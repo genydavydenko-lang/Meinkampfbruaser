@@ -59,7 +59,7 @@ internal sealed class AddressField : Panel
             g.DrawPath(pen, path);
 
         // A single quiet highlight along the top edge gives depth without noise.
-        using (var gloss = new Pen(Color.FromArgb(_active ? 60 : 34, 255, 255, 255), 1f))
+        using (var gloss = new Pen(Color.FromArgb(_active ? 46 : 24, 255, 255, 255), 1f))
             g.DrawLine(gloss, bounds.X + radius + 2f, 1.5f, bounds.Right - radius - 2f, 1.5f);
     }
 
@@ -76,95 +76,282 @@ internal sealed class AddressField : Panel
     }
 }
 
-internal sealed class GradientPanel : Panel
+/// <summary>
+/// One button for the whole app. It fills its area with a single solid colour, so no
+/// gradient banding or top stripes can appear on small heights. Hover and press fade smoothly.
+/// </summary>
+internal class GlassButton : Button
 {
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color StartColor { get; set; } = Color.FromArgb(43, 39, 61);
+    public int CornerRadius { get; set; } = 12;
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color EndColor { get; set; } = Color.FromArgb(27, 29, 42);
+    public Color FillTop { get; set; } = Color.FromArgb(48, 49, 67);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int CornerRadius { get; set; } = 14;
+    public Color FillBottom { get; set; } = Color.FromArgb(48, 49, 67);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color BorderColor { get; set; } = Color.FromArgb(91, 91, 117);
+    /// <summary>When true the button keeps no plate at rest and shows only text or icon.</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool IsFlat { get; set; }
+    /// <summary>Hover tint for a flat button, for example a red tint on the close button.</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color HoverTint { get; set; } = Color.Empty;
 
-    public GradientPanel()
+    private readonly System.Windows.Forms.Timer _fade = new() { Interval = 16 };
+    private float _hover;
+    private bool _hovering;
+    private bool _pressed;
+
+    public GlassButton()
     {
-        DoubleBuffered = true;
-        ResizeRedraw = true;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        BackColor = SystemColors.Control;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        _fade.Tick += (_, _) => StepFade();
     }
 
-    protected override void OnPaintBackground(PaintEventArgs e)
+    protected override void OnMouseEnter(EventArgs e)
     {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Rounded( new Rectangle(0, 0, Width - 1, Height - 1), CornerRadius);
-        using var brush = new LinearGradientBrush(ClientRectangle, StartColor, EndColor, LinearGradientMode.Horizontal);
-        e.Graphics.FillPath(brush, path);
+        _hovering = true;
+        _fade.Start();
+        base.OnMouseEnter(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        _hovering = false;
+        _pressed = false;
+        _fade.Start();
+        base.OnMouseLeave(e);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); }
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (_pressed) { _pressed = false; Invalidate(); }
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Width < 2 || Height < 2) return;
+        var clearColor = Parent is not null && Parent.BackColor.A == 255 ? Parent.BackColor : BackColor;
+        var g = e.Graphics;
+        g.Clear(clearColor);
+        g.CompositingQuality = CompositingQuality.HighQuality;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+        var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+        var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
+        using var path = AddressField.Rounded(bounds, radius);
+
+        var plate = FillTop;
+        if (ColorDelta(FillTop, FillBottom) > 10)
+            plate = Blend(FillTop, FillBottom, .5f);
+
+        var showPlate = !IsFlat || _hovering || _pressed;
+        if (showPlate)
+        {
+            var fill = plate;
+            if (!Enabled) fill = Blend(fill, clearColor, .55f);
+            else if (_pressed) fill = Mix(fill, HoverTint.IsEmpty ? Color.Black : HoverTint, .16f);
+            else if (_hover > 0.01f)
+                fill = Mix(fill, HoverTint.IsEmpty ? Color.White : HoverTint, .10f * _hover);
+            using (var brush = new SolidBrush(fill))
+                g.FillPath(brush, path);
+        }
+
+        var border = !Enabled ? Blend(BorderColor, clearColor, .45f) : BorderColor;
+        if (border.A > 0)
+        {
+            using var pen = new Pen(border, 1f);
+            g.DrawPath(pen, path);
+        }
+
+        if (Image is not null)
+        {
+            var imageSize = new Size(Math.Min(20, Image.Width), Math.Min(20, Image.Height));
+            var imageBounds = new Rectangle((ClientSize.Width - imageSize.Width) / 2,
+                (ClientSize.Height - imageSize.Height) / 2, imageSize.Width, imageSize.Height);
+            g.DrawImage(Image, imageBounds);
+        }
+        else
+        {
+            var textColor = Enabled ? ForeColor : Blend(ForeColor, clearColor, .55f);
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine |
+                (TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.LeftAndRightPadding : TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, Text, Font, Rectangle.Round(bounds), textColor, flags);
+        }
+    }
+
+    private void StepFade()
+    {
+        var target = _hovering ? 1f : 0f;
+        var next = _hover + (target - _hover) * .35f;
+        if (Math.Abs(next - target) < .02f) next = target;
+        if (Math.Abs(next - _hover) < .002f)
+        {
+            _hover = target;
+            _fade.Stop();
+            return;
+        }
+        _hover = next;
+        Invalidate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _fade.Dispose();
+        base.Dispose(disposing);
+    }
+
+    internal static Color Blend(Color from, Color to, float amount)
+    {
+        amount = Math.Clamp(amount, 0f, 1f);
+        return Color.FromArgb(
+            (int)(from.R + (to.R - from.R) * amount),
+            (int)(from.G + (to.G - from.G) * amount),
+            (int)(from.B + (to.B - from.B) * amount));
+    }
+
+    private static Color Mix(Color baseColor, Color tint, float amount) => Blend(baseColor, tint, amount);
+
+    private static int ColorDelta(Color a, Color b) =>
+        Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+}
+
+/// <summary>A window caption button: no plate at rest, a soft round hover, no outline.</summary>
+internal sealed class WindowChromeButton : GlassButton
+{
+    public WindowChromeButton()
+    {
+        IsFlat = true;
+        CornerRadius = 9;
+        Height = 34;
+        Width = 40;
+        Cursor = Cursors.Hand;
+        TabStop = false;
+        UseVisualStyleBackColor = false;
+        Font = new Font("Segoe UI", 11f);
+    }
+}
+
+/// <summary>The "+" that always sits right after the last tab. It is almost invisible at rest.</summary>
+internal sealed class TabAddButton : GlassButton
+{
+    public TabAddButton()
+    {
+        IsFlat = true;
+        CornerRadius = 9;
+        Size = new Size(30, 30);
+        Margin = new Padding(5, 3, 0, 0);
+        Cursor = Cursors.Hand;
+        TabStop = false;
+        UseVisualStyleBackColor = false;
+        AccessibleName = "Новая вкладка";
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), CornerRadius);
-        using var pen = new Pen(Color.FromArgb(75, 165, 145, 230));
-        e.Graphics.DrawPath(pen, path);
-    }
-
-    private static GraphicsPath Rounded(Rectangle bounds, int radius)
-    {
-        var d = Math.Max(2, radius * 2);
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var c = Enabled ? ForeColor : Color.FromArgb(120, ForeColor);
+        using var pen = new Pen(c, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var cx = Width / 2f;
+        var cy = Height / 2f;
+        const float arm = 6f;
+        g.DrawLine(pen, cx - arm, cy, cx + arm, cy);
+        g.DrawLine(pen, cx, cy - arm, cx, cy + arm);
     }
 }
 
-internal sealed class GradientButton : Button
+/// <summary>A small on/off switch that follows the theme.</summary>
+internal sealed class ToggleSwitch : Control
 {
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color StartColor { get; set; } = Color.FromArgb(70, 57, 103);
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color EndColor { get; set; } = Color.FromArgb(39, 37, 59);
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color HoverColor { get; set; } = Color.FromArgb(93, 70, 145);
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int CornerRadius { get; set; } = 10;
-    private bool _hovered;
+    private readonly System.Windows.Forms.Timer _animation = new() { Interval = 16 };
+    private bool _checked;
+    private float _position;
 
-    public GradientButton()
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color TrackOff { get; set; } = Color.FromArgb(78, 77, 101);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color TrackOn { get; set; } = Color.FromArgb(179, 157, 255);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color Knob { get; set; } = Color.White;
+
+    public event EventHandler? CheckedChanged;
+
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Checked
     {
-        FlatStyle = FlatStyle.Flat;
-        FlatAppearance.BorderSize = 0;
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Cursor = Cursors.Hand;
+        get => _checked;
+        set
+        {
+            if (_checked == value) return;
+            _checked = value;
+            _animation.Start();
+            CheckedChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
-    protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _hovered = false; Invalidate(); base.OnMouseLeave(e); }
+    public ToggleSwitch()
+    {
+        Size = new Size(48, 26);
+        Cursor = Cursors.Hand;
+        TabStop = false;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        _position = 0f;
+        _animation.Tick += (_, _) =>
+        {
+            var target = _checked ? 1f : 0f;
+            _position += (target - _position) * .4f;
+            if (Math.Abs(target - _position) < .02f) { _position = target; _animation.Stop(); }
+            Invalidate();
+        };
+    }
+
+    protected override void OnClick(EventArgs e)
+    {
+        if (Enabled) Checked = !Checked;
+        base.OnClick(e);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-        using var path = new GraphicsPath();
-        var d = CornerRadius * 2;
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        using var brush = new LinearGradientBrush(bounds, _hovered ? HoverColor : StartColor, EndColor, LinearGradientMode.Horizontal);
-        e.Graphics.FillPath(brush, path);
-        using var border = new Pen(Color.FromArgb(90, 185, 157, 255));
-        e.Graphics.DrawPath(border, path);
-        TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        if (Focused && ShowFocusCues)
-        {
-            using var focus = new Pen(Color.FromArgb(190, 210, 190, 255)) { DashStyle = DashStyle.Dot };
-            e.Graphics.DrawPath(focus, path);
-        }
+        if (Width < 12 || Height < 8) return;
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+        using var track = AddressField.Rounded(bounds, bounds.Height / 2f);
+        var trackColor = !Enabled ? Blend(TrackOff, Parent?.BackColor ?? BackColor, .5f)
+            : GlassButton.Blend(TrackOff, TrackOn, _position);
+        using (var brush = new SolidBrush(trackColor))
+            g.FillPath(brush, track);
+
+        var knobSize = bounds.Height - 6f;
+        var left = bounds.X + 3f + (bounds.Width - knobSize - 6f) * _position;
+        using var knob = new SolidBrush(Enabled ? Knob : Color.FromArgb(210, Knob));
+        g.FillEllipse(knob, left, bounds.Y + 3f, knobSize, knobSize);
+    }
+
+    private static Color Blend(Color a, Color b, float amount) => GlassButton.Blend(a, b, amount);
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _animation.Dispose();
+        base.Dispose(disposing);
     }
 }

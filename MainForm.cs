@@ -108,20 +108,22 @@ public bool IsHighlighted { get; set; }
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(16, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 186, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
     private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
-    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 92, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
+    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
+    // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
+    private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
+    private readonly TabAddButton _newTab = new();
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
     private readonly Button _reload = MakeButton("⟳", "Обновить");
     private readonly Button _home = MakeButton("⌂", "Новая вкладка");
-    private readonly Button _newTab = MakeButton("+", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
     private readonly Button _downloads = MakeButton("↓", "Загрузки");
-    private readonly Button _minimize = MakeButton("—", "Свернуть");
-    private readonly Button _maximize = MakeButton("□", "Развернуть");
-    private readonly Button _closeWindow = MakeButton("×", "Закрыть окно");
+    private readonly WindowChromeButton _minimize = MakeWindowButton("—", "Свернуть");
+    private readonly WindowChromeButton _maximize = MakeWindowButton("□", "Развернуть");
+    private readonly WindowChromeButton _closeWindow = MakeWindowButton("×", "Закрыть окно");
     private readonly PictureBox _appMark = new() { AccessibleName = "PacketStauzer", SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(36, 36), Padding = new Padding(3), BackColor = Color.Transparent, Width = 42, Dock = DockStyle.Left };
     private readonly FlowLayoutPanel _windowButtons = new() { Dock = DockStyle.Right, Width = 138, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0), BackColor = Color.FromArgb(25, 27, 33) };
     private readonly List<BrowserTab> _tabs = new();
@@ -141,6 +143,8 @@ public bool IsHighlighted { get; set; }
     private static Task<CoreWebView2Environment>? _environmentTask;
     private bool _changingAddress;
     private const int WmNcHitTest = 0x84;
+    private const int WmNcCalcSize = 0x83;
+    private const int WmGetMinMaxInfo = 0x24;
     private const int HtCaption = 2;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
 
@@ -160,7 +164,6 @@ public bool IsHighlighted { get; set; }
         Controls.Add(_addressBar);
         Controls.Add(_topBar);
 
-        _newTab.Click += async (_, _) => await CreateTabAsync();
         _closeAll.Click += async (_, _) =>
         {
             var confirmed = ConfirmDialog.Ask(this, _settings.Theme, "Закрыть все вкладки",
@@ -198,7 +201,9 @@ public bool IsHighlighted { get; set; }
             button.Margin = Padding.Empty;
         }
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
-        _tabActions.Controls.AddRange(new Control[] { _newTab, _closeAll });
+        _tabActions.Controls.AddRange(new Control[] { _closeAll });
+        // The "+" lives on the tab strip itself, so it always follows the last tab.
+        _tabStrip.Controls.Add(_newTab);
 
         // Dock order matters: fill goes first, then the side panels take their space.
         _topBar.Controls.Add(_tabStrip);
@@ -226,16 +231,30 @@ public bool IsHighlighted { get; set; }
         _addressBar.Controls.Add(_addressFrame);
         _addressBar.Controls.Add(_nav);
         _addressBar.Controls.Add(_navRight);
+        // Docked last, so it is the rightmost block. Nothing is placed inside it on purpose.
+        _addressBar.Controls.Add(_toolbarReserve);
 
         _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
         _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
 
-        foreach (var button in new[] { _back, _forward, _reload, _home, _newTab, _closeAll, _downloads, _settingsButton })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _settingsButton })
             GlassTheme.ApplyRoundedRegion(button, 12);
+
+        _newTab.Click += async (_, _) => await CreateTabAsync();
+        Text = $"PacketStauzer {AppInfo.Version}";
 
         _tabWidthTimer.Tick += (_, _) => AnimateTabWidths();
 
         ApplyTheme();
+    }
+
+    private static WindowChromeButton MakeWindowButton(string text, string tooltip)
+    {
+        var button = new WindowChromeButton { Text = text, Size = new Size(46, 42), Margin = Padding.Empty, Font = new Font("Segoe UI", 11f), ForeColor = Color.FromArgb(220, 222, 230) };
+        button.AccessibleDescription = tooltip;
+        var tip = new ToolTip();
+        tip.SetToolTip(button, tooltip);
+        return button;
     }
 
     private static Button MakeButton(string text, string tooltip)
@@ -247,15 +266,47 @@ public bool IsHighlighted { get; set; }
         return button;
     }
 
+    /// <summary>
+    /// A borderless window normally can not be resized or snapped, because it has no thick frame.
+    /// The native frame is turned on here and then removed from sight in WM_NCCALCSIZE.
+    /// </summary>
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.Style |= 0x00040000; // WS_THICKFRAME: edge resizing
+            cp.Style |= 0x00010000; // WS_MAXIMIZEBOX
+            cp.Style |= 0x00020000; // WS_MINIMIZEBOX
+            cp.ExStyle &= ~0x00000100; // no WS_EX_WINDOWEDGE
+            return cp;
+        }
+    }
+
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WmNcCalcSize)
+        {
+            // Keep the resizable frame in the style, but draw no non-client area at all.
+            if (m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; }
+            base.WndProc(ref m);
+            return;
+        }
+
+        if (m.Msg == WmGetMinMaxInfo)
+        {
+            base.WndProc(ref m);
+            if (WindowState != FormWindowState.Minimized) ApplyWorkArea(m.LParam);
+            return;
+        }
+
         if (m.Msg == WmNcHitTest)
         {
             base.WndProc(ref m);
-            if ((int)m.Result == 1)
+            if ((int)m.Result == 1 && WindowState != FormWindowState.Maximized)
             {
                 var p = PointToClient(new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF));
-                const int grip = 7;
+                const int grip = 8;
                 if (p.X <= grip && p.Y <= grip) m.Result = (IntPtr)HtTopLeft;
                 else if (p.X >= Width - grip && p.Y <= grip) m.Result = (IntPtr)HtTopRight;
                 else if (p.X <= grip && p.Y >= Height - grip) m.Result = (IntPtr)HtBottomLeft;
@@ -268,6 +319,38 @@ public bool IsHighlighted { get; set; }
             return;
         }
         base.WndProc(ref m);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public NativePoint Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
+    }
+
+    /// <summary>A maximized window must fill the work area exactly, with no border gap.</summary>
+    private void ApplyWorkArea(IntPtr lParam)
+    {
+        try
+        {
+            var screen = Screen.FromHandle(Handle);
+            var bounds = screen.Bounds;
+            var work = screen.WorkingArea;
+            var info = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            info.MaxPosition.X = work.Left - bounds.Left;
+            info.MaxPosition.Y = work.Top - bounds.Top;
+            info.MaxSize.X = work.Width;
+            info.MaxSize.Y = work.Height;
+            info.MinTrackSize.X = MinimumSize.Width;
+            info.MinTrackSize.Y = MinimumSize.Height;
+            Marshal.StructureToPtr(info, lParam, false);
+        }
+        catch
+        {
+            // The default values stay in place if the structure can not be read.
+        }
     }
 
     private void ToggleMaximize()
@@ -284,6 +367,7 @@ public bool IsHighlighted { get; set; }
         ApplyButtonIcon(_maximize, maximized ? "window-restore" : "window-maximize", "□");
         _maximize.AccessibleDescription = maximized ? "Восстановить" : "Развернуть";
         _maximize.Invalidate();
+        GlassTheme.SetRoundedCorners(this, !maximized);
     }
 
     protected override void OnResize(EventArgs e)
@@ -350,6 +434,7 @@ public bool IsHighlighted { get; set; }
         _tabs.Add(tab);
         _tabStrip.Controls.Add(tabButton);
         _content.Controls.Add(view);
+        MoveAddButtonLast();
         LayoutTabs();
         SelectTab(tab);
 
@@ -428,7 +513,82 @@ public bool IsHighlighted { get; set; }
         var logoMarkup = File.Exists(logoPath)
             ? $"<img class=\"mark\" alt=\"PacketStauzer\" src=\"data:image/png;base64,{Convert.ToBase64String(File.ReadAllBytes(logoPath))}\">"
             : "<div class=\"mark mark-fallback\">P</div>";
-        return StartPageHtml.Replace("__THEME__", theme).Replace("__BRAND_MARK__", logoMarkup);
+        var tiles = JsonSerializer.Serialize(LoadQuickLinks().Select(link => new
+        {
+            title = link.Title,
+            url = link.Url,
+            initial = link.Initial,
+        }));
+        return StartPageHtml
+            .Replace("__THEME__", theme)
+            .Replace("__BRAND_MARK__", logoMarkup)
+            .Replace("__QUICKLINKS__", tiles);
+    }
+
+    private sealed record QuickLink(string Title, string Url, string Initial);
+
+    private static readonly (string Title, string Url)[] DefaultQuickLinks =
+    {
+        ("Яндекс", "https://yandex.ru"),
+        ("YouTube", "https://www.youtube.com"),
+        ("GitHub", "https://github.com"),
+        ("Википедия", "https://ru.wikipedia.org"),
+        ("Почта", "https://mail.yandex.ru"),
+        ("Карты", "https://yandex.ru/maps"),
+    };
+
+    private static string QuickLinksPath => Path.Combine(BrowserSettings.Folder, "quicklinks.json");
+
+    /// <summary>The tile order is saved by the start page itself, so a reordered grid survives a restart.</summary>
+    private static List<QuickLink> LoadQuickLinks()
+    {
+        var saved = new List<string>();
+        try
+        {
+            if (File.Exists(QuickLinksPath))
+            {
+                var urls = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(QuickLinksPath));
+                if (urls is not null) saved.AddRange(urls.Where(url => !string.IsNullOrWhiteSpace(url)));
+            }
+        }
+        catch
+        {
+            // A broken file falls back to the default set.
+        }
+
+        var result = new List<QuickLink>();
+        foreach (var url in saved)
+            result.Add(MakeQuickLink(url));
+        foreach (var (title, url) in DefaultQuickLinks)
+            if (!result.Any(link => link.Url.Equals(url, StringComparison.OrdinalIgnoreCase)))
+                result.Add(new QuickLink(title, url, title[..1].ToUpperInvariant()));
+        return result;
+    }
+
+    private static QuickLink MakeQuickLink(string url)
+    {
+        var known = DefaultQuickLinks.FirstOrDefault(item => item.Url.Equals(url, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(known.Title)) return new QuickLink(known.Title, url, known.Title[..1].ToUpperInvariant());
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return new QuickLink(url, url, "?");
+        var host = uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host;
+        var label = host.Split('.')[0];
+        if (label.Length == 0) label = host;
+        return new QuickLink(char.ToUpperInvariant(label[0]) + label[1..], url, char.ToUpperInvariant(label[0]).ToString());
+    }
+
+    private static void SaveQuickLinks(string json)
+    {
+        try
+        {
+            var urls = JsonSerializer.Deserialize<List<string>>(json);
+            if (urls is null || urls.Count == 0) return;
+            Directory.CreateDirectory(BrowserSettings.Folder);
+            File.WriteAllText(QuickLinksPath, JsonSerializer.Serialize(urls, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch
+        {
+            // The page keeps working with the order it already shows.
+        }
     }
 
     private const string StartPageHtml = """
@@ -450,7 +610,7 @@ body[data-theme="light"]{--bg:#f4f6fb;--text:#252b3a;--muted:#747e91;--glass:rgb
 .orb.a{left:7%;top:3%;background:radial-gradient(circle,#8c7cdb,transparent 68%)}
 .orb.b{right:4%;bottom:-5%;background:radial-gradient(circle,#6aa6c9,transparent 68%)}
 .orb.c{width:24vw;height:24vw;left:42%;bottom:4%;background:radial-gradient(circle,#b8a0ed,transparent 70%);opacity:.18}
-main{position:relative;width:min(760px,88vw);margin-top:-5vh;text-align:center;padding:20px}
+main{position:relative;width:min(780px,90vw);text-align:center;padding:20px 20px 26px;transform:translateY(-7vh)}
 .brand{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:26px}
 .mark{width:42px;height:42px;object-fit:contain;padding:4px;border-radius:14px;background:var(--glass2);border:1px solid var(--stroke);box-shadow:0 10px 32px var(--shadow)}.mark-fallback{display:grid;place-items:center;font-size:23px;font-weight:700;color:var(--accent)}
 .brand-name{font-size:13px;letter-spacing:.22em;text-transform:uppercase;font-weight:650;color:var(--muted)}
@@ -463,10 +623,13 @@ h1{font-size:clamp(30px,4vw,43px);font-weight:620;letter-spacing:-.045em;margin:
 input{width:100%;border:0;outline:0;background:transparent;color:var(--text);font:16px "Segoe UI",sans-serif}
 input::placeholder{color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);margin:16px 0 0}
-.shortcuts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
-.shortcut{min-width:105px;padding:11px 15px;border-radius:15px;background:var(--glass);border:1px solid var(--stroke);color:var(--muted);font-size:12px;backdrop-filter:blur(18px);transition:transform .2s,border-color .2s,color .2s}
-.shortcut:hover{transform:translateY(-3px);border-color:var(--accent);color:var(--text)}
-@media(max-width:560px){main{width:96vw;padding:12px}.glass{border-radius:21px}.shortcuts{gap:7px}.shortcut{min-width:88px}}
+.tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:26px auto 0;max-width:680px;min-height:104px;align-content:flex-start}
+.tile{width:96px;height:96px;border-radius:22px;background:var(--glass);border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:var(--text);font-size:12px;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px var(--shadow);transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s,border-color .25s,background .25s;will-change:transform;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
+.tile:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 38px var(--shadow)}
+.tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent)}
+.tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
+@media(max-width:560px){main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
 </style>
 </head>
 <body data-theme="__THEME__">
@@ -482,14 +645,103 @@ input::placeholder{color:var(--muted)}
     </form>
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
-  
+  <div class="tiles" id="tiles"></div>
 </main>
 <script>
-document.getElementById('search-form').addEventListener('submit',e=>{
+const links = __QUICKLINKS__;
+const grid = document.getElementById('tiles');
+let drag = null, startX = 0, startY = 0, active = false, moved = false;
+
+function makeTile(item) {
+  const a = document.createElement('a');
+  a.className = 'tile';
+  a.href = item.url;
+  a.dataset.url = item.url;
+  a.draggable = false;
+  a.title = item.url;
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  dot.textContent = item.initial || (item.title || '?').charAt(0).toUpperCase();
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = item.title;
+  a.append(dot, name);
+  a.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; } });
+  a.addEventListener('pointerdown', e => begin(e, a));
+  a.addEventListener('pointermove', move);
+  a.addEventListener('pointerup', end);
+  a.addEventListener('pointercancel', end);
+  return a;
+}
+
+links.forEach(item => grid.append(makeTile(item)));
+
+document.getElementById('search-form').addEventListener('submit', e => {
   e.preventDefault();
-  const q=document.getElementById('q').value.trim();
-  if(q&&window.chrome&&chrome.webview)chrome.webview.postMessage('search:'+q);
+  const q = document.getElementById('q').value.trim();
+  if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
+
+function begin(e, tile) {
+  if (e.button !== 0) return;
+  drag = { el: tile, id: e.pointerId };
+  startX = e.clientX; startY = e.clientY; active = false; moved = false;
+}
+
+function move(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!active) {
+    if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 6) return;
+    active = true;
+    drag.el.classList.add('dragging');
+    try { drag.el.setPointerCapture(drag.id); } catch (err) { }
+  }
+  e.preventDefault();
+  const target = [...grid.children].find(t => {
+    if (t === drag.el) return false;
+    const r = t.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  });
+  if (!target) return;
+  flip(() => {
+    const kids = [...grid.children];
+    const from = kids.indexOf(drag.el), to = kids.indexOf(target);
+    if (from < 0 || to < 0) return;
+    if (from < to) grid.insertBefore(drag.el, target.nextSibling);
+    else grid.insertBefore(drag.el, target);
+  });
+}
+
+function end(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const wasActive = active;
+  drag.el.classList.remove('dragging');
+  drag = null; active = false;
+  if (wasActive) { moved = true; remember(); }
+}
+
+function flip(mutate) {
+  const before = new Map();
+  for (const t of grid.children) before.set(t, t.getBoundingClientRect());
+  mutate();
+  for (const t of grid.children) {
+    const b = before.get(t);
+    if (!b) continue;
+    const r = t.getBoundingClientRect();
+    const dx = b.left - r.left, dy = b.top - r.top;
+    if (!dx && !dy) continue;
+    t.animate(
+      [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }],
+      { duration: 340, easing: 'cubic-bezier(.22,1,.36,1)' }
+    );
+  }
+}
+
+function remember() {
+  const urls = [...grid.children].map(t => t.dataset.url);
+  try { localStorage.setItem('quicklinks', JSON.stringify(urls)); } catch (err) { }
+  if (window.chrome && chrome.webview) chrome.webview.postMessage('quicklinks:' + JSON.stringify(urls));
+}
 </script>
 </body>
 </html>
@@ -595,6 +847,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
             return;
         }
         var target = TargetTabWidth();
+        MoveAddButtonLast();
         if (animate) { _tabWidthTimer.Start(); return; }
         _tabWidthTimer.Stop();
         foreach (var tab in _tabs) ApplyTabWidth(tab, target);
@@ -602,7 +855,9 @@ document.getElementById('search-form').addEventListener('submit',e=>{
 
     private int TargetTabWidth()
     {
-        var available = Math.Max(0, _tabStrip.ClientSize.Width - _tabStrip.Padding.Horizontal - 8);
+        // The "+" button reserves its own slot after the last tab.
+        var addWidth = _newTab.Width + _newTab.Margin.Horizontal;
+        var available = Math.Max(0, _tabStrip.ClientSize.Width - _tabStrip.Padding.Horizontal - 8 - addWidth);
         var count = Math.Max(1, _tabs.Count);
         return Math.Clamp(available / count - 6, TabMinWidth, TabMaxWidth);
     }
@@ -655,6 +910,17 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         _tabs.Insert(targetIndex, tab);
         for (var i = 0; i < _tabs.Count; i++)
             _tabStrip.Controls.SetChildIndex(_tabs[i].Button, i);
+        MoveAddButtonLast();
+    }
+
+    /// <summary>Keeps the "+" at the end of the strip, directly after the last tab.</summary>
+    private void MoveAddButtonLast()
+    {
+        if (_tabStrip.IsDisposed || _newTab.IsDisposed) return;
+        if (!_tabStrip.Controls.Contains(_newTab)) return;
+        var last = _tabStrip.Controls.Count - 1;
+        if (_tabStrip.Controls.GetChildIndex(_newTab) != last)
+            _tabStrip.Controls.SetChildIndex(_newTab, last);
     }
 
     private void OpenSettings()
@@ -698,31 +964,40 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         ApplyButtonIcon(_newTab, "action-new-tab", "+");
         ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
 
-        // One button system: the same gradient, border and hover rules everywhere.
+        // One button system: a flat glass plate, no outline, raised only on hover.
         foreach (var button in new[] { _back, _forward, _reload, _home, _downloads, _settingsButton })
         {
             button.BackColor = barColor;
             button.ForeColor = palette.Text;
             if (button is GlassButton glass)
             {
-                glass.FillTop = ControlPaint.Light(palette.Glass, .08f);
+                glass.FillTop = palette.Glass;
                 glass.FillBottom = palette.Glass;
-                glass.BorderColor = ControlPaint.Light(palette.Glass, .12f);
+                glass.BorderColor = Color.Transparent;
+                glass.HoverTint = palette.Text;
                 glass.Invalidate();
             }
         }
-        foreach (var button in new[] { _newTab, _closeAll })
+
+        _closeAll.BackColor = palette.Chrome;
+        _closeAll.ForeColor = palette.Muted;
+        if (_closeAll is GlassButton closeAllGlass)
         {
-            button.BackColor = palette.Chrome;
-            button.ForeColor = palette.Text;
-            if (button is GlassButton glass)
-            {
-                glass.FillTop = ControlPaint.Light(palette.Glass, .08f);
-                glass.FillBottom = palette.Glass;
-                glass.BorderColor = ControlPaint.Light(palette.Glass, .12f);
-                glass.Invalidate();
-            }
+            closeAllGlass.IsFlat = true;
+            closeAllGlass.FillTop = palette.Hover;
+            closeAllGlass.FillBottom = palette.Hover;
+            closeAllGlass.BorderColor = Color.Transparent;
+            closeAllGlass.HoverTint = palette.Text;
+            closeAllGlass.Invalidate();
         }
+
+        _newTab.BackColor = palette.Chrome;
+        _newTab.ForeColor = palette.Muted;
+        _newTab.FillTop = palette.Hover;
+        _newTab.FillBottom = palette.Hover;
+        _newTab.BorderColor = Color.Transparent;
+        _newTab.HoverTint = palette.Text;
+        _newTab.Invalidate();
 
         ApplyButtonIcon(_minimize, "window-minimize", "—");
         ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□");
@@ -733,12 +1008,19 @@ document.getElementById('search-form').addEventListener('submit',e=>{
             button.ForeColor = palette.Text;
             if (button is GlassButton glass)
             {
-                glass.FillTop = ControlPaint.Light(palette.Chrome, .05f);
-                glass.FillBottom = palette.Chrome;
-                glass.BorderColor = palette.Chrome;
+                glass.IsFlat = true;
+                glass.FillTop = palette.Hover;
+                glass.FillBottom = palette.Hover;
+                glass.BorderColor = Color.Transparent;
+                glass.HoverTint = palette.Text;
                 glass.Invalidate();
             }
         }
+        _closeWindow.HoverTint = Color.FromArgb(196, 43, 28);
+        _closeWindow.ForeColor = palette.Text;
+        _closeWindow.Invalidate();
+
+        _toolbarReserve.BackColor = barColor;
 
         var downloadsHtml = DownloadsPage.Html(ThemePalette.FromPalette(palette, kind));
         foreach (var tab in _tabs)
@@ -836,6 +1118,13 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         if (message.StartsWith("downloads:", StringComparison.Ordinal))
         {
             HandleDownloadsMessage(core, message);
+            return;
+        }
+
+        const string quickLinksPrefix = "quicklinks:";
+        if (message.StartsWith(quickLinksPrefix, StringComparison.Ordinal))
+        {
+            SaveQuickLinks(message[quickLinksPrefix.Length..]);
             return;
         }
 
