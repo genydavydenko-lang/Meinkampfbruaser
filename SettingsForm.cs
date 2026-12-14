@@ -315,10 +315,11 @@ internal sealed class SettingsForm : Form
         return new GlassCard
         {
             Size = new Size(width, height),
+            BackColor = palette.Window,
             FillTop = palette.Surface,
             FillBottom = palette.Surface,
-            BorderColor = palette.Surface,
-            Radius = 20,
+            BorderColor = palette.Border,
+            Radius = 18,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
     }
@@ -361,6 +362,7 @@ internal sealed class SettingsForm : Form
         var button = new GlassButton
         {
             Text = glyph + "   " + text,
+            BackColor = GlassTheme.Get(_settings.Theme).Chrome,
             Size = new Size(166, 44),
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0),
@@ -392,6 +394,7 @@ internal sealed class SettingsForm : Form
         var button = new GlassButton
         {
             Text = text,
+            BackColor = GlassTheme.Get(_settings.Theme).Chrome,
             Size = new Size(primary ? 132 : 112, 42),
             Font = new Font("Segoe UI Semibold", 9),
             Cursor = Cursors.Hand,
@@ -414,6 +417,8 @@ internal sealed class SettingsForm : Form
         _main.BackColor = palette.Window;
         _footer.BackColor = palette.Chrome;
         _pageHost.BackColor = palette.Window;
+        _save.BackColor = palette.Chrome;
+        _cancel.BackColor = palette.Chrome;
         _brand.ForeColor = palette.Accent;
         _brand.BackColor = Color.Transparent;
 
@@ -424,6 +429,8 @@ internal sealed class SettingsForm : Form
             ApplyControlPalette(control, palette);
 
         _theme.BackColor = palette.Input;
+        _save.BackColor = palette.Chrome;
+        _cancel.BackColor = palette.Chrome;
         _theme.ForeColor = palette.Text;
         _provider.BackColor = palette.Input;
         _provider.ForeColor = palette.Text;
@@ -440,7 +447,8 @@ internal sealed class SettingsForm : Form
     {
         if (control is GlassCard card)
         {
-            card.FillTop = palette.Glass;
+            card.BackColor = palette.Window;
+            card.FillTop = palette.Surface;
             card.FillBottom = palette.Surface;
             card.BorderColor = palette.Border;
             card.Invalidate();
