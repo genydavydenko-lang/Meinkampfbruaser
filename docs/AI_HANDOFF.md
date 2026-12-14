@@ -151,3 +151,12 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 - `NOTES/GROK.md` contains a specific request for Grok to generate transparent PNG assets under `Assets/Brand/` and `Assets/Icons/{Light,Dark}/`. Grok must commit the actual images; do not claim they exist until visible in the repository.
 - Current UI image assets are not yet wired into controls. Existing glyphs remain fallback until the assets are generated and a follow-up integration commit is made.
 - Required next checks: Windows browser build, manual light → dark → light switch on the start page, verify normal websites are not recolored, inspect tabs/toolbar hover and disabled states. The agent environment cannot run WinForms interactively.
+
+
+## Stage H — settings refresh and quiet start page (ChatGPT, 2026-12-14)
+
+- Browser project version bumped to `0.1.1`.
+- `SettingsForm.cs`: wider settings layout, improved sidebar/card spacing, larger action controls, and owner-drawn themed combo-box items so dropdowns follow the active light/dark palette.
+- `MainForm.cs`: removed the three inert start-page shortcut tiles (they had no actions), removed pointer-following parallax and unnecessary focus/hover motion. The search field remains functional; browser tabs remain clickable and close from their trailing area.
+- No browser navigation, local-search, DNS, or persistence behavior was intentionally changed.
+- CI/manual verification is still required. Do not describe the Windows build or interactive appearance as verified until the new Actions runs complete and the app is checked on Windows.
