@@ -160,3 +160,14 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 - `MainForm.cs`: removed the three inert start-page shortcut tiles (they had no actions), removed pointer-following parallax and unnecessary focus/hover motion. The search field remains functional; browser tabs remain clickable and close from their trailing area.
 - No browser navigation, local-search, DNS, or persistence behavior was intentionally changed.
 - CI/manual verification is still required. Do not describe the Windows build or interactive appearance as verified until the new Actions runs complete and the app is checked on Windows.
+
+## PacketStauzer 0.2.0 — Plan A
+
+- Product-facing window title and app mark now use PacketStauzer.
+- Settings brand and About page use PacketStauzer.
+- Settings surface was flattened: cards use a quiet solid surface without visible nested outlines; navigation buttons use subdued selected/idle fills and fit the sidebar width.
+- Settings minimum size was raised to preserve the appearance layout; DNS, protocol and theme controls remain intact.
+- Project version metadata is 0.2.0.
+- MainForm.cs, SettingsForm.cs, NeonBrowser.csproj and README.md were updated.
+- Windows build and browser-check workflows were triggered. Do not mark the stage verified until both complete successfully and the Windows app is tested.
+- Remaining Plan A work: replace the temporary text glyphs with the approved transparent icon assets after they are converted from the JPG source images; no final logo/icon pack has been integrated yet.
