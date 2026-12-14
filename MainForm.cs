@@ -2087,7 +2087,7 @@ function remember() {
         {
             try
             {
-                var layouts = JsonSerializer.Deserialize<List<WorkspaceTabLayout>>(message[workspaceSavePrefix.Length..]);
+                var layouts = JsonSerializer.Deserialize<List<WorkspaceTabLayout>>(message[workspaceSavePrefix.Length..], new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (layouts is not null)
                 {
                     var state = _workspaceStore.Load();

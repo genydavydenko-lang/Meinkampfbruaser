@@ -4,7 +4,7 @@ internal static class WorkspacePage
 {
     public static string Build(string theme, IReadOnlyList<WorkspaceTabView> tabs)
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(tabs)
+        var json = System.Text.Json.JsonSerializer.Serialize(tabs, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })
             .Replace("<", "\\u003C").Replace(">", "\\u003E").Replace("&", "\\u0026");
         return Html.Replace("__THEME__", theme).Replace("__TABS__", json);
     }
