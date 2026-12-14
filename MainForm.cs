@@ -144,6 +144,8 @@ public bool IsHighlighted { get; set; }
     private bool _changingAddress;
     private const int WmNcHitTest = 0x84;
     private const int WmNcCalcSize = 0x83;
+    private const int WmNcPaint = 0x85;
+    private const int WmNcActivate = 0x86;
     private const int WmGetMinMaxInfo = 0x24;
     private const int HtCaption = 2;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
@@ -290,9 +292,24 @@ public bool IsHighlighted { get; set; }
     {
         if (m.Msg == WmNcCalcSize)
         {
-            // Keep the resizable frame in the style, but draw no non-client area at all.
-            if (m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; }
-            base.WndProc(ref m);
+            // The browser is fully client-drawn. Never let DefWindowProc reserve
+            // or restore a native caption/frame, including the RECT (wParam == 0) path.
+            m.Result = IntPtr.Zero;
+            return;
+        }
+
+        if (m.Msg == WmNcPaint)
+        {
+            // Suppress DWM/USER32 non-client painting: this is the source of the
+            // pale native title strip that can survive WS_CAPTION being cleared.
+            m.Result = IntPtr.Zero;
+            return;
+        }
+
+        if (m.Msg == WmNcActivate)
+        {
+            // Do not let activation repaint the native caption in the active colour.
+            m.Result = (IntPtr)1;
             return;
         }
 
