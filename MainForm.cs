@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using Browser.Search;
 using Microsoft.Web.WebView2.Core;
@@ -177,6 +178,7 @@ public sealed class MainForm : Form
         var tabButton = new Button { Text = "🌐", Width = 150, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 5, 0), Margin = new Padding(2, 0, 2, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
+        GlassTheme.ApplyRoundedRegion(tabButton, 12);
         var tab = new BrowserTab { View = view, Button = tabButton };
         tabButton.Tag = tab;
         tabButton.MouseUp += (_, e) =>
@@ -346,7 +348,6 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         tab.Button.BackColor = highlighted ? palette.ActiveTab : palette.Chrome;
         tab.Button.ForeColor = palette.Text;
         tab.Button.FlatAppearance.MouseOverBackColor = palette.Hover;
-        GlassTheme.ApplyRoundedRegion(tab.Button, 12);
         UpdateTabLabel(tab);
     }
 
