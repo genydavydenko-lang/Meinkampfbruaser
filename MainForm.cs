@@ -258,7 +258,7 @@ public sealed class MainForm : Form
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Новая вкладка</title>
 <style>
-:root{color-scheme:dark;--mx:0;--my:0}
+:root{color-scheme:light dark;--mx:0;--my:0}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;font-family:"Segoe UI",Arial,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;overflow:hidden;position:relative;transition:background .25s ease,color .25s ease}
@@ -590,7 +590,7 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         {
             _active.Url = string.Empty;
             _active.Title = "Новая вкладка";
-            ShowStartPage(core);
+            ShowStartPage(_active, core);
             UpdateTabLabel(_active);
             SetAddress(string.Empty);
         }
