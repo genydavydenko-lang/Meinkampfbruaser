@@ -79,7 +79,7 @@ function render(){
  });
  updateToolbar();
 }
-function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left+board.scrollLeft,y:e.clientY-r.top+board.scrollTop}}
+function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 function startCard(e,tab,el){
  if(e.button!==0||e.target.closest('button'))return;
  e.preventDefault();
