@@ -30,11 +30,15 @@ internal static class AppInfo
             if (!File.Exists(path)) return result;
             foreach (var line in File.ReadAllLines(path))
             {
-                var split = line.IndexOf(':');
-                if (split <= 0) continue;
-                var key = line[..split].Trim();
-                var value = line[(split + 1)..].Trim();
-                if (key.Length > 0) result[key] = value;
+                // MSBuild writes one semicolon-separated stamp line. Parse every key/value pair.
+                foreach (var field in line.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var split = field.IndexOf(':');
+                    if (split <= 0) continue;
+                    var key = field[..split].Trim();
+                    var value = field[(split + 1)..].Trim();
+                    if (key.Length > 0) result[key] = value;
+                }
             }
         }
         catch

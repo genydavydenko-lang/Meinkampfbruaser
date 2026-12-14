@@ -3,11 +3,15 @@ using System.Drawing.Drawing2D;
 using System.ComponentModel;
 using System.Net.Http;
 using Browser.Theming;
+using System.Runtime.InteropServices;
 
 namespace Browser;
 
 internal sealed class SettingsForm : Form
 {
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
     private const string AppearancePage = "appearance";
     private const string PrivacyPage = "privacy";
     private const string SecurityPage = "security";
@@ -24,12 +28,12 @@ internal sealed class SettingsForm : Form
     private readonly Button _appearanceNav;
     private readonly Button _privacyNav;
     private readonly Button _securityNav;
-    private readonly ComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
-    private readonly ComboBox _searchEngine = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
+    private readonly ThemedComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
+    private readonly ThemedComboBox _searchEngine = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
     private readonly ToggleSwitch _dohToggle = new() { Size = new Size(48, 26) };
-    private readonly ComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
+    private readonly ThemedComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly TextBox _customDohUrl = new() { Width = 520, Height = 30, PlaceholderText = "https://dns.google/dns-query{?dns}" };
-    private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
+    private readonly ThemedComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly Label _dohState = new() { AutoSize = true };
     private readonly Label _checkResult = new() { AutoSize = true };
     private readonly Button _check;
@@ -38,6 +42,9 @@ internal sealed class SettingsForm : Form
     private ThemePreview? _preview;
     private string _page = AppearancePage;
     private bool _saved;
+    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
+    private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
+    private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
 
     public SettingsForm(BrowserSettings settings, Action? themePreview = null)
     {
@@ -47,7 +54,7 @@ internal sealed class SettingsForm : Form
 
         Text = $"Настройки — PacketStauzer {AppInfo.Version}";
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.Sizable;
+        FormBorderStyle = FormBorderStyle.None;
         MinimumSize = new Size(960, 600);
         ClientSize = new Size(1000, 680);
         ShowInTaskbar = false;
@@ -124,7 +131,25 @@ internal sealed class SettingsForm : Form
             _settings.Theme = _originalTheme;
             _themePreview?.Invoke();
         };
-        Shown += (_, _) => { GlassTheme.ApplyBackdrop(this); LayoutFooter(); };
+
+        // Borderless settings window: Windows no longer paints the bright native title strip.
+        _titleLabel.Text = Text;
+        _titleClose.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+        _titleBar.Controls.Add(_titleLabel);
+        _titleBar.Controls.Add(_titleClose);
+        _titleBar.MouseDown += DragWindow;
+        _titleLabel.MouseDown += DragWindow;
+        Controls.Add(_titleBar);
+        _titleBar.BringToFront();
+
+        Shown += (_, _) => { LayoutFooter(); };
+    }
+
+    private void DragWindow(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        ReleaseCapture();
+        SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); // WM_NCLBUTTONDOWN / HTCAPTION
     }
 
     private void LayoutFooter()
@@ -380,7 +405,8 @@ internal sealed class SettingsForm : Form
         return new GlassCard
         {
             Size = new Size(width, height),
-            BackColor = palette.Window,
+            BackColor = palette.Surface,
+            OutsideColor = palette.Window,
             FillTop = palette.Surface,
             FillBottom = palette.Surface,
             BorderColor = palette.Border,
@@ -396,13 +422,17 @@ internal sealed class SettingsForm : Form
         input.BackColor = palette.Input;
         input.ForeColor = palette.Text;
         input.Font = new Font("Segoe UI", 9.5f);
-        if (input is ComboBox combo)
+        if (input is ThemedComboBox combo)
         {
             combo.FlatStyle = FlatStyle.Flat;
             combo.DrawMode = DrawMode.OwnerDrawFixed;
             combo.ItemHeight = 27;
             combo.IntegralHeight = false;
             combo.DropDownHeight = 220;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
             combo.DrawItem -= DrawComboItem;
             combo.DrawItem += DrawComboItem;
         }
@@ -422,10 +452,11 @@ internal sealed class SettingsForm : Form
         var itemText = e.Index >= 0
             ? combo.Items[e.Index]?.ToString() ?? string.Empty
             : combo.SelectedItem?.ToString() ?? string.Empty;
+        var textBounds = Rectangle.Inflate(e.Bounds, -9, 0);
+        textBounds.Width = Math.Max(0, textBounds.Width - 26);
         if (!string.IsNullOrEmpty(itemText))
-            TextRenderer.DrawText(e.Graphics, itemText, combo.Font, e.Bounds, palette.Text,
+            TextRenderer.DrawText(e.Graphics, itemText, combo.Font, textBounds, palette.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
-        if ((e.State & DrawItemState.Focus) != 0) e.DrawFocusRectangle();
     }
 
     private Button MakeNavButton(string text, string glyph)
@@ -487,6 +518,15 @@ internal sealed class SettingsForm : Form
         BackColor = palette.Window;
         ForeColor = palette.Text;
         _sidebar.BackColor = palette.Chrome;
+        _titleBar.BackColor = palette.Chrome;
+        _titleLabel.ForeColor = palette.Text;
+        _titleClose.BackColor = palette.Chrome;
+        _titleClose.FillTop = palette.Chrome;
+        _titleClose.FillBottom = palette.Chrome;
+        _titleClose.ForeColor = palette.Text;
+        _titleClose.HoverTint = Color.FromArgb(220, 80, 80);
+        _titleClose.BorderColor = Color.Transparent;
+        _titleClose.Invalidate();
         _main.BackColor = palette.Window;
         _footer.BackColor = palette.Chrome;
         _pageHost.BackColor = palette.Window;
@@ -514,6 +554,11 @@ internal sealed class SettingsForm : Form
         {
             combo.BackColor = palette.Input;
             combo.ForeColor = palette.Text;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
+            combo.Invalidate();
         }
         _customDohUrl.BackColor = palette.Input;
         _customDohUrl.ForeColor = palette.Text;
@@ -541,7 +586,8 @@ internal sealed class SettingsForm : Form
     {
         if (control is GlassCard card)
         {
-            card.BackColor = palette.Window;
+            card.BackColor = palette.Surface;
+            card.OutsideColor = palette.Window;
             card.FillTop = palette.Surface;
             card.FillBottom = palette.Surface;
             card.BorderColor = palette.Border;
@@ -557,6 +603,42 @@ internal sealed class SettingsForm : Form
                 label.BackColor = palette.Glass;
                 label.ForeColor = palette.Accent;
             }
+        }
+        else if (control is GlassButton button)
+        {
+            button.BackColor = palette.Surface;
+            button.ForeColor = palette.Text;
+            button.FillTop = palette.Surface;
+            button.FillBottom = palette.Surface;
+            button.BorderColor = palette.Border;
+            button.HoverTint = palette.Text;
+            button.FlatAppearance.BorderColor = palette.Surface;
+            button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.MouseDownBackColor = palette.Hover;
+            button.Invalidate();
+        }
+        else if (control is ThemedComboBox combo)
+        {
+            combo.BackColor = palette.Input;
+            combo.ForeColor = palette.Text;
+            combo.FieldColor = palette.Input;
+            combo.TextColor = palette.Text;
+            combo.BorderColor = palette.Border;
+            combo.HoverColor = palette.Hover;
+            combo.Invalidate();
+        }
+        else if (control is TextBox textBox)
+        {
+            textBox.BackColor = palette.Input;
+            textBox.ForeColor = palette.Text;
+        }
+        else if (control is ToggleSwitch toggle)
+        {
+            toggle.TrackOn = palette.Accent;
+            toggle.TrackOff = palette.Border;
+            toggle.Knob = Color.White;
+            toggle.BackColor = palette.Surface;
+            toggle.Invalidate();
         }
         else if (control is Panel panel && panel.Tag?.ToString() == "settings-page-root")
         {
@@ -681,6 +763,8 @@ internal sealed class GlassCard : Panel
     public Color FillBottom { get; set; } = Color.FromArgb(31, 33, 46);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color BorderColor { get; set; } = Color.FromArgb(85, 87, 109);
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Color OutsideColor { get; set; } = Color.FromArgb(22, 24, 33);
 
     public GlassCard()
     {
@@ -692,7 +776,7 @@ internal sealed class GlassCard : Panel
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (Width < 2 || Height < 2) return;
-        e.Graphics.Clear(BackColor);
+        e.Graphics.Clear(OutsideColor);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);

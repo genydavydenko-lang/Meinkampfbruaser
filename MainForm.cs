@@ -211,6 +211,8 @@ public bool IsHighlighted { get; set; }
     private bool _changingAddress;
     private const int WmNcHitTest = 0x84;
     private const int WmNcCalcSize = 0x83;
+    private const int WmNcPaint = 0x85;
+    private const int WmNcActivate = 0x86;
     private const int WmGetMinMaxInfo = 0x24;
     private const int HtCaption = 2;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
@@ -345,6 +347,9 @@ public bool IsHighlighted { get; set; }
             cp.Style |= 0x00040000; // WS_THICKFRAME: edge resizing
             cp.Style |= 0x00010000; // WS_MAXIMIZEBOX
             cp.Style |= 0x00020000; // WS_MINIMIZEBOX
+            // The thick frame is needed for edge resizing, but it must not bring
+            // the native caption back: the browser draws its own chrome.
+            cp.Style &= ~0x00C00000; // WS_CAPTION (WS_BORDER | WS_DLGFRAME)
             cp.ExStyle &= ~0x00000100; // no WS_EX_WINDOWEDGE
             return cp;
         }
@@ -354,9 +359,23 @@ public bool IsHighlighted { get; set; }
     {
         if (m.Msg == WmNcCalcSize)
         {
-            // Keep the resizable frame in the style, but draw no non-client area at all.
-            if (m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; }
-            base.WndProc(ref m);
+            // The browser is fully client-drawn. Never let DefWindowProc reserve
+            // or restore a native caption or frame, including the RECT path.
+            m.Result = IntPtr.Zero;
+            return;
+        }
+
+        if (m.Msg == WmNcPaint)
+        {
+            // Stops USER32 from painting a pale native title strip over the chrome.
+            m.Result = IntPtr.Zero;
+            return;
+        }
+
+        if (m.Msg == WmNcActivate)
+        {
+            // Activation must not repaint a native caption in the active colour.
+            m.Result = (IntPtr)1;
             return;
         }
 
