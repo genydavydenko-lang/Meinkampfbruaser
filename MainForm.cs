@@ -150,7 +150,7 @@ public sealed class MainForm : Form
             var bounds = ClientRectangle;
             bounds.Inflate(-1, -1);
             using var path = new System.Drawing.Drawing2D.GraphicsPath();
-            var d = 38;
+            var d = Math.Max(2, Math.Min(38, Math.Min(bounds.Width, bounds.Height)));
             path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
             path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
             path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
@@ -278,6 +278,7 @@ public sealed class MainForm : Form
         _address.BackColor = light ? Color.FromArgb(239, 243, 250) : Color.FromArgb(39, 38, 54);
         _address.ForeColor = light ? Color.FromArgb(39, 43, 58) : Color.FromArgb(244, 241, 255);
         _addressFrame.LightTheme = light;
+        _addressFrame.Invalidate();
         _appMark.ForeColor = light ? Color.FromArgb(105, 88, 190) : Color.FromArgb(194, 169, 255);
         _themeToggle.Text = light ? "☾" : "☀";
         _themeToggle.AccessibleDescription = light ? "Включить тёмную тему" : "Включить светлую тему";
@@ -397,10 +398,10 @@ html,body{margin:0;min-height:100%;height:100%;font-family:'Segoe UI',sans-serif
 body{min-height:100vh;overflow:hidden;color:var(--text);background:linear-gradient(135deg,#111522,#19172b 48%,#101b29);transition:background .45s,color .35s}
 :root[data-theme="light"] body{background:linear-gradient(135deg,#edf2fb,#e9e9f8 48%,#e5f2f5)}
 .ambient{position:fixed;inset:-18%;pointer-events:none;overflow:hidden;filter:saturate(115%)}
-.orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.48;transform:translate3d(calc(var(--px,0)*1px),calc(var(--py,0)*1px),0);transition:transform .28s ease-out}
+.orb{position:absolute;width:44vw;height:44vw;min-width:340px;min-height:340px;border-radius:50%;filter:blur(70px);opacity:.48;transform:translate3d(var(--px,0px),var(--py,0px),0);transition:transform .28s ease-out}
 .orb.one{top:0;left:8%;background:radial-gradient(circle,#8c68df 0,rgba(107,83,194,.38) 42%,transparent 72%)}
-.orb.two{right:4%;top:20%;background:radial-gradient(circle,#398ec5 0,rgba(62,123,181,.25) 44%,transparent 72%);transform:translate3d(calc(var(--px,0)*-.7px),calc(var(--py,0)*-.7px),0)}
-.orb.three{left:28%;bottom:-30%;background:radial-gradient(circle,#b26dc4 0,rgba(160,93,183,.2) 45%,transparent 72%);transform:translate3d(calc(var(--px,0)*.45px),calc(var(--py,0)*.45px),0)}
+.orb.two{right:4%;top:20%;background:radial-gradient(circle,#398ec5 0,rgba(62,123,181,.25) 44%,transparent 72%);transform:translate3d(var(--px2,0px),var(--py2,0px),0)}
+.orb.three{left:28%;bottom:-30%;background:radial-gradient(circle,#b26dc4 0,rgba(160,93,183,.2) 45%,transparent 72%);transform:translate3d(var(--px3,0px),var(--py3,0px),0)}
 :root[data-theme="light"] .orb{opacity:.34}
 .grain{position:fixed;inset:0;pointer-events:none;opacity:.13;background-image:radial-gradient(rgba(255,255,255,.6) .55px,transparent .7px);background-size:5px 5px;mask-image:linear-gradient(to bottom,black,transparent 90%)}
 .top-actions{position:fixed;top:26px;right:30px;z-index:3;display:flex;gap:10px}
@@ -453,7 +454,7 @@ function setTheme(theme,notify){root.dataset.theme=theme;themeButton.textContent
 themeButton.addEventListener('click',()=>setTheme(root.dataset.theme==='light'?'dark':'light',true));
 document.getElementById('searchForm').addEventListener('submit',event=>{event.preventDefault();const query=document.getElementById('query').value.trim();if(query&&window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('search:'+query)});
 let frame=0,lastX=0,lastY=0;
-window.addEventListener('pointermove',event=>{lastX=(event.clientX-innerWidth/2)/innerWidth*24;lastY=(event.clientY-innerHeight/2)/innerHeight*24;if(!frame)frame=requestAnimationFrame(()=>{root.style.setProperty('--px',lastX.toFixed(2));root.style.setProperty('--py',lastY.toFixed(2));frame=0})},{passive:true});
+window.addEventListener('pointermove',event=>{lastX=(event.clientX-innerWidth/2)/innerWidth*24;lastY=(event.clientY-innerHeight/2)/innerHeight*24;if(!frame)frame=requestAnimationFrame(()=>{root.style.setProperty('--px',lastX+'px');root.style.setProperty('--py',lastY+'px');root.style.setProperty('--px2',(-lastX*.7)+'px');root.style.setProperty('--py2',(-lastY*.7)+'px');root.style.setProperty('--px3',(lastX*.45)+'px');root.style.setProperty('--py3',(lastY*.45)+'px');frame=0})},{passive:true});
 </script>
 </body>
 </html>
