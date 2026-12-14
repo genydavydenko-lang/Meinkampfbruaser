@@ -197,7 +197,7 @@ public sealed class MainForm : Form
 
         try
         {
-            var environment = await GetEnvironmentAsync();
+            var environment = await GetEnvironmentAsync(_settings);
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
@@ -317,12 +317,35 @@ document.getElementById('search-form').addEventListener('submit',e=>{
 </html>
 """;
 
-    private static Task<CoreWebView2Environment> GetEnvironmentAsync()
+    private static Task<CoreWebView2Environment> GetEnvironmentAsync(BrowserSettings settings)
     {
         if (_environmentTask is not null) return _environmentTask;
+
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browser", "WebView2");
         Directory.CreateDirectory(folder);
-        _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, new CoreWebView2EnvironmentOptions());
+
+        var options = new CoreWebView2EnvironmentOptions();
+        if (settings.DohEnabled)
+        {
+            var template = settings.DohProvider switch
+            {
+                "Cloudflare" => "https://cloudflare-dns.com/dns-query{?dns}",
+                "Google" => "https://dns.google/dns-query{?dns}",
+                "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
+                "Custom" => settings.CustomDohUrl,
+                _ => null
+            };
+
+            if (!string.IsNullOrWhiteSpace(template) &&
+                Uri.TryCreate(template.Replace("{?dns}", ""), UriKind.Absolute, out var resolver) &&
+                resolver.Scheme == Uri.UriSchemeHttps)
+            {
+                options.AdditionalBrowserArguments =
+                    "--dns-over-https-mode=secure --dns-over-https-templates=" + template;
+            }
+        }
+
+        _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, options);
         return _environmentTask;
     }
 
