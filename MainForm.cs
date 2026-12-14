@@ -11,6 +11,23 @@ public sealed class MainForm : Form
 {
     private sealed class BrowserTabButton : Button
     {
+        public Color FillColor { get; set; } = Color.FromArgb(49, 47, 65);
+        public Color HoverColor { get; set; } = Color.FromArgb(66, 62, 88);
+        public Color OutlineColor { get; set; } = Color.Transparent;
+        public bool IsHighlighted { get; set; }
+
+        public BrowserTabButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            UseVisualStyleBackColor = false;
+            DoubleBuffered = true;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Image? CloseIcon { get; set; }
@@ -21,12 +38,44 @@ public sealed class MainForm : Form
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
-            if (!ShowCloseIcon || CloseIcon is null) return;
+            if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
+            var g = e.Graphics;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.Clear(Parent?.BackColor ?? BackColor);
 
-            const int size = 16;
-            var bounds = new Rectangle(ClientSize.Width - 25, (ClientSize.Height - size) / 2, size, size);
-            e.Graphics.DrawImage(CloseIcon, bounds);
+            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
+            const float radius = 10f;
+            var d = radius * 2f;
+            using var path = new GraphicsPath();
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+
+            using (var brush = new SolidBrush(IsHighlighted ? HoverColor : FillColor))
+                g.FillPath(brush, path);
+            if (IsHighlighted && OutlineColor.A > 0)
+            {
+                using var pen = new Pen(OutlineColor, 1f);
+                g.DrawPath(pen, path);
+            }
+
+            var textLeft = 10;
+            if (Image is not null)
+            {
+                g.DrawImage(Image, new Rectangle(10, (Height - 16) / 2, 16, 16));
+                textLeft = 32;
+            }
+            var textRight = ShowCloseIcon && CloseIcon is not null ? Width - 30 : Width - 10;
+            var textBounds = new Rectangle(textLeft, 0, Math.Max(0, textRight - textLeft), Height);
+            TextRenderer.DrawText(g, Text, Font, textBounds, Enabled ? ForeColor : SystemColors.GrayText,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+
+            if (ShowCloseIcon && CloseIcon is not null)
+                g.DrawImage(CloseIcon, new Rectangle(Width - 24, (Height - 16) / 2, 16, 16));
         }
     }
 
@@ -162,9 +211,7 @@ public sealed class MainForm : Form
 
     private static Button MakeButton(string text, string tooltip)
     {
-        var button = new Button { Text = text, Width = 38, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 13, FontStyle.Regular), Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand, TabStop = false, UseVisualStyleBackColor = false };
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 58, 69);
+        var button = new GlassButton { Text = text, Width = 38, Height = 34, CornerRadius = 10, FillTop = Color.FromArgb(31, 34, 41), FillBottom = Color.FromArgb(31, 34, 41), BorderColor = Color.Transparent, BackColor = Color.FromArgb(31, 34, 41), ForeColor = Color.FromArgb(220, 222, 230), Font = new Font("Segoe UI", 13, FontStyle.Regular), Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand, TabStop = false, UseVisualStyleBackColor = false };
         button.AccessibleDescription = tooltip;
         var tip = new ToolTip();
         tip.SetToolTip(button, tooltip);
@@ -203,7 +250,7 @@ public sealed class MainForm : Form
     private async Task CreateTabAsync(string? address = null)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
-        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 28, 0), Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null, UseVisualStyleBackColor = false };
+        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
         tabButton.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
@@ -402,11 +449,13 @@ document.getElementById('search-form').addEventListener('submit',e=>{
     {
         highlighted = highlighted || tab == _active;
         var palette = GlassTheme.Get(_settings.Theme);
-        tab.Button.FlatAppearance.BorderSize = highlighted ? 1 : 0;
-        tab.Button.FlatAppearance.BorderColor = palette.Border;
+        tab.Button.IsHighlighted = highlighted;
+        tab.Button.FillColor = highlighted ? palette.ActiveTab : palette.Glass;
+        tab.Button.HoverColor = palette.Hover;
+        tab.Button.OutlineColor = highlighted ? palette.Border : Color.Transparent;
         tab.Button.BackColor = highlighted ? palette.ActiveTab : palette.Glass;
         tab.Button.ForeColor = palette.Text;
-        tab.Button.FlatAppearance.MouseOverBackColor = palette.Hover;
+        tab.Button.Invalidate();
         UpdateTabLabel(tab);
     }
 
@@ -459,6 +508,13 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         {
             button.BackColor = palette.Glass;
             button.ForeColor = palette.Text;
+            if (button is GlassButton glass)
+            {
+                glass.FillTop = palette.Glass;
+                glass.FillBottom = palette.Glass;
+                glass.BorderColor = Color.Transparent;
+                glass.Invalidate();
+            }
             button.FlatAppearance.MouseOverBackColor = palette.Hover;
             button.FlatAppearance.BorderSize = 0;
         }
@@ -469,6 +525,13 @@ document.getElementById('search-form').addEventListener('submit',e=>{
         {
             button.BackColor = palette.Chrome;
             button.ForeColor = palette.Text;
+            if (button is GlassButton glass)
+            {
+                glass.FillTop = palette.Chrome;
+                glass.FillBottom = palette.Chrome;
+                glass.BorderColor = Color.Transparent;
+                glass.Invalidate();
+            }
             button.FlatAppearance.MouseOverBackColor = palette.Hover;
         }
 
