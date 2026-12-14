@@ -14,7 +14,7 @@ Updated: 2026-12-11, Freebuff.
 
 ## Non-negotiable project rules
 
-- Do not add a temporary product name or branding to the GUI. The product name is undecided.
+- Use PacketStauzer as the product name in the GUI. Do not reintroduce temporary NEON or generic placeholder branding.
 - Preserve the C# WinForms + WebView2 baseline unless the owner explicitly approves an architecture change.
 - Never use Google, DuckDuckGo, Bing, Brave, SearXNG or another external engine as a search source, not even as a fallback.
 - Do not run the crawler inside the browser process. Do not index pages while a search query is handled.
@@ -170,4 +170,13 @@ Verified in the Linux sandbox: browser project compiles with `-p:EnableWindowsTa
 - Project version metadata is 0.2.0.
 - MainForm.cs, SettingsForm.cs, NeonBrowser.csproj and README.md were updated.
 - Windows build and browser-check workflows were triggered. Do not mark the stage verified until both complete successfully and the Windows app is tested.
-- Remaining Plan A work: replace the temporary text glyphs with the approved transparent icon assets after they are converted from the JPG source images; no final logo/icon pack has been integrated yet.
+- Plan A visual integration is now implemented in `MainForm.cs`, `SettingsForm.cs`, `IconAssets.cs` and `NeonBrowser.csproj` (see the Stage A implementation note below).
+
+## Stage A implementation — PacketStauzer visual baseline (ChatGPT, 2026-12-14)
+
+- The transparent PNG pack is present in `Assets/Brand/app-logo.png` and `Assets/Icons/{Light,Dark}/` (25 files total).
+- `IconAssets.cs` loads and caches the theme-matched toolbar and window-control images. `NeonBrowser.csproj` copies the PNG assets beside the application output.
+- `MainForm.cs` uses the real logo in the browser chrome and start page, replaces temporary navigation/window glyphs with the supplied icons, and updates the maximize/restore icon with the window state.
+- Fixed start-page state tracking: WebView2 `about:blank` navigation from `NavigateToString` is kept classified as the internal start page. The address bar remains empty for it, and live theme changes are applied to the already-open start page after navigation completion and when the theme changes.
+- `SettingsForm.cs` receives a more compact layout: narrower sidebar, reduced padding and footer height, tighter navigation and action buttons, and cards sized to fit the minimum window width. Theme, DNS-over-HTTPS and protocol settings are retained.
+- Windows build and browser-check workflows were triggered after these changes. Their final results are not yet confirmed; do not describe the stage as CI-verified until both are green. WinForms still needs a manual Windows visual check.
