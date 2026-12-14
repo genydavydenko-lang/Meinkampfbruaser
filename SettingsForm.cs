@@ -9,11 +9,11 @@ internal sealed class SettingsForm : Form
     private readonly BrowserSettings _settings;
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
-    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 218, Padding = new Padding(16, 18, 16, 14) };
-    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(30, 26, 30, 18) };
-    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(22, 12, 24, 12) };
+    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 232, Padding = new Padding(18, 22, 18, 16) };
+    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(34, 30, 34, 22) };
+    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 82, Padding = new Padding(24, 14, 28, 14) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
-    private readonly Label _brand = new() { Text = "BROWSER", Dock = DockStyle.Top, Height = 52, Font = new Font("Segoe UI Semibold", 13), TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _brand = new() { Text = "B R O W S E R", Dock = DockStyle.Top, Height = 62, Font = new Font("Segoe UI Semibold", 13), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Button _appearanceNav;
     private readonly Button _privacyNav;
     private readonly Button _aboutNav;
@@ -37,8 +37,8 @@ internal sealed class SettingsForm : Form
         Text = "Настройки";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimumSize = new Size(900, 640);
-        ClientSize = new Size(1020, 740);
+        MinimumSize = new Size(920, 660);
+        ClientSize = new Size(1100, 760);
         ShowInTaskbar = false;
         Font = new Font("Segoe UI", 9.5f);
         DoubleBuffered = true;
@@ -49,7 +49,7 @@ internal sealed class SettingsForm : Form
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 174,
+            Height = 190,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
@@ -62,12 +62,12 @@ internal sealed class SettingsForm : Form
         _main.Controls.Add(_pageHost);
         _save = MakeActionButton("Сохранить", true);
         _cancel = MakeActionButton("Отмена", false);
-        _save.SetBounds(0, 16, 124, 40);
-        _cancel.SetBounds(132, 16, 108, 40);
+        _save.SetBounds(0, 18, 132, 42);
+        _cancel.SetBounds(140, 18, 112, 42);
         _footer.Resize += (_, _) =>
         {
-            _save.Left = _footer.ClientSize.Width - 258;
-            _cancel.Left = _footer.ClientSize.Width - 126;
+            _save.Left = _footer.ClientSize.Width - 272;
+            _cancel.Left = _footer.ClientSize.Width - 128;
         };
         _footer.Controls.Add(_save);
         _footer.Controls.Add(_cancel);
@@ -141,7 +141,7 @@ internal sealed class SettingsForm : Form
     private void BuildAppearancePage(Control root)
     {
         AddHeader(root, "Внешний вид", "Две спокойные темы, единая геометрия и матовые поверхности.");
-        var card = MakeCard(680, 238);
+        var card = MakeCard(740, 238);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -150,8 +150,8 @@ internal sealed class SettingsForm : Form
         _theme.SetBounds(24, 102, 280, 40);
         card.Controls.Add(_theme);
 
-        var preview = MakeCard(290, 142);
-        preview.Location = new Point(354, 58);
+        var preview = MakeCard(310, 142);
+        preview.Location = new Point(398, 58);
         card.Controls.Add(preview);
         var previewTitle = new Label
         {
@@ -163,10 +163,10 @@ internal sealed class SettingsForm : Form
             BackColor = Color.Transparent
         };
         preview.Controls.Add(previewTitle);
-        var previewBar = new Panel { Location = new Point(18, 48), Size = new Size(254, 30), BackColor = GlassTheme.Get(_settings.Theme).Glass };
+        var previewBar = new Panel { Location = new Point(18, 48), Size = new Size(274, 30), BackColor = GlassTheme.Get(_settings.Theme).Glass };
         GlassTheme.ApplyRoundedRegion(previewBar, 10);
         preview.Controls.Add(previewBar);
-        var previewField = new Panel { Location = new Point(18, 88), Size = new Size(254, 34), BackColor = GlassTheme.Get(_settings.Theme).Input };
+        var previewField = new Panel { Location = new Point(18, 88), Size = new Size(274, 34), BackColor = GlassTheme.Get(_settings.Theme).Input };
         GlassTheme.ApplyRoundedRegion(previewField, 12);
         preview.Controls.Add(previewField);
     }
@@ -174,7 +174,7 @@ internal sealed class SettingsForm : Form
     private void BuildPrivacyPage(Control root)
     {
         AddHeader(root, "Конфиденциальность", "Сетевые параметры и защищённые DNS-запросы.");
-        var card = MakeCard(680, 456);
+        var card = MakeCard(740, 456);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -207,7 +207,7 @@ internal sealed class SettingsForm : Form
     private void BuildAboutPage(Control root)
     {
         AddHeader(root, "О браузере", "Лёгкая оболочка на базе Microsoft Edge WebView2.");
-        var card = MakeCard(680, 190);
+        var card = MakeCard(740, 190);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -224,7 +224,7 @@ internal sealed class SettingsForm : Form
         {
             Text = "Экспериментальный браузер с локальным поиском. Интерфейс использует светлую и тёмную темы, мягкие градиенты и стеклянные поверхности.",
             Location = new Point(24, 66),
-            Size = new Size(610, 74),
+            Size = new Size(680, 74),
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = GlassTheme.Get(_settings.Theme).Muted,
             BackColor = Color.Transparent
@@ -340,7 +340,7 @@ internal sealed class SettingsForm : Form
         var button = new GlassButton
         {
             Text = glyph + "   " + text,
-            Size = new Size(184, 42),
+            Size = new Size(196, 46),
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0),
             Font = new Font("Segoe UI", 9.5f),
@@ -371,7 +371,7 @@ internal sealed class SettingsForm : Form
         var button = new GlassButton
         {
             Text = text,
-            Size = new Size(primary ? 124 : 108, 40),
+            Size = new Size(primary ? 132 : 112, 42),
             Font = new Font("Segoe UI Semibold", 9),
             Cursor = Cursors.Hand,
             CornerRadius = 13,
