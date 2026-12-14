@@ -52,7 +52,7 @@ button:disabled{opacity:.35;cursor:default}.spacer{flex:1}
 <script>
 const tabs=__TABS__;
 const canvas=document.getElementById('canvas'),board=document.getElementById('board'),selection=document.getElementById('selection');
-const selected=new Set();let drag=null,marquee=null;
+const selected=new Set();let drag=null,marquee=null,touchSwipe=null;
 const byId=id=>tabs.find(t=>t.id===id);
 function post(message){if(window.chrome?.webview)chrome.webview.postMessage(message)}
 function safeText(value){return String(value??'')}
@@ -95,6 +95,7 @@ function moveCard(e){
 }
 function endCard(e){if(!drag)return;const el=e.currentTarget;el.classList.remove('dragging');el.onpointermove=null;el.onpointerup=null;el.onpointercancel=null;const moved=drag.moved;drag=null;if(moved)saveLayout()}
 canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'){touchSwipe={x:e.clientX,y:e.clientY};return}
  if(e.button!==0||e.target.closest('.tab-card'))return;
  const p=point(e);marquee={x:p.x,y:p.y};
  if(!e.ctrlKey)selected.clear();
@@ -109,7 +110,11 @@ canvas.addEventListener('pointermove',e=>{
  canvas.querySelectorAll('.tab-card').forEach(el=>el.classList.toggle('selected',selected.has(el.dataset.id)));updateToolbar();
 });
 function endMarquee(){if(!marquee)return;marquee=null;selection.style.display='none';updateToolbar()}
-canvas.addEventListener('pointerup',endMarquee);canvas.addEventListener('pointercancel',endMarquee);
+canvas.addEventListener('pointerup',e=>{
+ if(touchSwipe){const dx=e.clientX-touchSwipe.x,dy=e.clientY-touchSwipe.y;touchSwipe=null;if(dx< -55&&Math.abs(dx)>Math.abs(dy)*1.3)post('workspace:home');return}
+ endMarquee();
+});
+canvas.addEventListener('pointercancel',()=>{touchSwipe=null;endMarquee()});
 document.getElementById('close-selected').addEventListener('click',()=>{if(!selected.size)return;post('workspace:close-selected:'+JSON.stringify([...selected]))});
 document.getElementById('home').addEventListener('click',()=>post('workspace:home'));
 render();
