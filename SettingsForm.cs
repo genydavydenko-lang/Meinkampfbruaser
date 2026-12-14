@@ -9,11 +9,11 @@ internal sealed class SettingsForm : Form
     private readonly BrowserSettings _settings;
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
-    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 232, Padding = new Padding(18, 22, 18, 16) };
+    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 210, Padding = new Padding(18, 22, 14, 16) };
     private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(34, 30, 34, 22) };
     private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 82, Padding = new Padding(24, 14, 28, 14) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
-    private readonly Label _brand = new() { Text = "B R O W S E R", Dock = DockStyle.Top, Height = 62, Font = new Font("Segoe UI Semibold", 13), TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 62, Font = new Font("Segoe UI Semibold", 13), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Button _appearanceNav;
     private readonly Button _privacyNav;
     private readonly Button _aboutNav;
@@ -37,8 +37,8 @@ internal sealed class SettingsForm : Form
         Text = "Настройки";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimumSize = new Size(920, 660);
-        ClientSize = new Size(1100, 760);
+        MinimumSize = new Size(900, 640);
+        ClientSize = new Size(1080, 720);
         ShowInTaskbar = false;
         Font = new Font("Segoe UI", 9.5f);
         DoubleBuffered = true;
@@ -49,7 +49,7 @@ internal sealed class SettingsForm : Form
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 190,
+            Height = 176,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
@@ -206,14 +206,14 @@ internal sealed class SettingsForm : Form
 
     private void BuildAboutPage(Control root)
     {
-        AddHeader(root, "О браузере", "Лёгкая оболочка на базе Microsoft Edge WebView2.");
+        AddHeader(root, "О браузере", "Быстрый и аккуратный браузер на базе Microsoft Edge WebView2.");
         var card = MakeCard(740, 190);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
         var title = new Label
         {
-            Text = "Browser",
+            Text = "PacketStauzer",
             AutoSize = true,
             Location = new Point(24, 24),
             Font = new Font("Segoe UI Semibold", 17),
@@ -222,7 +222,7 @@ internal sealed class SettingsForm : Form
         };
         var body = new Label
         {
-            Text = "Экспериментальный браузер с локальным поиском. Интерфейс использует светлую и тёмную темы, мягкие градиенты и стеклянные поверхности.",
+            Text = "PacketStauzer — браузер с единой светлой и тёмной темой, аккуратной навигацией и настройками сети.",
             Location = new Point(24, 66),
             Size = new Size(680, 74),
             Font = new Font("Segoe UI", 9.5f),
@@ -315,10 +315,10 @@ internal sealed class SettingsForm : Form
         return new GlassCard
         {
             Size = new Size(width, height),
-            FillTop = palette.Glass,
+            FillTop = palette.Surface,
             FillBottom = palette.Surface,
-            BorderColor = palette.Border,
-            Radius = 22,
+            BorderColor = palette.Surface,
+            Radius = 20,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
     }
