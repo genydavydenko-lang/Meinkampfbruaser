@@ -11,7 +11,12 @@ public sealed class MainForm : Form
 {
     private sealed class BrowserTabButton : Button
     {
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Image? CloseIcon { get; set; }
+
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool ShowCloseIcon { get; set; }
 
         protected override void OnPaint(PaintEventArgs e)
