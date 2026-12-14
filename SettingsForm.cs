@@ -469,11 +469,12 @@ internal sealed class SettingsForm : Form
         button.BackColor = selected ? (_window.R > 100 ? Color.FromArgb(225, 220, 245) : Color.FromArgb(57, 48, 78)) : _sidebar;
         button.ForeColor = selected ? _accent : _text;
         button.FlatAppearance.BorderSize = 0;
+        if (button is ModernButton modern) { modern.SurfaceColor = button.BackColor; modern.Invalidate(); }
     }
 
     private Button MakeActionButton(string text, bool primary)
     {
-        var button = new Button
+        var button = new ModernButton
         {
             Text = text,
             Width = 110,
@@ -484,8 +485,9 @@ internal sealed class SettingsForm : Form
             Font = new Font("Segoe UI Semibold", 9),
             Cursor = Cursors.Hand
         };
-        button.FlatAppearance.BorderColor = _border;
-        button.FlatAppearance.BorderSize = primary ? 0 : 1;
+        button.SurfaceColor = button.BackColor;
+        button.BorderColor = primary ? _accent : _border;
+        button.CornerRadius = 11;
         return button;
     }
 
@@ -526,14 +528,21 @@ internal sealed class SettingsForm : Form
 
     private void ApplyControlColors(Control control)
     {
-        if (control is Panel panel)
+        if (control is RoundedCard card)
+        {
+            card.BorderColor = _border;
+            card.FillColor = Color.FromArgb(
+                Math.Min(255, _window.R + (_window.R > 100 ? 8 : 13)),
+                Math.Min(255, _window.G + (_window.R > 100 ? 8 : 13)),
+                Math.Min(255, _window.B + (_window.R > 100 ? 8 : 13)));
+            card.BackColor = Color.Transparent;
+            card.Invalidate();
+        }
+        else if (control is Panel panel)
         {
             if (panel == _pageHost || Equals(panel.Tag, "main")) panel.BackColor = _window;
             else if (Equals(panel.Tag, "sidebar") || Equals(panel.Tag, "footer")) panel.BackColor = _sidebar;
-            else panel.BackColor = Color.FromArgb(
-                Math.Min(255, _window.R + (_window.R > 100 ? 7 : 14)),
-                Math.Min(255, _window.G + (_window.R > 100 ? 7 : 14)),
-                Math.Min(255, _window.B + (_window.R > 100 ? 7 : 14)));
+            else if (panel.BackColor != Color.Transparent) panel.BackColor = _window;
         }
         else if (control is GroupBox group)
         {
