@@ -115,22 +115,8 @@ internal static class GlassTheme
 
     public static void ApplyRoundedRegion(Control control, int radius)
     {
-        void Update()
-        {
-            if (control.IsDisposed || control.Width < 2 || control.Height < 2)
-                return;
-
-            var diameter = Math.Min(radius * 2, Math.Min(control.Width, control.Height));
-            using var path = new GraphicsPath();
-            path.AddArc(0, 0, diameter, diameter, 180, 90);
-            path.AddArc(control.Width - diameter, 0, diameter, diameter, 270, 90);
-            path.AddArc(control.Width - diameter, control.Height - diameter, diameter, diameter, 0, 90);
-            path.AddArc(0, control.Height - diameter, diameter, diameter, 90, 90);
-            path.CloseFigure();
-            control.Region = new Region(path);
-        }
-
-        Update();
-        control.Resize += (_, _) => Update();
+        // Avoid aliased native clipping; custom controls render rounded paths with anti-aliasing.
+        if (control.Region is not null) control.Region.Dispose();
+        control.Region = null;
     }
 }
