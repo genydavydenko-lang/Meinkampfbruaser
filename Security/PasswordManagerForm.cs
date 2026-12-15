@@ -133,7 +133,7 @@ internal sealed class PasswordManagerForm : Form
         };
         _grid.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
         {
-            BackColor = palette.SurfaceAlt,
+            BackColor = palette.Glass,
             ForeColor = palette.Text,
             SelectionBackColor = palette.Hover,
             SelectionForeColor = palette.Text

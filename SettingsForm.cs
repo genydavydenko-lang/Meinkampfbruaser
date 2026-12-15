@@ -317,7 +317,7 @@ internal sealed class SettingsForm : Form
             },
             AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
             {
-                BackColor = palette.SurfaceAlt, ForeColor = palette.Text,
+                BackColor = palette.Glass, ForeColor = palette.Text,
                 SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text
             },
             ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle

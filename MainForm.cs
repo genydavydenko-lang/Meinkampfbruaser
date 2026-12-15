@@ -251,7 +251,7 @@ public bool IsHighlighted { get; set; }
     private readonly Button _downloadsPopupClose = MakeButton("×", "Закрыть список загрузок");
     private readonly Button _downloadsPopupAll = MakeButton("Все загрузки", "Открыть все загрузки");
     private readonly System.Windows.Forms.Timer _downloadsPopupTimer = new() { Interval = 900 };
-    private string _downloadsPopupFingerprint = string.Empty;
+    private string _downloadsPopupFingerprint = "\0";
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
     private readonly Button _reload = MakeButton("⟳", "Обновить");
@@ -1809,6 +1809,7 @@ function remember() {
     private void SelectTab(BrowserTab tab)
     {
         _downloadsPopup.Visible = false;
+        _downloadsPopupTimer.Stop();
         if (_active is { IsWorkspace: false } previous && previous != tab)
             _lastNonWorkspaceTabId = previous.Id;
         if (!tab.IsWorkspace)
@@ -2379,12 +2380,12 @@ function remember() {
         _downloadsSidebarView.DefaultBackgroundColor = palette.Surface;
         foreach (var toolButton in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
         {
-            toolButton.BackColor = palette.SurfaceAlt;
+            toolButton.BackColor = palette.Glass;
             toolButton.ForeColor = palette.Text;
             if (toolButton is GlassButton toolGlass)
             {
-                toolGlass.FillTop = palette.SurfaceAlt;
-                toolGlass.FillBottom = palette.SurfaceAlt;
+                toolGlass.FillTop = palette.Glass;
+                toolGlass.FillBottom = palette.Glass;
                 toolGlass.BorderColor = palette.Border;
                 toolGlass.HoverTint = palette.Text;
                 toolGlass.Invalidate();
@@ -2392,7 +2393,7 @@ function remember() {
         }
         if (_downloadsPopup.Visible)
         {
-            _downloadsPopupFingerprint = string.Empty;
+            _downloadsPopupFingerprint = "\0";
             RefreshDownloadsPopup();
         }
         _windowButtons.BackColor = palette.Chrome;
@@ -2925,6 +2926,7 @@ function remember() {
     private void ShowToolPanel(Control selected)
     {
         _downloadsPopup.Visible = false;
+        _downloadsPopupTimer.Stop();
         _rightSidebar.Visible = true;
         _sidebarHome.Visible = false;
         _assistantSidebarView.Visible = false;
@@ -3045,12 +3047,12 @@ function remember() {
         _downloadsPopupTitle.SetBounds(12, 8, 294, 30);
         _downloadsPopupClose.Size = new Size(28, 28);
         _downloadsPopupClose.Location = new Point(318, 7);
-        _downloadsPopupClose.Click += (_, _) => _downloadsPopup.Visible = false;
+        _downloadsPopupClose.Click += (_, _) => { _downloadsPopup.Visible = false; _downloadsPopupTimer.Stop(); };
         _downloadsPopupList.Dock = DockStyle.None;
         _downloadsPopupList.SetBounds(10, 48, 338, 218);
         _downloadsPopupAll.Size = new Size(338, 34);
         _downloadsPopupAll.Location = new Point(10, 284);
-        _downloadsPopupAll.Click += (_, _) => { _downloadsPopup.Visible = false; OpenDownloads(); };
+        _downloadsPopupAll.Click += (_, _) => { _downloadsPopup.Visible = false; _downloadsPopupTimer.Stop(); OpenDownloads(); };
         _downloadsPopup.Controls.Add(_downloadsPopupList);
         _downloadsPopup.Controls.Add(_downloadsPopupTitle);
         _downloadsPopup.Controls.Add(_downloadsPopupClose);
@@ -3066,7 +3068,7 @@ function remember() {
             _downloadsPopupTimer.Stop();
             return;
         }
-        _downloadsPopupFingerprint = string.Empty;
+        _downloadsPopupFingerprint = "\0";
         RefreshDownloadsPopup();
         _downloadsPopup.Location = new Point(Math.Max(8, _content.ClientSize.Width - _downloadsPopup.Width - 14), 12);
         _downloadsPopup.Visible = true;
@@ -3094,7 +3096,6 @@ function remember() {
             all.ForeColor = Color.White;
         }
 
-        _downloadsPopupList.Controls.Clear();
         var items = DownloadManager.Instance.Snapshot()
             .OrderByDescending(item => item.StartedAt)
             .Take(5)
@@ -3102,6 +3103,7 @@ function remember() {
         var fingerprint = string.Join("|", items.Select(item => $"{item.Id}:{item.State}:{item.ReceivedBytes}:{item.TotalBytes}"));
         if (fingerprint == _downloadsPopupFingerprint) return;
         _downloadsPopupFingerprint = fingerprint;
+        _downloadsPopupList.Controls.Clear();
         if (items.Count == 0)
         {
             _downloadsPopupList.Controls.Add(new Label
@@ -3122,7 +3124,7 @@ function remember() {
             {
                 Width = 318,
                 Height = 52,
-                BackColor = palette.SurfaceAlt,
+                BackColor = palette.Glass,
                 Margin = new Padding(0, 0, 0, 6),
                 Padding = new Padding(8, 4, 4, 4)
             };
