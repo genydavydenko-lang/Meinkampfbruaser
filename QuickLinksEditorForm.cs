@@ -27,7 +27,7 @@ internal sealed class QuickLinksEditorForm : Form
     public QuickLinksEditorForm(string theme)
     {
         _theme = theme;
-        _links = Load();
+        _links = LoadLinks();
         Text = "Быстрый доступ";
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(820, 560);
@@ -110,7 +110,7 @@ internal sealed class QuickLinksEditorForm : Form
         return button;
     }
 
-    private List<QuickLinkEntry> Load()
+    private List<QuickLinkEntry> LoadLinks()
     {
         try
         {
