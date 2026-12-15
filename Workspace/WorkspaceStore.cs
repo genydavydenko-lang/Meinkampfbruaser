@@ -74,4 +74,5 @@ internal sealed class WorkspaceTabView : WorkspaceTabLayout
     public string Title { get; set; } = "Новая вкладка";
     public string Url { get; set; } = string.Empty;
     public bool Active { get; set; }
+    public string? Preview { get; set; }
 }
