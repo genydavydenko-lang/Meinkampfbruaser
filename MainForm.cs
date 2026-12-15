@@ -556,6 +556,8 @@ public bool IsHighlighted { get; set; }
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         GlassTheme.ApplyRoundedRegion(tabButton, 12);
         var tab = new BrowserTab { Id = string.IsNullOrWhiteSpace(tabId) ? Guid.NewGuid().ToString("N") : tabId, View = view, Button = tabButton, Title = downloads ? "Загрузки" : "Новая вкладка" };
+        var savedGroup = _workspaceStore.Load().Tabs.FirstOrDefault(entry => entry.Id == tab.Id)?.Group;
+        if (!string.IsNullOrWhiteSpace(savedGroup)) tab.Group = savedGroup;
         tabButton.Tag = tab;
         tabButton.MouseDown += (_, e) =>
         {
@@ -604,6 +606,7 @@ public bool IsHighlighted { get; set; }
         tabButton.BackColor = _tabStrip.BackColor;
         _tabStrip.Controls.Add(tabButton);
         _content.Controls.Add(view);
+        ReorderTabsByGroup();
         MoveAddButtonLast();
         // A new tab opens from zero width and fades in, so its neighbours can move aside.
         tabButton.Alpha = 0f;
@@ -692,7 +695,7 @@ public bool IsHighlighted { get; set; }
         tab.IsStartPage = false;
         tab.IsDownloads = false;
         tab.Url = string.Empty;
-        tab.Title = "Первичный бульон";
+        tab.Title = "Рабочее пространство";
         var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
         var saved = _workspaceStore.Load();
         var workspaceTabs = _tabs
