@@ -291,7 +291,7 @@ internal sealed class SettingsForm : Form
         var card = MakeCard(Math.Max(620, root.ClientSize.Width), 480);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
-        AddCaption(card, "История браузера", "Показываются последние 200 записей. Запросы отмечены префиксом «Поиск:».", 24, 20);
+        AddCaption(card, "История браузера", "Показываются все сохранённые записи. Запросы отмечены префиксом «Поиск:».", 24, 20);
 
         var list = new ListView
         {
@@ -307,7 +307,7 @@ internal sealed class SettingsForm : Form
         void RefreshRows()
         {
             list.Items.Clear();
-            foreach (var entry in _historyStore?.Snapshot().Take(200) ?? Enumerable.Empty<HistoryEntry>())
+            foreach (var entry in _historyStore?.Snapshot() ?? Array.Empty<HistoryEntry>())
             {
                 var row = new ListViewItem(entry.VisitedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
                 row.SubItems.Add(entry.Title);
