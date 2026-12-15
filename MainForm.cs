@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Browser.Downloads;
 using Browser.History;
+using Browser.Security;
 using Browser.Updates;
 using Browser.Search;
 using Browser.Session;
