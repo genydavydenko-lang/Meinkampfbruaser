@@ -122,7 +122,7 @@ canvas.addEventListener('pointermove',e=>{
  const poly=drawing.points;tabs.forEach(t=>{const center={x:t.x+t.width/2,y:t.y+t.height/2};if(insidePolygon(center,poly))selected.add(t.id);else if(!drawing.additive)selected.delete(t.id)});renderSelection();
 });
 function endGesture(e){
- if(touch){const dx=e.clientX-touch.x,dy=e.clientY-touch.y,id=touch.id;touch=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.25){if(dx<0)post('workspace:home');else{const active=tabs.find(t=>t.active);if(active)post('workspace:activate:'+active.id)}}else if(id){post('workspace:activate:'+id)}return}
+ if(touch){const dx=e.clientX-touch.x,dy=e.clientY-touch.y,id=touch.id;touch=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.25){if(dx<0)post('workspace:home');else post('workspace:previous')}else if(id){post('workspace:activate:'+id)}return}
  if(!drawing)return;drawing.closed=true;updateLasso();const poly=drawing.points;if(poly.length>=3){tabs.forEach(t=>{if(insidePolygon({x:t.x+t.width/2,y:t.y+t.height/2},poly))selected.add(t.id)});renderSelection()}drawing=null;setTimeout(()=>{lassoPath.setAttribute('d','')},140);updateToolbar()
 }
 canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{touch=null;drawing=null;lassoPath.setAttribute('d','')});

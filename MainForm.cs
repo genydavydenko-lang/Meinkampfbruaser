@@ -230,6 +230,7 @@ public bool IsHighlighted { get; set; }
     private bool _draggingTab;
     private bool _tabDetached;
     private BrowserTab? _active;
+    private string? _lastNonWorkspaceTabId;
     private bool _restoringSession;
     private const int PreparingDelayMs = 400;
     private const int MaxRestoredTabs = 40;
@@ -654,6 +655,7 @@ public bool IsHighlighted { get; set; }
 
     private void ShowWorkspacePage(BrowserTab tab, CoreWebView2 core)
     {
+        _lastNonWorkspaceTabId = _tabs.LastOrDefault(item => item != tab && !item.IsWorkspace)?.Id ?? _lastNonWorkspaceTabId;
         tab.IsWorkspace = true;
         tab.IsStartPage = false;
         tab.IsDownloads = false;
@@ -1344,6 +1346,10 @@ function remember() {
 
     private void SelectTab(BrowserTab tab)
     {
+        if (_active is { IsWorkspace: false } previous && previous != tab)
+            _lastNonWorkspaceTabId = previous.Id;
+        if (!tab.IsWorkspace)
+            _lastNonWorkspaceTabId = tab.Id;
         _active = tab;
         foreach (var item in _tabs)
         {
@@ -2086,6 +2092,14 @@ function remember() {
             var id = message[workspaceActivatePrefix.Length..];
             var target = _tabs.FirstOrDefault(item => item.Id == id && item != tab);
             if (target is not null) SelectTab(target);
+            return;
+        }
+        if (message == "workspace:previous")
+        {
+            var previous = _tabs.FirstOrDefault(item => item.Id == _lastNonWorkspaceTabId && item != tab && !item.IsWorkspace)
+                ?? _tabs.LastOrDefault(item => item != tab && !item.IsWorkspace);
+            if (previous is not null) SelectTab(previous);
+            else ShowStartPage(tab, core);
             return;
         }
         const string workspaceClosePrefix = "workspace:close:";
