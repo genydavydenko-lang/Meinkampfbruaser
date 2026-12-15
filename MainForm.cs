@@ -2042,10 +2042,6 @@ function remember() {
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
             if (tab.IsStartPage) ApplyStartPageTheme(tab);
-        if (e.IsSuccess && !tab.IsStartPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory &&
-            Uri.TryCreate(tab.Url, UriKind.Absolute, out var historyUri) &&
-            (historyUri.Scheme == Uri.UriSchemeHttp || historyUri.Scheme == Uri.UriSchemeHttps))
-            _historyStore.Add(tab.Url, tab.Title);
             if (tab.IsDownloads && tab.View.CoreWebView2 is { } downloadsCore)
             {
                 try { downloadsCore.NavigateToString(downloadsHtml); }
@@ -2157,6 +2153,10 @@ function remember() {
     {
         if (_active == tab) UpdateNavigationButtons();
         if (tab.IsStartPage) ApplyStartPageTheme(tab);
+        if (e.IsSuccess && !tab.IsStartPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory &&
+            Uri.TryCreate(tab.Url, UriKind.Absolute, out var historyUri) &&
+            (historyUri.Scheme == Uri.UriSchemeHttp || historyUri.Scheme == Uri.UriSchemeHttps))
+            _historyStore.Add(tab.Url, tab.Title);
         if (tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
         {
             tab.WorkspaceLoaded = true;

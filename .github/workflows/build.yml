@@ -65,7 +65,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: browser-win-x64-c3-1
+          name: browser-win-x64-c3-2
           path: |
             ./artifacts/browser-win-x64.zip
             ./artifacts/${{ steps.package.outputs.zip_name }}

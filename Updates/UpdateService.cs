@@ -100,6 +100,7 @@ internal static class UpdateService
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        Process.Start(start) ?? throw new InvalidOperationException("Не удалось запустить установщик обновления.");
+        var updaterProcess = Process.Start(start);
+        if (updaterProcess is null) throw new InvalidOperationException("Не удалось запустить установщик обновления.");
     }
 }
