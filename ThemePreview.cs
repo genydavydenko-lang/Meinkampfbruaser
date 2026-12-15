@@ -29,6 +29,9 @@ internal sealed class ThemePreview : Control
         DoubleBuffered = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        // The preview sits on a rounded settings card. Clipping its own window to the same
+        // curve removes the square plate that used to show around the rounded model.
+        Resize += (_, _) => UiGeometry.ApplyRoundedRegion(this, UiRadius.Shell);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)

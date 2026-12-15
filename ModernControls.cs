@@ -94,7 +94,7 @@ internal sealed class AddressField : Panel
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color AccentColor { get; set; } = Color.FromArgb(179, 157, 255);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int CornerRadius { get; set; } = 17;
+    public int CornerRadius { get; set; } = UiRadius.Control;
 
     private bool _active;
 
@@ -132,7 +132,7 @@ internal sealed class AddressField : Panel
 
         var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
         var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
-        using var path = Rounded(bounds, radius);
+        using var path = UiGeometry.Rounded(bounds, radius);
         using (var fill = new SolidBrush(FillColor))
             g.FillPath(fill, path);
         using (var pen = new Pen(_active ? AccentColor : BorderColor, 1f))
@@ -143,17 +143,7 @@ internal sealed class AddressField : Panel
             g.DrawLine(gloss, bounds.X + radius + 2f, 1.5f, bounds.Right - radius - 2f, 1.5f);
     }
 
-    internal static GraphicsPath Rounded(RectangleF bounds, float radius)
-    {
-        var d = Math.Max(2f, Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height)));
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
+    internal static GraphicsPath Rounded(RectangleF bounds, float radius) => UiGeometry.Rounded(bounds, radius);
 }
 
 /// <summary>
@@ -163,7 +153,7 @@ internal sealed class AddressField : Panel
 internal class GlassButton : Button
 {
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int CornerRadius { get; set; } = 12;
+    public int CornerRadius { get; set; } = UiRadius.Control;
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillTop { get; set; } = Color.FromArgb(48, 49, 67);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -247,7 +237,7 @@ internal class GlassButton : Button
 
         var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
         var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
-        using var path = AddressField.Rounded(bounds, radius);
+        using var path = UiGeometry.Rounded(bounds, radius);
 
         var showPlate = !IsFlat || _hovering || _pressed;
         if (showPlate)
@@ -340,7 +330,7 @@ internal sealed class WindowChromeButton : GlassButton
     public WindowChromeButton()
     {
         IsFlat = true;
-        CornerRadius = 9;
+        CornerRadius = UiRadius.Small;
         Height = 34;
         Width = 40;
         Cursor = Cursors.Hand;
@@ -356,9 +346,9 @@ internal sealed class TabAddButton : GlassButton
     public TabAddButton()
     {
         IsFlat = true;
-        CornerRadius = 9;
+        CornerRadius = UiRadius.Small;
         Size = new Size(30, 30);
-        Margin = new Padding(5, 3, 0, 0);
+        Margin = new Padding(5, 0, 0, 0);
         Cursor = Cursors.Hand;
         TabStop = false;
         UseVisualStyleBackColor = false;

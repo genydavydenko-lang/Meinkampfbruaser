@@ -110,25 +110,30 @@ public bool IsHighlighted { get; set; }
             var alpha = (int)Math.Round(Math.Clamp(Alpha, 0f, 1f) * 255);
             if (alpha <= 0) return;
 
-            var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
-            const float radius = 10f;
-
+            // Firefox-style tab shape: rounded top corners, square bottom that joins the toolbar.
+            // A lifted or detached tab becomes a floating pill so it reads as a separate object.
+            var bounds = Lifted || Detached
+                ? new RectangleF(.5f, .5f, Width - 1f, Height - 1f)
+                : new RectangleF(0, 0, Width, Height);
+            var radius = (float)UiRadius.Control;
             if (Lifted)
             {
                 // A soft shadow shows that the tab floats. It fades to a fully transparent
                 // edge, so no dark plate and no black corner can appear while the tab moves.
-                using var shadowPath = AddressField.Rounded(
+                using var shadowPath = UiGeometry.Rounded(
                     new RectangleF(bounds.X, bounds.Y + 2f, bounds.Width, bounds.Height), radius);
                 using var shadowBrush = new PathGradientBrush(shadowPath)
                 {
-                    CenterColor = Color.FromArgb((int)(alpha * .32f), 0, 0, 0),
+                    CenterColor = Color.FromArgb((int)(alpha * .26f), 0, 0, 0),
                     SurroundColors = new[] { Color.FromArgb(0, 0, 0, 0) },
                     CenterPoint = new PointF(Width / 2f, Height / 2f + 3f),
                 };
                 g.FillPath(shadowBrush, shadowPath);
             }
 
-            using var path = AddressField.Rounded(bounds, radius);
+            using var path = Lifted || Detached
+                ? UiGeometry.Rounded(bounds, radius)
+                : UiGeometry.Rounded(bounds, radius, radius, 0, 0);
             using (var brush = new SolidBrush(WithAlpha(IsHighlighted || Lifted ? HoverColor : FillColor, alpha)))
                 g.FillPath(brush, path);
             if (Detached)
@@ -136,22 +141,18 @@ public bool IsHighlighted { get; set; }
                 using var accent = new Pen(WithAlpha(AccentColor, alpha), 1.6f);
                 g.DrawPath(accent, path);
             }
-            else if ((IsHighlighted || Lifted) && OutlineColor.A > 0)
-            {
-                using var pen = new Pen(WithAlpha(OutlineColor, alpha), 1f);
-                g.DrawPath(pen, path);
-            }
 
             if (Width < 14 || alpha < 20) return;
 
             var textLeft = 10;
+            var centerY = Height / 2 - 1;
             if (Image is not null && Width >= 116)
             {
-                g.DrawImage(Image, new Rectangle(10, (Height - 16) / 2, 16, 16));
+                g.DrawImage(Image, new Rectangle(10, centerY - 8, 16, 16));
                 textLeft = 32;
             }
             var textRight = ShowCloseIcon ? Width - 30 : Width - 10;
-            var textBounds = new Rectangle(textLeft, 0, Math.Max(0, textRight - textLeft), Height);
+            var textBounds = new Rectangle(textLeft, 0, Math.Max(0, textRight - textLeft), Height - 1);
             TextRenderer.DrawText(g, Text, Font, textBounds, Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
@@ -219,12 +220,12 @@ public bool IsHighlighted { get; set; }
         public string? FallbackHttpUrl { get; set; }
     }
 
-    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(25, 27, 33) };
     // The strip places its own children, so every tab can glide to a new place.
     private readonly BufferedPanel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
-    private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
-    private readonly Panel _browserHost = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
+    private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 26, 36) };
+    private readonly BrowserStage _browserHost = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 26, 36), SurfaceColor = Color.FromArgb(17, 19, 27) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 230, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
     private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 96, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
@@ -241,16 +242,17 @@ public bool IsHighlighted { get; set; }
     private readonly Button _updateInstall = MakeButton("Установить", "Скачать и установить обновление");
     private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
-    private readonly GlassCard _toolRail = new() { Dock = DockStyle.Right, Width = 48, Radius = 18, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(2) };
+    // The tool rail is part of the left shell column. It is never docked on the right.
+    private readonly BufferedPanel _toolRail = new() { Dock = DockStyle.Left, Width = 52, BackColor = Color.FromArgb(24, 26, 36), Padding = new Padding(5, 6, 5, 0) };
     private readonly FlowLayoutPanel _toolRailButtons = new() { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent };
     private readonly Button _toolChatButton = MakeButton("✦", "ChatGPT");
     private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
     private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
-    private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.Right, Width = 0, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(18, 20, 28), Radius = 20, Padding = Padding.Empty };
+    private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.None, Width = 0, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(18, 20, 28), Radius = UiRadius.Panel, ClipRounded = true, Padding = Padding.Empty };
     private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
     private int _sidebarPreferredWidth = 340;
     private int _sidebarSlideTarget;
-    private readonly GlassCard _sidebarHeader = new() { Dock = DockStyle.Top, Height = 48, FillTop = Color.FromArgb(49, 47, 65), FillBottom = Color.FromArgb(35, 36, 50), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(27, 29, 40), Radius = 16, Padding = new Padding(10, 4, 8, 4) };
+    private readonly SidebarHeaderPanel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 46, BackColor = Color.FromArgb(43, 42, 59), LineColor = Color.FromArgb(78, 77, 101), Padding = new Padding(10, 4, 8, 4) };
     private readonly Panel _sidebarContent = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly WebView2 _assistantSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
     private readonly WebView2 _downloadsSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
@@ -262,8 +264,8 @@ public bool IsHighlighted { get; set; }
     private bool _downloadsSidebarReady;
     private PasswordManagerForm? _passwordSidebar;
     private string? _passwordSidebarTheme;
-    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите инструмент справа", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
-    private readonly GlassCard _downloadsPopup = new() { Size = new Size(360, 330), Visible = false, Radius = 20, FillTop = Color.FromArgb(49, 47, 65), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(12) };
+    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите инструмент слева", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
+    private readonly GlassCard _downloadsPopup = new() { Size = new Size(360, 330), Visible = false, Radius = UiRadius.Panel, ClipRounded = true, FillTop = Color.FromArgb(49, 47, 65), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(12) };
     private readonly FlowLayoutPanel _downloadsPopupList = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.Transparent };
     private readonly Label _downloadsPopupTitle = new() { Text = "Последние загрузки", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10f) };
     private readonly Button _downloadsPopupClose = MakeButton("×", "Закрыть список загрузок");
@@ -296,9 +298,9 @@ public bool IsHighlighted { get; set; }
     private const int TabMinWidth = 40;
     private const int TabResizeMin = 72;
     private const int TabResizeMax = 320;
-    private const int TabTop = 3;
-    private const int TabHeight = 34;
-    private const int TabGap = 3;
+    private const int TabTop = 4;
+    private const int TabHeight = 40;
+    private const int TabGap = UiRadius.TabGap;
     private const int TabStripInset = 5;
     private BrowserTab? _dragTab;
     private BrowserTab? _resizeTab;
@@ -430,7 +432,7 @@ public bool IsHighlighted { get; set; }
     {
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
-            button.Size = new Size(46, 42);
+            button.Size = new Size(46, 44);
             button.Margin = Padding.Empty;
         }
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
@@ -486,6 +488,13 @@ public bool IsHighlighted { get; set; }
         _sidebarContent.Controls.Add(_sidebarHome);
         _sidebarContent.Controls.Add(_assistantSidebarView);
         _sidebarContent.Controls.Add(_downloadsSidebarView);
+        // The panel card clips its children; the content area repeats the bottom curve for HWND children.
+        _sidebarContent.Resize += (_, _) =>
+            UiGeometry.ApplyRoundedRegion(_sidebarContent, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
+        _assistantSidebarView.Resize += (_, _) =>
+            UiGeometry.ApplyRoundedRegion(_assistantSidebarView, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
+        _downloadsSidebarView.Resize += (_, _) =>
+            UiGeometry.ApplyRoundedRegion(_downloadsSidebarView, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
         _rightSidebar.Controls.Add(_sidebarContent);
         _rightSidebar.Controls.Add(_sidebarGrip);
         _rightSidebar.Controls.Add(_sidebarHeader);
@@ -735,7 +744,9 @@ public bool IsHighlighted { get; set; }
     private async Task CreateTabAsync(string? address = null, bool downloads = false, string? tabId = null, bool history = false)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
-        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
+        // Every page surface has the same rounded boundary as the shell stage.
+        view.Resize += (_, _) => UiGeometry.ApplyRoundedRegion(view, UiRadius.Shell - 1);
+        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = TabHeight, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
@@ -811,6 +822,7 @@ public bool IsHighlighted { get; set; }
         tabButton.BackColor = _tabStrip.BackColor;
         _tabStrip.Controls.Add(tabButton);
         _browserHost.Controls.Add(view);
+        if (view.Width > 1 && view.Height > 1) UiGeometry.ApplyRoundedRegion(view, UiRadius.Shell - 1);
         ReorderTabsByGroup();
         MoveAddButtonLast();
         // A new tab opens from zero width and fades in, so its neighbours can move aside.
@@ -898,8 +910,21 @@ public bool IsHighlighted { get; set; }
     {
         tab.WorkspaceLoaded = false;
         tab.IsWorkspace = false;
+        tab.IsDownloads = false;
         tab.IsStartPage = true;
+        if (_active == tab) UpdateViewVisibility(tab);
         core.NavigateToString(BuildStartPageHtml());
+    }
+
+    /// <summary>Only the active tab is visible, except in the workspace where every page stays
+    /// visible so WebView2 can capture live previews.</summary>
+    private void UpdateViewVisibility(BrowserTab tab)
+    {
+        var workspace = tab.IsWorkspace;
+        foreach (var item in _tabs)
+            item.View.Visible = workspace || item == tab;
+        if (workspace) tab.View.BringToFront();
+        else tab.View.BringToFrontIfVisible();
     }
 
     private void ShowHistoryPage(BrowserTab tab, CoreWebView2 core)
@@ -954,6 +979,7 @@ public bool IsHighlighted { get; set; }
                 };
             }).ToList();
         var payload = JsonSerializer.Serialize(workspaceTabs, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        if (_active == tab) UpdateViewVisibility(tab);
         if (tab.WorkspaceLoaded)
         {
             _ = core.ExecuteScriptAsync("window.updateTabs(" + payload + ")");
@@ -968,7 +994,6 @@ public bool IsHighlighted { get; set; }
 
     private async Task CaptureWorkspacePreviewsAsync(BrowserTab workspaceTab, CoreWebView2 workspaceCore, IReadOnlyList<WorkspaceTabView> workspaceTabs)
     {
-        await Task.Delay(220);
         using var limit = new SemaphoreSlim(3, 3);
         var captures = workspaceTabs.Select(async item =>
         {
@@ -981,7 +1006,7 @@ public bool IsHighlighted { get; set; }
                 using var stream = new MemoryStream();
                 for (var attempt = 0; attempt < 2 && stream.Length == 0; attempt++)
                 {
-                    if (attempt > 0) await Task.Delay(200);
+                    if (attempt > 0) await Task.Delay(120);
                     stream.SetLength(0);
                     await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
                 }
@@ -1029,7 +1054,8 @@ public bool IsHighlighted { get; set; }
             .Replace("__THEME__", theme)
             .Replace("__BRAND_MARK__", logoMarkup)
             .Replace("__QUICKLINKS__", tiles)
-            .Replace("__SUGGESTIONS__", suggestions);
+            .Replace("__SUGGESTIONS__", suggestions)
+            .Replace("</script>\n</body>", "</script>\n" + InternalNavigation.Script + "\n</body>");
     }
 
     private sealed record QuickLink(string Title, string Url, string Initial, string? Image = null);
@@ -1272,9 +1298,9 @@ input::placeholder{color:var(--muted)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent);overflow:hidden}.tile .dot img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
-main{animation:hub-enter .18s cubic-bezier(.16,1,.3,1) both}
-#hub-edit{animation:hub-enter .18s cubic-bezier(.16,1,.3,1) both}
-@keyframes hub-enter{from{opacity:.66;transform:translateX(-16px)}to{opacity:1;transform:translateX(0)}}
+main{animation:hub-enter .14s ease-out both}
+#hub-edit{animation:hub-enter .14s ease-out both}
+@keyframes hub-enter{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .tile-edit{position:absolute;right:7px;top:7px;width:27px;height:27px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid var(--stroke);border-radius:9px;background:var(--glass2);color:var(--text);cursor:pointer;font:14px Segoe UI;z-index:3;transition:background .15s,border-color .15s}
 .tile-delete{position:absolute;left:7px;top:7px;width:27px;height:27px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,#ff7f8b 45%,var(--stroke));border-radius:9px;background:var(--glass2);color:#ff8792;cursor:pointer;font:16px Segoe UI;z-index:3;transition:background .15s,border-color .15s}
 .tile-edit:hover{border-color:var(--accent);background:var(--glass)}.tile-delete:hover{border-color:#ff8792;background:color-mix(in srgb,#ff7f8b 18%,var(--glass2))}
@@ -1305,7 +1331,7 @@ body.edit-mode .tiles{min-height:112px}
 @media(prefers-reduced-motion:reduce){.fluid{display:none}}
 </style>
 </head>
-<body data-theme="__THEME__">
+<body data-theme="__THEME__" data-ps-page="start">
 <div class="ambient"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
 <canvas class="fluid" id="fluid" aria-hidden="true"></canvas>
 <main>
@@ -1794,14 +1820,9 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-// ArrowRight opens the workspace. Typing fields and open dialogs keep their own keys.
-document.addEventListener('keydown',e=>{
-  if(e.key!=='ArrowRight'||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
-  if(document.getElementById('tile-overlay')?.hidden===false)return;
-  if(e.target.closest('input,textarea,select,button,[contenteditable="true"],.tile'))return;
-  e.preventDefault();
-  window.chrome?.webview?.postMessage('workspace:open');
-});
+// The shared keyboard router asks this guard before it leaves the start page.
+window.psCanNavigate = () => document.getElementById('tile-overlay')?.hidden !== false && !drag;
+window.psBeforeLeave = () => { drag = null; active = false; };
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1910,16 +1931,16 @@ function remember() {
             _lastNonWorkspaceTabId = previous.Id;
         if (!tab.IsWorkspace)
             _lastNonWorkspaceTabId = tab.Id;
+        // Save the current board before the workspace is hidden by a tab switch.
+        if (_active is { IsWorkspace: true } oldWorkspace && oldWorkspace != tab && oldWorkspace.View.CoreWebView2 is { } oldCore)
+        {
+            try { _ = oldCore.ExecuteScriptAsync("window.psSaveLayout && window.psSaveLayout()"); }
+            catch { /* the previous tab may be closing */ }
+        }
         _active = tab;
         foreach (var item in _tabs)
-        {
-            // While the workspace is open, keep every WebView2 surface visible to the engine.
-            // This prevents background-tab freezing from reducing live previews to stale icons.
-            item.View.Visible = tab.IsWorkspace || item == tab;
             StyleTab(item, item == tab || item.Button.ClientRectangle.Contains(item.Button.PointToClient(Cursor.Position)));
-        }
-        if (tab.IsWorkspace) tab.View.BringToFront();
-        else tab.View.BringToFrontIfVisible();
+        UpdateViewVisibility(tab);
         if (_downloadsPopup.Visible) _downloadsPopup.BringToFront();
         SetAddress(tab.Url);
         UpdateNavigationButtons();
@@ -1936,14 +1957,18 @@ function remember() {
         var adaptive = _lastAdaptiveChromeColor;
         var pageDark = adaptive is { } page && page.R * .2126 + page.G * .7152 + page.B * .0722 < 138;
         var adaptiveText = pageDark ? Color.FromArgb(244, 244, 249) : Color.FromArgb(35, 39, 51);
-        tab.Button.IsHighlighted = highlighted;
-        // Idle tabs keep labels visible while their glass plate stays hidden until hover or selection.
-        tab.Button.FillColor = adaptive is { } pageColor
-            ? highlighted ? GlassButton.Blend(pageColor, pageDark ? Color.White : Color.Black, pageDark ? .13f : .07f)
-                          : Color.FromArgb(0, pageColor)
-            : highlighted ? palette.ActiveTab : Color.FromArgb(0, palette.Glass);
-        tab.Button.HoverColor = adaptive is { } hoverPage ? GlassButton.Blend(hoverPage, adaptiveText, .16f) : palette.Hover;
-        tab.Button.OutlineColor = highlighted ? (adaptive is { } outline ? GlassButton.Blend(outline, adaptiveText, .22f) : palette.Border) : Color.Transparent;
+        var toolbar = _addressBar.BackColor;
+        var active = tab == _active;
+        tab.Button.IsHighlighted = highlighted || active;
+        // The active tab takes the toolbar colour and joins it below. Idle tabs stay transparent
+        // until hovered. A single group contour is painted by the strip, never per tab.
+        tab.Button.FillColor = active ? toolbar : Color.FromArgb(0, toolbar);
+        tab.Button.HoverColor = active
+            ? toolbar
+            : adaptive is { } hoverPage
+                ? GlassButton.Blend(toolbar, adaptiveText, .14f)
+                : GlassButton.Blend(palette.Chrome, palette.Text, .10f);
+        tab.Button.OutlineColor = Color.Transparent;
         tab.Button.AccentColor = palette.Accent;
         tab.Button.GroupName = tab.Group;
         // The window erase colour stays the strip colour: a moving tab can never show a dark corner.
@@ -2420,23 +2445,31 @@ function remember() {
             .GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        var stripBottom = _tabStrip.ClientSize.Height;
         foreach (var group in groups)
         {
             var visible = group.OrderBy(item => item.Button.TargetLeft).ToList();
             if (visible.Count < 2) continue;
-            // One continuous rounded outline wraps the whole group. It is painted by the strip,
-            // so it never takes pointer events and never sits over tab titles.
-            var left = Math.Max(1, visible.Min(item => Math.Min(item.Button.Left, item.Button.TargetLeft)) - 3);
-            var right = Math.Min(_tabStrip.ClientSize.Width - 1, visible.Max(item => item.Button.Right) + 3);
-            var top = Math.Max(1, visible.Min(item => item.Button.Top) - 2);
-            var bottom = Math.Min(_tabStrip.ClientSize.Height - 1, visible.Max(item => item.Button.Bottom) + 2);
-            if (right <= left || bottom <= top) continue;
-            var bounds = new RectangleF(left + .5f, top + .5f, right - left - 1, bottom - top - 1);
-            using var path = AddressField.Rounded(bounds, 13);
-            using (var wash = new SolidBrush(Color.FromArgb(22, accent)))
-                graphics.FillPath(wash, path);
-            using var pen = new Pen(Color.FromArgb(150, accent), 1.5f);
-            graphics.DrawPath(pen, path);
+            // One continuous contour wraps the whole group. Its top corners follow the tab radius
+            // and its sides run down to the toolbar, so it never closes under tabs with a broken line.
+            var gap = UiRadius.TabGap;
+            var left = Math.Max(1, visible.Min(item => Math.Min(item.Button.Left, item.Button.TargetLeft)) - gap);
+            var right = Math.Min(_tabStrip.ClientSize.Width - 1, visible.Max(item => Math.Max(item.Button.Right, item.Button.TargetLeft + item.Button.TargetWidth)) + gap);
+            var top = Math.Max(1, Math.Min(TabTop - 3, visible.Min(item => item.Button.Top) - 2));
+            if (right - left < 16 || stripBottom - top < 16) continue;
+            var radius = (float)UiRadius.Group;
+            var bounds = new RectangleF(left + .5f, top + .5f, right - left - 1, stripBottom - top - 1);
+            using (var washPath = UiGeometry.Rounded(bounds, radius, radius, 0, 0))
+            using (var wash = new SolidBrush(Color.FromArgb(20, accent)))
+                graphics.FillPath(wash, washPath);
+            using var contour = new GraphicsPath();
+            contour.StartFigure();
+            contour.AddLine(bounds.Left, bounds.Bottom, bounds.Left, bounds.Top + radius);
+            contour.AddArc(bounds.Left, bounds.Top, radius * 2, radius * 2, 180, 90);
+            contour.AddArc(bounds.Right - radius * 2, bounds.Top, radius * 2, radius * 2, 270, 90);
+            contour.AddLine(bounds.Right, bounds.Top + radius, bounds.Right, bounds.Bottom);
+            using var pen = new Pen(Color.FromArgb(150, accent), 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            graphics.DrawPath(pen, contour);
         }
     }
 
@@ -2465,6 +2498,7 @@ function remember() {
     {
         var palette = GlassTheme.Get(_settings.Theme);
         var barColor = palette.ToolbarEnd;
+        BackColor = palette.Chrome;
         if (!string.Equals(_settings.Theme, "По цвету страницы", StringComparison.OrdinalIgnoreCase))
         {
             _adaptiveAnimTimer.Stop();
@@ -2489,24 +2523,22 @@ function remember() {
         _addressFrame.AccentColor = palette.Accent;
         _address.BackColor = palette.Input;
         _address.ForeColor = palette.Text;
-        _content.BackColor = palette.Page;
-        _toolRail.BackColor = palette.Chrome;
-        _toolRail.FillTop = palette.Chrome;
-        _toolRail.FillBottom = palette.ToolbarEnd;
-        _toolRail.BorderColor = palette.Border;
-        _toolRail.OutsideColor = palette.Page;
+        // The shell is one continuous surface: toolbar, left tool rail and the corner gutters
+        // around the rounded WebView2 stage use the same colour.
+        _content.BackColor = barColor;
+        _browserHost.BackColor = barColor;
+        _browserHost.SurfaceColor = palette.Page;
+        _browserHost.Invalidate(true);
+        _toolRail.BackColor = barColor;
         _toolRail.Invalidate();
         _rightSidebar.BackColor = palette.Surface;
-        _rightSidebar.FillTop = Color.FromArgb(248, palette.Surface);
-        _rightSidebar.FillBottom = Color.FromArgb(246, palette.Chrome);
+        _rightSidebar.FillTop = palette.Surface;
+        _rightSidebar.FillBottom = palette.Surface;
         _rightSidebar.BorderColor = palette.Border;
-        _rightSidebar.OutsideColor = palette.Page;
+        _rightSidebar.OutsideColor = barColor;
         _rightSidebar.Invalidate();
-        _sidebarHeader.BackColor = palette.Chrome;
-        _sidebarHeader.FillTop = palette.Chrome;
-        _sidebarHeader.FillBottom = palette.ToolbarEnd;
-        _sidebarHeader.BorderColor = palette.Border;
-        _sidebarHeader.OutsideColor = palette.Surface;
+        _sidebarHeader.BackColor = palette.Surface;
+        _sidebarHeader.LineColor = palette.Border;
         _sidebarHeader.Invalidate();
         _sidebarContent.BackColor = Color.Transparent;
         _sidebarGrip.BackColor = palette.Border;
@@ -2641,6 +2673,7 @@ function remember() {
         _addressBar.Invalidate();
         _addressFrame.Invalidate();
         _content.Invalidate();
+        _browserHost.Invalidate(true);
         LayoutTabs(animate: false);
     }
 
@@ -2773,6 +2806,7 @@ function remember() {
         var muted = dark ? Color.FromArgb(179, 183, 197) : Color.FromArgb(95, 103, 120);
         var chrome = GlassButton.Blend(pageColor, dark ? Color.Black : Color.White, .055f);
         var toolbar = GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .035f : .045f);
+        BackColor = chrome;
         var input = GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .085f : .055f);
         var surface = GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .075f : .035f);
         var border = GlassButton.Blend(pageColor, text, .22f);
@@ -2785,23 +2819,20 @@ function remember() {
         _nav.BackColor = toolbar;
         _navRight.BackColor = toolbar;
         _toolbarReserve.BackColor = toolbar;
-        _toolRail.BackColor = chrome;
-        _toolRail.FillTop = chrome;
-        _toolRail.FillBottom = GlassButton.Blend(chrome, toolbar, .35f);
-        _toolRail.BorderColor = border;
-        _toolRail.OutsideColor = pageColor;
+        _content.BackColor = toolbar;
+        _browserHost.BackColor = toolbar;
+        _browserHost.SurfaceColor = pageColor;
+        _browserHost.Invalidate(true);
+        _toolRail.BackColor = toolbar;
         _toolRail.Invalidate();
         _rightSidebar.BackColor = surface;
         _rightSidebar.FillTop = surface;
-        _rightSidebar.FillBottom = GlassButton.Blend(surface, chrome, .35f);
+        _rightSidebar.FillBottom = surface;
         _rightSidebar.BorderColor = border;
-        _rightSidebar.OutsideColor = pageColor;
+        _rightSidebar.OutsideColor = toolbar;
         _rightSidebar.Invalidate();
-        _sidebarHeader.BackColor = toolbar;
-        _sidebarHeader.FillTop = toolbar;
-        _sidebarHeader.FillBottom = chrome;
-        _sidebarHeader.BorderColor = border;
-        _sidebarHeader.OutsideColor = surface;
+        _sidebarHeader.BackColor = surface;
+        _sidebarHeader.LineColor = border;
         _sidebarHeader.Invalidate();
         _sidebarContent.BackColor = Color.Transparent;
         _sidebarGrip.BackColor = border;
@@ -2821,7 +2852,7 @@ function remember() {
                      _downloads, _checkUpdates, _closeAll, _sidebarCloseButton, _downloadsPopupClose })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? toolbar, text);
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
-            ApplyFlatIconButton(button, chrome, text);
+            ApplyFlatIconButton(button, toolbar, text);
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
             button.BackColor = chrome;
@@ -2833,13 +2864,15 @@ function remember() {
         }
         foreach (var tab in _tabs)
         {
+            tab.View.DefaultBackgroundColor = pageColor;
             StyleTab(tab, tab == _active);
             tab.Button.ForeColor = text;
-            tab.Button.FillColor = tab == _active
-                ? GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .13f : .07f)
-                : Color.FromArgb(0, pageColor);
-            tab.Button.HoverColor = GlassButton.Blend(pageColor, text, .16f);
-            tab.Button.OutlineColor = tab == _active ? border : Color.Transparent;
+            // The active tab uses the toolbar colour, so it joins the bar below without a seam.
+            var activeTab = tab == _active;
+            tab.Button.IsHighlighted = activeTab;
+            tab.Button.FillColor = activeTab ? toolbar : Color.FromArgb(0, toolbar);
+            tab.Button.HoverColor = activeTab ? toolbar : GlassButton.Blend(toolbar, text, .14f);
+            tab.Button.OutlineColor = Color.Transparent;
             tab.Button.Invalidate();
         }
         _newTab.BackColor = chrome;
@@ -3155,11 +3188,13 @@ function remember() {
 
         if (message == "workspace:open")
         {
-            ShowWorkspacePage(tab, core);
+            // Repeated key presses must not reload an already open workspace.
+            if (!tab.IsWorkspace) ShowWorkspacePage(tab, core);
             return;
         }
         if (message == "workspace:home")
         {
+            if (!tab.IsWorkspace) return;
             ShowStartPage(tab, core);
             tab.Title = "Новая вкладка";
             UpdateTabLabel(tab);
@@ -3288,14 +3323,19 @@ function remember() {
     private void LayoutToolSidebar()
     {
         if (_rightSidebar.IsDisposed || _content.IsDisposed) return;
-        _rightSidebar.Dock = DockStyle.Right;
-        _rightSidebar.Height = _content.ClientSize.Height;
+        // The tools content panel opens next to the left tool rail, as a floating rounded card.
+        _rightSidebar.Dock = DockStyle.None;
+        _rightSidebar.Location = new Point(_toolRail.Width + 8, 8);
+        _rightSidebar.Height = Math.Max(0, _content.ClientSize.Height - 16);
+        _rightSidebar.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
     }
 
     private void OpenToolSidebar()
     {
         LayoutToolSidebar();
         _rightSidebar.Visible = true;
+        _rightSidebar.BringToFront();
+        _toolRail.BringToFront();
         _sidebarSlideTarget = Math.Clamp(_sidebarPreferredWidth, 270,
             Math.Min(520, Math.Max(270, _content.ClientSize.Width - _toolRail.Width - 24)));
         _sidebarSlideTimer.Start();
@@ -3317,6 +3357,7 @@ function remember() {
         var step = Math.Max(18, (int)Math.Ceiling(Math.Abs(distance) * .28));
         var next = Math.Abs(distance) <= step ? target : current + Math.Sign(distance) * step;
         _rightSidebar.Width = Math.Max(0, next);
+        _toolRail.BringToFront();
         if (next == target)
         {
             _sidebarSlideTimer.Stop();
@@ -3346,6 +3387,7 @@ function remember() {
         OpenToolSidebar();
         _sidebarHeader.BringToFront();
         _sidebarGrip.BringToFront();
+        _toolRail.BringToFront();
     }
 
     private void HideSidebar()
@@ -3785,7 +3827,7 @@ function remember() {
         _tabs.Remove(tab);
         if (_dragTab == tab || _draggedTabs.Contains(tab)) { _dragTab = null; _draggingTab = false; _tabDetached = false; _dragSlots = Array.Empty<int>(); _dragSlotCounts = Array.Empty<int>(); _draggedTabs.Clear(); _draggedOffsets.Clear(); }
         if (_resizeTab == tab) _resizeTab = null;
-        _content.Controls.Remove(tab.View);
+        _browserHost.Controls.Remove(tab.View);
         tab.View.Dispose();
 
         // The tab shrinks and fades where it stands, so the neighbours slide into its place.
@@ -3819,7 +3861,7 @@ function remember() {
     {
         foreach (var tab in _tabs.ToArray())
         {
-            _content.Controls.Remove(tab.View);
+            _browserHost.Controls.Remove(tab.View);
             _tabStrip.Controls.Remove(tab.Button);
             tab.View.Dispose();
             tab.Button.Image?.Dispose();

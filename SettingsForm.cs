@@ -711,7 +711,7 @@ internal sealed class SettingsForm : Form
             FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .22f),
             FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .16f),
             BorderColor = palette.Border,
-            Radius = 18,
+            Radius = UiRadius.Card,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Margin = new Padding(0)
         };
@@ -790,7 +790,8 @@ internal sealed class SettingsForm : Form
         var palette = GlassTheme.Get(_settings.Theme);
         if (button is GlassButton glass)
         {
-            glass.IsFlat = true;
+            // Unselected items are transparent; only the selected page gets one quiet solid tint.
+            glass.IsFlat = !selected;
             // The clear colour must always be the fresh sidebar colour, never a stale theme value.
             glass.BackColor = palette.Chrome;
             glass.FillTop = selected ? palette.Hover : palette.Chrome;
@@ -814,8 +815,8 @@ internal sealed class SettingsForm : Form
             CornerRadius = 11,
             TabStop = false,
             ForeColor = primary ? Color.White : palette.Text,
-            FillTop = primary ? palette.Accent : GlassButton.Blend(palette.Surface, palette.Glass, .20f),
-            FillBottom = primary ? GlassButton.Blend(palette.Accent, palette.Chrome, .24f) : GlassButton.Blend(palette.Surface, palette.Chrome, .18f),
+            FillTop = primary ? palette.Accent : palette.Surface,
+            FillBottom = primary ? palette.Accent : palette.Surface,
             BorderColor = primary ? Color.Transparent : palette.Border,
             HoverTint = primary ? Color.White : palette.Text,
             BackColor = palette.Window
@@ -835,7 +836,7 @@ internal sealed class SettingsForm : Form
         _titleClose.BackColor = palette.Chrome;
         _titleClose.IsFlat = false;
         _titleClose.FillTop = palette.Chrome;
-        _titleClose.FillBottom = palette.ToolbarEnd;
+        _titleClose.FillBottom = palette.Chrome;
         _titleClose.ForeColor = palette.Text;
         _titleClose.HoverTint = Color.FromArgb(220, 80, 80);
         _titleClose.BorderColor = Color.Transparent;
@@ -901,8 +902,9 @@ internal sealed class SettingsForm : Form
         if (button is not GlassButton glass) return;
         glass.BackColor = primary ? palette.Window : palette.Chrome;
         glass.ForeColor = primary ? Color.White : palette.Text;
-        glass.FillTop = primary ? palette.Accent : GlassButton.Blend(palette.Surface, palette.Glass, .20f);
-        glass.FillBottom = primary ? GlassButton.Blend(palette.Accent, palette.Chrome, .24f) : GlassButton.Blend(palette.Surface, palette.Chrome, .18f);
+        // Solid fill: no intrusive gradient on settings actions.
+        glass.FillTop = primary ? palette.Accent : palette.Surface;
+        glass.FillBottom = primary ? palette.Accent : palette.Surface;
         glass.BorderColor = primary ? Color.Transparent : palette.Border;
         glass.HoverTint = primary ? Color.White : palette.Text;
         glass.Invalidate();
@@ -935,8 +937,8 @@ internal sealed class SettingsForm : Form
             button.BackColor = palette.Surface;
             button.ForeColor = palette.Text;
             button.IsFlat = false;
-            button.FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .16f);
-            button.FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .18f);
+            button.FillTop = palette.Surface;
+            button.FillBottom = palette.Surface;
             button.BorderColor = palette.Border;
             button.HoverTint = palette.Text;
             button.FlatAppearance.BorderColor = palette.Surface;
@@ -1293,8 +1295,18 @@ internal sealed class SettingsForm : Form
 
 internal sealed class GlassCard : Panel
 {
+    private bool _clipRounded;
+
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int Radius { get; set; } = 20;
+    public int Radius { get; set; } = UiRadius.Card;
+    /// <summary>Clipping is only needed for cards that float over another HWND (side panel, popup).
+    /// Regular cards sit on a matching parent colour, so their anti-aliased edge stays clean.</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool ClipRounded
+    {
+        get => _clipRounded;
+        set { _clipRounded = value; if (_clipRounded) UiGeometry.ApplyRoundedRegion(this, Radius); }
+    }
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillTop { get; set; } = Color.FromArgb(45, 48, 65);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -1311,18 +1323,26 @@ internal sealed class GlassCard : Panel
         BackColor = SystemColors.Control;
     }
 
+    protected override void OnResize(EventArgs eventargs)
+    {
+        base.OnResize(eventargs);
+        if (_clipRounded) UiGeometry.ApplyRoundedRegion(this, Radius);
+    }
+
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (Width < 2 || Height < 2) return;
-        e.Graphics.Clear(OutsideColor);
+        // A clipped card fills its whole region with its own colour; no outside plate can leak
+        // around the rounded edge as a dark or white corner.
+        e.Graphics.Clear(_clipRounded ? FillBottom : OutsideColor);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+        var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
         using var path = CreatePath(bounds, Radius);
         using var brush = new LinearGradientBrush(bounds, FillTop, FillBottom, LinearGradientMode.Vertical);
         e.Graphics.FillPath(brush, path);
         using var gloss = new Pen(Color.FromArgb(34, 255, 255, 255));
-        e.Graphics.DrawLine(gloss, 22, 1, Math.Max(22, Width - 22), 1);
+        e.Graphics.DrawLine(gloss, 22, 1.5f, Math.Max(22, Width - 22), 1.5f);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -1330,20 +1350,11 @@ internal sealed class GlassCard : Panel
         if (Width < 2 || Height < 2) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        using var path = CreatePath(new Rectangle(0, 0, Width - 1, Height - 1), Radius);
+        using var path = CreatePath(new RectangleF(.5f, .5f, Width - 1f, Height - 1f), Radius);
         using var pen = new Pen(BorderColor);
         e.Graphics.DrawPath(pen, path);
     }
 
-    private static GraphicsPath CreatePath(Rectangle bounds, int radius)
-    {
-        var d = Math.Max(4, Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height)));
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
+    private static GraphicsPath CreatePath(RectangleF bounds, int radius) =>
+        UiGeometry.Rounded(bounds, radius);
 }
