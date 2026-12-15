@@ -293,28 +293,55 @@ internal sealed class SettingsForm : Form
         root.Controls.Add(card);
         AddCaption(card, "Поисковые запросы", "Здесь отображаются только фразы, которые вводились в поиск, а не посещённые сайты.", 24, 20);
 
-        var list = new ListView
+        var palette = GlassTheme.Get(_settings.Theme);
+        var list = new DataGridView
         {
-            View = View.Details, FullRowSelect = true, GridLines = false,
             Location = new Point(24, 92), Size = new Size(Math.Max(560, card.Width - 48), 286),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            BackColor = GlassTheme.Get(_settings.Theme).Input,
-            ForeColor = GlassTheme.Get(_settings.Theme).Text,
-            BorderStyle = BorderStyle.FixedSingle
+            ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+            AllowUserToResizeRows = false, MultiSelect = false,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            BackgroundColor = palette.Surface, BorderStyle = BorderStyle.None,
+            GridColor = palette.Border, EnableHeadersVisualStyles = false,
+            CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+            ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
+            RowTemplate = { Height = 34 },
+            ColumnHeadersHeight = 38,
+            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+            DefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = palette.Surface, ForeColor = palette.Text,
+                SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text,
+                Padding = new Padding(10, 0, 8, 0), Font = new Font("Segoe UI", 9.2f)
+            },
+            AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = palette.SurfaceAlt, ForeColor = palette.Text,
+                SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text
+            },
+            ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = palette.Chrome, ForeColor = palette.Muted,
+                Font = new Font("Segoe UI Semibold", 8.5f),
+                Padding = new Padding(10, 0, 8, 0)
+            }
         };
-        list.Columns.Add("Дата и время", 150);
-        list.Columns.Add("Поисковый запрос", Math.Max(360, card.Width - 230));
+        list.Columns.Add("Date", "Дата");
+        list.Columns.Add("Time", "Время");
+        list.Columns.Add("Query", "Поисковый запрос");
+        list.Columns["Date"]!.FillWeight = 22;
+        list.Columns["Time"]!.FillWeight = 17;
+        list.Columns["Query"]!.FillWeight = 61;
+        list.Columns["Query"]!.MinimumWidth = 210;
         void RefreshRows()
         {
-            list.BeginUpdate();
-            list.Items.Clear();
+            list.Rows.Clear();
             foreach (var entry in SearchQueryStore.Snapshot())
             {
-                var row = new ListViewItem(entry.SearchedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
-                row.SubItems.Add(entry.Query);
-                list.Items.Add(row);
+                var local = entry.SearchedAtUtc.ToLocalTime();
+                list.Rows.Add(local.ToString("dd.MM.yyyy"), local.ToString("HH:mm:ss"), entry.Query);
             }
-            list.EndUpdate();
         }
         RefreshRows();
         card.Controls.Add(list);
@@ -331,16 +358,15 @@ internal sealed class SettingsForm : Form
         };
         card.Controls.Add(clearQueries);
 
-        var period = new ComboBox
+        var period = new ThemedComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(184, 402), Size = new Size(104, 38),
-            BackColor = GlassTheme.Get(_settings.Theme).Input,
-            ForeColor = GlassTheme.Get(_settings.Theme).Text,
-            Font = new Font("Segoe UI", 9.5f)
+            Location = new Point(184, 402), Size = new Size(112, 38),
+            Font = new Font("Segoe UI", 9.2f)
         };
         period.Items.AddRange(new object[] { "7 дней", "30 дней", "90 дней", "Всё" });
         period.SelectedIndex = 1;
+        StyleInput(period);
         card.Controls.Add(period);
 
         var clearPeriod = MakeActionButton("Очистить период", false);
@@ -402,7 +428,7 @@ internal sealed class SettingsForm : Form
         };
         var toggleHint = new Label
         {
-            Text = "Проверка отправляет NS-запрос example.com выбранному резолверу, как TRR Confirmation в Firefox.",
+            Text = "Проверяет ответ выбранного DoH-сервера. Это не измерение внешнего IP и не доказательство маршрута DNS внутри WebView2.",
             AutoSize = true,
             Location = new Point(24, 56),
             Font = new Font("Segoe UI", 8.8f),
@@ -848,8 +874,8 @@ internal sealed class SettingsForm : Form
         _check.Enabled = enabled;
         _checkResult.Text = string.Empty;
         _dohState.Text = enabled
-            ? "DoH настроен в automatic-режиме WebView2 с системным fallback, как TRR-first в Firefox."
-            : "DNS over HTTPS выключен. После сохранения будет использоваться системный DNS.";
+            ? "Строгий DoH включён: при недоступности выбранного резолвера DNS-запросы могут завершаться ошибкой. DoH меняет только разрешение имён, не внешний IP, ASN, маршрут или ping."
+            : "DNS over HTTPS выключен. Используется системный DNS.";
     }
 
     /// <summary>Firefox TRR confirmation uses an NS lookup for example.com against the configured resolver.</summary>
@@ -898,7 +924,7 @@ internal sealed class SettingsForm : Form
 
             var answerCount = (responsePacket[6] << 8) | responsePacket[7];
             _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
-            _checkResult.Text = $"Резолвер подтверждён: NS example.com, записей: {answerCount}.";
+            _checkResult.Text = $"DoH-сервер ответил: NS example.com, записей: {answerCount}. Проверен endpoint, не фактический DNS-маршрут WebView2.";
         }
         catch (Exception ex)
         {

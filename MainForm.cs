@@ -62,6 +62,12 @@ public bool IsHighlighted { get; set; }
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string GroupName { get; set; } = "Без группы";
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool GroupFirst { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool GroupLast { get; set; }
         /// <summary>A width the user dragged for this tab. Zero means the strip decides.</summary>
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -126,7 +132,6 @@ public bool IsHighlighted { get; set; }
                 g.FillPath(brush, path);
             if (Detached)
             {
-                // A tab that left the strip gets an accent edge, so the separation is easy to see.
                 using var accent = new Pen(WithAlpha(AccentColor, alpha), 1.6f);
                 g.DrawPath(accent, path);
             }
@@ -134,6 +139,17 @@ public bool IsHighlighted { get; set; }
             {
                 using var pen = new Pen(WithAlpha(OutlineColor, alpha), 1f);
                 g.DrawPath(pen, path);
+            }
+
+            if (!string.IsNullOrWhiteSpace(GroupName) && !GroupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+            {
+                var hash = GroupName.Aggregate(17, (value, character) => unchecked(value * 31 + character));
+                var groupColor = Color.FromArgb(235, 90 + Math.Abs(hash % 120), 90 + Math.Abs((hash / 7) % 120), 120 + Math.Abs((hash / 13) % 110));
+                using var groupPen = new Pen(WithAlpha(groupColor, alpha), 1.5f);
+                g.DrawLine(groupPen, 5, 1.5f, Width - 5, 1.5f);
+                g.DrawLine(groupPen, 5, Height - 1.5f, Width - 5, Height - 1.5f);
+                if (GroupFirst) g.DrawLine(groupPen, 1.5f, 8, 1.5f, Height - 8);
+                if (GroupLast) g.DrawLine(groupPen, Width - 1.5f, 8, Width - 1.5f, Height - 8);
             }
 
             if (Width < 14 || alpha < 20) return;
@@ -210,16 +226,32 @@ public bool IsHighlighted { get; set; }
     private readonly Button _updateInstall = MakeButton("Установить", "Скачать и установить обновление");
     private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
-    private readonly Button _sidebarToggle = MakeButton("☰", "Боковая панель");
-    private readonly Panel _rightSidebar = new() { Dock = DockStyle.Right, Width = 360, Visible = false, BackColor = Color.FromArgb(24, 27, 38), Padding = Padding.Empty };
-    private readonly Panel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 68, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(8, 5, 8, 5) };
-    private readonly FlowLayoutPanel _sidebarActions = new() { Dock = DockStyle.Bottom, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent };
+    private readonly Button _sidebarToggle = MakeButton("☰", "Инструменты");
+    private readonly Panel _toolRail = new() { Dock = DockStyle.Left, Width = 50, BackColor = Color.FromArgb(23, 26, 37), Padding = new Padding(3) };
+    private readonly FlowLayoutPanel _toolRailButtons = new() { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent };
+    private readonly Button _toolChatButton = MakeButton("✦", "ChatGPT");
+    private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
+    private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
+    private readonly Panel _rightSidebar = new() { Dock = DockStyle.Left, Width = 340, Visible = false, BackColor = Color.FromArgb(24, 27, 38), Padding = Padding.Empty };
+    private readonly Panel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(10, 4, 8, 4) };
+    private readonly Panel _sidebarContent = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 27, 38) };
     private readonly WebView2 _assistantSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
-    private readonly Panel _sidebarGrip = new() { Dock = DockStyle.Left, Width = 5, Cursor = Cursors.SizeWE, BackColor = Color.FromArgb(95, 105, 135) };
+    private readonly WebView2 _downloadsSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
+    private readonly Panel _sidebarGrip = new() { Dock = DockStyle.Right, Width = 5, Cursor = Cursors.SizeWE, BackColor = Color.FromArgb(95, 105, 135) };
     private bool _sidebarResizing;
     private int _sidebarResizeX;
     private bool _assistantSidebarReady;
-    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите раздел на панели инструментов", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
+    private bool _downloadsSidebarReady;
+    private PasswordManagerForm? _passwordSidebar;
+    private string? _passwordSidebarTheme;
+    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите инструмент слева", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
+    private readonly Panel _downloadsPopup = new() { Size = new Size(360, 330), Visible = false, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(12) };
+    private readonly FlowLayoutPanel _downloadsPopupList = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.Transparent };
+    private readonly Label _downloadsPopupTitle = new() { Text = "Последние загрузки", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10f) };
+    private readonly Button _downloadsPopupClose = MakeButton("×", "Закрыть список загрузок");
+    private readonly Button _downloadsPopupAll = MakeButton("Все загрузки", "Открыть все загрузки");
+    private readonly System.Windows.Forms.Timer _downloadsPopupTimer = new() { Interval = 900 };
+    private string _downloadsPopupFingerprint = string.Empty;
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
     private readonly Button _reload = MakeButton("⟳", "Обновить");
@@ -244,7 +276,7 @@ public bool IsHighlighted { get; set; }
     private const int TabMinWidth = 40;
     private const int TabResizeMin = 72;
     private const int TabResizeMax = 320;
-    private const int TabTop = 0;
+    private const int TabTop = 3;
     private const int TabHeight = 34;
     private const int TabGap = 3;
     private const int TabStripInset = 5;
@@ -321,9 +353,10 @@ public bool IsHighlighted { get; set; }
         _reload.Click += (_, _) => _active?.View.CoreWebView2?.Reload();
         _home.Click += (_, _) => GoHome();
         _settingsButton.Click += (_, _) => OpenSettings();
-        _downloads.Click += (_, _) => OpenDownloads();
+        _downloads.Click += (_, _) => ToggleDownloadsPopup();
         _checkUpdates.Click += async (_, _) => await CheckForUpdatesManuallyAsync();
         _sessionTimer.Tick += (_, _) => { _sessionTimer.Stop(); SaveSession(); };
+        _downloadsPopupTimer.Tick += (_, _) => { if (_downloadsPopup.Visible) RefreshDownloadsPopup(); };
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -335,6 +368,7 @@ public bool IsHighlighted { get; set; }
         {
             _sessionTimer.Stop();
             _updateTimer.Stop();
+            _downloadsPopupTimer.Stop();
             foreach (var tab in _tabs) tab.View.Dispose();
             DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
@@ -384,27 +418,51 @@ public bool IsHighlighted { get; set; }
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
+        _nav.Width = 230;
         _nav.Controls.AddRange(new Control[] { _sidebarToggle, _back, _forward, _home, _settingsButton });
-        var sidebarTitle = new Label { Text = "Инструменты", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0), ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f) };
-        _sidebarActions.Controls.AddRange(new Control[]
+
+        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
         {
-            MakeSidebarButton("ChatGPT", async () => await ShowAssistantSidebarAsync()),
-            MakeSidebarButton("Пароли", () => { using var manager = new PasswordManagerForm(_settings.Theme); manager.ShowDialog(this); }),
-            MakeSidebarButton("Загрузки", OpenDownloads),
-            MakeSidebarButton("×", () => HideSidebar())
-        });
-        _sidebarHeader.Controls.Add(_sidebarActions);
+            button.Size = new Size(42, 42);
+            button.Margin = new Padding(0, 4, 0, 4);
+            button.Font = new Font("Segoe UI", 16f);
+            if (button is GlassButton glassButton)
+            {
+                glassButton.FillTop = Color.FromArgb(35, 38, 53);
+                glassButton.FillBottom = Color.FromArgb(35, 38, 53);
+            }
+            button.BackColor = Color.FromArgb(35, 38, 53);
+            button.ForeColor = Color.FromArgb(230, 232, 242);
+            GlassTheme.ApplyRoundedRegion(button, 12);
+        }
+        _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton });
+        _toolRail.Controls.Add(_toolRailButtons);
+
+        var sidebarTitle = new Label { Text = "Инструменты", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f) };
+        var sidebarClose = MakeButton("×", "Закрыть панель");
+        sidebarClose.Size = new Size(30, 30);
+        sidebarClose.Dock = DockStyle.Right;
+        sidebarClose.Click += (_, _) => HideSidebar();
         _sidebarHeader.Controls.Add(sidebarTitle);
-        _rightSidebar.Controls.Add(_sidebarHome);
-        _rightSidebar.Controls.Add(_assistantSidebarView);
+        _sidebarHeader.Controls.Add(sidebarClose);
+
+        _sidebarContent.Controls.Add(_sidebarHome);
+        _sidebarContent.Controls.Add(_assistantSidebarView);
+        _sidebarContent.Controls.Add(_downloadsSidebarView);
+        _rightSidebar.Controls.Add(_sidebarContent);
         _rightSidebar.Controls.Add(_sidebarGrip);
         _rightSidebar.Controls.Add(_sidebarHeader);
         _content.Controls.Add(_rightSidebar);
+        _content.Controls.Add(_toolRail);
         _sidebarGrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { _sidebarResizing = true; _sidebarResizeX = Cursor.Position.X; _sidebarGrip.Capture = true; } };
-        _sidebarGrip.MouseMove += (_, e) => { if (_sidebarResizing) { var dx = Cursor.Position.X - _sidebarResizeX; _sidebarResizeX = Cursor.Position.X; _rightSidebar.Width = Math.Clamp(_rightSidebar.Width - dx, 260, 560); } };
+        _sidebarGrip.MouseMove += (_, e) => { if (_sidebarResizing) { var dx = Cursor.Position.X - _sidebarResizeX; _sidebarResizeX = Cursor.Position.X; _rightSidebar.Width = Math.Clamp(_rightSidebar.Width + dx, 250, Math.Min(520, Math.Max(250, Width / 2))); } };
         _sidebarGrip.MouseUp += (_, _) => { _sidebarResizing = false; _sidebarGrip.Capture = false; };
+        _toolChatButton.Click += async (_, _) => await ShowAssistantSidebarAsync();
+        _toolPasswordsButton.Click += (_, _) => ShowPasswordsSidebar();
+        _toolDownloadsButton.Click += async (_, _) => await ShowDownloadsSidebarAsync();
         _sidebarToggle.Click += (_, _) => { if (_rightSidebar.Visible) HideSidebar(); else ShowSidebarHome(); };
         _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
+        BuildDownloadsPopup();
 
         _reload.Size = new Size(26, 26);
         if (_reload is GlassButton reloadButton) reloadButton.CornerRadius = 8;
@@ -855,12 +913,26 @@ public bool IsHighlighted { get; set; }
             title = link.Title,
             url = link.Url,
             initial = link.Initial,
-            image = link.Image,
+            image = ResolveQuickLinkImage(link.Image),
+            imagePath = link.Image
         }));
+        var recent = _historyStore.Snapshot()
+            .Where(item => !item.Title.StartsWith("Поиск: ", StringComparison.OrdinalIgnoreCase) &&
+                Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https"))
+            .GroupBy(item => new Uri(item.Url).Host, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.OrderByDescending(item => item.VisitedAtUtc).First())
+            .Take(8)
+            .Select(item => new { title = string.IsNullOrWhiteSpace(item.Title) ? new Uri(item.Url).Host : item.Title, url = item.Url });
+        var suggestions = JsonSerializer.Serialize(new
+        {
+            recent,
+            popular = DefaultQuickLinks.Select(item => new { title = item.Title, url = item.Url })
+        });
         return StartPageHtml
             .Replace("__THEME__", theme)
             .Replace("__BRAND_MARK__", logoMarkup)
-            .Replace("__QUICKLINKS__", tiles);
+            .Replace("__QUICKLINKS__", tiles)
+            .Replace("__SUGGESTIONS__", suggestions);
     }
 
     private sealed record QuickLink(string Title, string Url, string Initial, string? Image = null);
@@ -932,16 +1004,129 @@ public bool IsHighlighted { get; set; }
     {
         try
         {
+            var entries = JsonSerializer.Deserialize<List<QuickLink>>(json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (entries is not null)
+            {
+                var normalized = entries
+                    .Where(item => !string.IsNullOrWhiteSpace(item.Title) &&
+                        Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) && (uri.Scheme == "http" || uri.Scheme == "https"))
+                    .Take(40)
+                    .Select(item =>
+                    {
+                        var uri = new Uri(item.Url);
+                        var image = item.Image;
+                        if (!string.IsNullOrWhiteSpace(image) && !image.StartsWith("local:", StringComparison.OrdinalIgnoreCase) &&
+                            (!Uri.TryCreate(image, UriKind.Absolute, out var imageUri) || (imageUri.Scheme != "http" && imageUri.Scheme != "https")))
+                            image = null;
+                        if (image?.StartsWith("local:", StringComparison.OrdinalIgnoreCase) == true &&
+                            Path.GetFileName(image[6..]) != image[6..])
+                            image = null;
+                        return new QuickLink(item.Title.Trim(), uri.AbsoluteUri,
+                            item.Title.Trim()[..1].ToUpperInvariant(), image);
+                    })
+                    .ToList();
+                WriteQuickLinks(normalized);
+                return;
+            }
+        }
+        catch { }
+
+        try
+        {
             var urls = JsonSerializer.Deserialize<List<string>>(json);
             if (urls is null) return;
             var existing = LoadQuickLinks();
-            var ordered = urls.Select(url => existing.FirstOrDefault(item =>
+            var ordered = urls
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Select(url => existing.FirstOrDefault(item =>
                     item.Url.Equals(url, StringComparison.OrdinalIgnoreCase)) ?? MakeQuickLink(url))
-                .Where(item => !string.IsNullOrWhiteSpace(item.Url)).ToList();
-            Directory.CreateDirectory(BrowserSettings.Folder);
-            File.WriteAllText(QuickLinksPath, JsonSerializer.Serialize(ordered, new JsonSerializerOptions { WriteIndented = true }));
+                .Where(item => !string.IsNullOrWhiteSpace(item.Url))
+                .ToList();
+            WriteQuickLinks(ordered);
         }
-        catch { /* Keep the current in-page order if the settings file cannot be written. */ }
+        catch { }
+    }
+
+    private static void WriteQuickLinks(List<QuickLink> entries)
+    {
+        Directory.CreateDirectory(BrowserSettings.Folder);
+        var path = QuickLinksPath;
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, path, true);
+    }
+
+    private static string? ResolveQuickLinkImage(string? image)
+    {
+        if (string.IsNullOrWhiteSpace(image)) return null;
+        if (!image.StartsWith("local:", StringComparison.OrdinalIgnoreCase)) return image;
+        var fileName = Path.GetFileName(image[6..]);
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var path = Path.Combine(BrowserSettings.Folder, "quicklinks-images", fileName);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var mime = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                _ => "image/png"
+            };
+            return $"data:{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(path))}";
+        }
+        catch { return null; }
+    }
+
+    private static string QuickLinkImageDataUri(string path)
+    {
+        var mime = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            ".bmp" => "image/bmp",
+            _ => "image/png"
+        };
+        return $"data:{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(path))}";
+    }
+
+    private void PickQuickLinkImage(CoreWebView2 core)
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Выберите изображение для плитки",
+            Filter = "Изображения|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|Все файлы|*.*",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            var info = new FileInfo(dialog.FileName);
+            if (info.Length > 8 * 1024 * 1024)
+                throw new InvalidDataException("Изображение должно быть меньше 8 МБ.");
+            var folder = Path.Combine(BrowserSettings.Folder, "quicklinks-images");
+            Directory.CreateDirectory(folder);
+            var extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp"))
+                throw new InvalidDataException("Выберите PNG, JPEG, WebP, GIF или BMP.");
+            var fileName = Guid.NewGuid().ToString("N") + extension;
+            var path = Path.Combine(folder, fileName);
+            File.Copy(dialog.FileName, path, false);
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new
+            {
+                type = "quicklinks-image",
+                path = "local:" + fileName,
+                dataUri = QuickLinkImageDataUri(path)
+            }));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось добавить изображение: " + ex.Message,
+                "Быстрый доступ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private const string StartPageHtml = """
@@ -990,6 +1175,30 @@ input::placeholder{color:var(--muted)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent);overflow:hidden}.tile .dot img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
+.tile-edit{position:absolute;right:6px;top:6px;width:25px;height:25px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid var(--stroke);border-radius:8px;background:var(--glass2);color:var(--text);cursor:pointer;font:14px Segoe UI;z-index:2}
+body.edit-mode .tile-edit{display:flex}
+body.edit-mode .tile{border-color:color-mix(in srgb,var(--accent) 60%,var(--stroke));cursor:pointer}
+.tile-add{width:96px;height:96px;border:1px dashed color-mix(in srgb,var(--accent) 65%,var(--stroke));border-radius:22px;background:color-mix(in srgb,var(--accent) 9%,var(--glass));color:var(--accent);font:32px Segoe UI;cursor:pointer;display:grid;place-items:center;transition:.2s}
+.tile-add:hover{background:color-mix(in srgb,var(--accent) 16%,var(--glass));transform:translateY(-3px)}
+#hub-edit{position:fixed;top:16px;right:18px;z-index:8;padding:9px 13px;border:1px solid var(--stroke);border-radius:12px;background:var(--glass2);color:var(--text);font:12px Segoe UI;cursor:pointer;backdrop-filter:blur(18px);box-shadow:0 8px 24px var(--shadow)}
+#hub-edit:hover{border-color:var(--accent)}
+.tile-overlay[hidden]{display:none}
+.tile-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px;background:rgba(8,10,16,.55);backdrop-filter:blur(12px)}
+.tile-dialog{width:min(520px,94vw);max-height:min(760px,92vh);overflow:auto;border:1px solid var(--stroke);border-radius:22px;padding:22px;background:var(--glass2);color:var(--text);box-shadow:0 28px 90px var(--shadow);text-align:left}
+.tile-dialog h2{margin:0 0 5px;font-size:19px}.tile-dialog .dialog-sub{margin:0 0 18px;color:var(--muted);font-size:12px}
+.tile-field{display:block;margin:12px 0 0;color:var(--muted);font-size:11px;font-weight:650}
+.tile-field input{display:block;width:100%;height:40px;margin-top:6px;padding:0 12px;border:1px solid var(--stroke);border-radius:11px;background:var(--field);color:var(--text);font:13px Segoe UI;outline:none}
+.tile-field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.tile-image-row{display:flex;align-items:center;gap:10px;margin-top:12px}
+.tile-image-preview{width:42px;height:42px;border-radius:11px;border:1px solid var(--stroke);background:var(--glass);object-fit:cover;display:grid;place-items:center;color:var(--muted)}
+.tile-image-row button,.tile-dialog .dialog-actions button,.suggestion-chip{border:1px solid var(--stroke);border-radius:10px;background:var(--glass);color:var(--text);padding:8px 11px;font:12px Segoe UI;cursor:pointer}
+.tile-image-row button:hover,.tile-dialog .dialog-actions button:hover,.suggestion-chip:hover{border-color:var(--accent)}
+.suggestion-group{margin-top:16px}.suggestion-title{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:7px}
+.suggestion-list{display:flex;flex-wrap:wrap;gap:6px}.suggestion-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+.dialog-actions .primary{background:var(--accent);color:white;border-color:transparent}.dialog-actions .danger{color:#ff8792}
+body.edit-mode .tiles{min-height:112px}
+#tile-image-preview[hidden],#tile-image-empty[hidden],#tile-delete[hidden]{display:none!important}
 @media(max-width:560px){body{grid-template-rows:minmax(8px,1fr) auto minmax(28px,1fr)}main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
 @media(prefers-reduced-motion:reduce){.fluid{display:none}}
 </style>
@@ -1009,12 +1218,43 @@ input::placeholder{color:var(--muted)}
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   <div class="tiles" id="tiles"></div>
-   <button id="edit-tiles" type="button" title="Настроить плитки быстрого доступа" style="margin:8px auto 0;padding:9px 14px;border:1px solid rgba(180,160,255,.35);border-radius:12px;background:rgba(38,42,57,.58);color:inherit;font:12px Segoe UI,sans-serif;cursor:pointer;backdrop-filter:blur(16px)">✎　Редактировать плитки</button>
-</main>
+ </main>
+ <button id="hub-edit" type="button" title="Настроить быстрый доступ">✎　Редактировать плитки</button>
+ <div class="tile-overlay" id="tile-overlay" hidden>
+   <section class="tile-dialog" role="dialog" aria-modal="true" aria-labelledby="tile-dialog-title">
+     <h2 id="tile-dialog-title">Новая плитка</h2>
+     <p class="dialog-sub">Добавьте сайт вручную или выберите его из недавно открытых.</p>
+     <form id="tile-form">
+       <label class="tile-field">Название<input id="tile-title" maxlength="48" autocomplete="off" placeholder="Например, ChatGPT" required></label>
+       <label class="tile-field">Адрес сайта<input id="tile-url" maxlength="2048" autocomplete="url" placeholder="https://example.com" required></label>
+       <div class="tile-image-row">
+         <img class="tile-image-preview" id="tile-image-preview" alt="" hidden>
+         <div class="tile-image-preview" id="tile-image-empty">＋</div>
+         <button type="button" id="tile-image-pick">Выбрать изображение из файлов</button>
+         <button type="button" id="tile-image-clear">Убрать</button>
+       </div>
+       <div id="tile-suggestions"></div>
+       <div class="dialog-actions">
+         <button type="button" id="tile-delete" class="danger" hidden>Удалить</button>
+         <button type="button" id="tile-cancel">Отмена</button>
+         <button type="submit" class="primary">Сохранить плитку</button>
+       </div>
+     </form>
+   </section>
+ </div>
 <script>
 const links = __QUICKLINKS__;
+const suggestions = __SUGGESTIONS__;
 const grid = document.getElementById('tiles');
 let drag = null, startX = 0, startY = 0, active = false, moved = false;
+let editMode = false, editingIndex = -1, draftImagePath = '';
+const tileOverlay = document.getElementById('tile-overlay');
+const tileTitle = document.getElementById('tile-title');
+const tileUrl = document.getElementById('tile-url');
+const tileImagePreview = document.getElementById('tile-image-preview');
+const tileImageEmpty = document.getElementById('tile-image-empty');
+const tileSuggestions = document.getElementById('tile-suggestions');
+const tileDelete = document.getElementById('tile-delete');
 
 // --- Liquid background. One canvas paints three things that share one clock:
 //     the soft body, the trace the pointer leaves, and the wave fronts that cross the page.
@@ -1061,7 +1301,7 @@ const trace = [];
 const waves = [];
 const queue = [];
 const seedA = Math.random() * 6.28, seedB = Math.random() * 6.28;
-const MAX_WAVES = 16, MAX_TRACE = 20, TRACE_MS = 850;
+const MAX_WAVES = 10, MAX_TRACE = 12, TRACE_MS = 620;
 let raf = 0, last = 0, lastSpawn = 0, lastMove = 0, energy = 0;
 
 // Three fronts leave one touch: the first near, then wider and weaker ones.
@@ -1072,7 +1312,7 @@ const LAYERS = [
 ];
 
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min((navigator.hardwareConcurrency || 8) <= 4 ? 1.1 : 1.4, window.devicePixelRatio || 1);
   W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
@@ -1088,7 +1328,7 @@ resize();
 
 // An organic contour: a few slow sine terms, never a perfect ellipse.
 function shape(radius, seedOne, seedTwo, wob) {
-  const steps = 44;
+  const steps = 32;
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps * Math.PI * 2;
@@ -1347,67 +1587,125 @@ function focusField() { try { field.focus({ preventScroll: true }); } catch (err
 focusField();
 addEventListener('load', focusField);
 
-function makeTile(item) {
+function makeTile(item, index) {
   const a = document.createElement('a');
-  a.className = 'tile';
-  a.href = item.url;
-  a.dataset.url = item.url;
-  a.draggable = false;
-  a.title = item.url;
-  const dot = document.createElement('span');
-  dot.className = 'dot';
+  a.className = 'tile'; a.href = item.url; a.dataset.url = item.url; a.draggable = false; a.title = item.url;
+  const dot = document.createElement('span'); dot.className = 'dot';
   const fallback = item.initial || (item.title || '?').charAt(0).toUpperCase();
   if (item.image || item.url) {
-    const img = document.createElement('img');
-    img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    img.src = item.image || ('https://www.google.com/s2/favicons?domain=' + encodeURIComponent(new URL(item.url).hostname) + '&sz=128');
-    img.onerror = () => { img.remove(); dot.textContent = fallback; };
-    dot.append(img);
+    const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.fetchPriority = 'high'; img.referrerPolicy = 'no-referrer';
+    const hostIcon = (() => { try { return new URL('/favicon.ico', item.url).href; } catch { return ''; } })();
+    const googleIcon = (() => { try { return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(new URL(item.url).hostname) + '&sz=64'; } catch { return hostIcon; } })();
+    let triedFallback = false;
+    img.onerror = () => {
+      if (!triedFallback && !item.image) { triedFallback = true; img.src = hostIcon; }
+      else { img.remove(); dot.textContent = fallback; }
+    };
+    img.src = item.image && item.image.startsWith('local:') ? hostIcon : (item.image || googleIcon); dot.append(img);
   } else dot.textContent = fallback;
-  const name = document.createElement('span');
-  name.className = 'name';
-  name.textContent = item.title;
+  const name = document.createElement('span'); name.className = 'name'; name.textContent = item.title;
   a.append(dot, name);
-  a.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; } });
-  a.addEventListener('pointerdown', e => begin(e, a));
-  a.addEventListener('pointermove', move);
-  a.addEventListener('pointerup', end);
-  a.addEventListener('pointercancel', end);
+  a.addEventListener('click', e => { if (editMode) { e.preventDefault(); openTileEditor(index); return; } if (moved) { e.preventDefault(); moved = false; } });
+  a.addEventListener('pointerdown', e => begin(e, a)); a.addEventListener('pointermove', move); a.addEventListener('pointerup', end); a.addEventListener('pointercancel', end);
+  if (editMode) {
+    const gear = document.createElement('button'); gear.type = 'button'; gear.className = 'tile-edit'; gear.textContent = '⚙'; gear.title = 'Изменить плитку';
+    gear.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openTileEditor(index); }); a.append(gear);
+  }
   return a;
 }
-
-links.forEach(item => grid.append(makeTile(item)));
-
+function renderTiles() {
+  grid.replaceChildren();
+  links.forEach((item, index) => grid.append(makeTile(item, index)));
+  if (editMode) {
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'tile-add'; add.textContent = '+'; add.title = 'Добавить плитку';
+    add.addEventListener('click', () => openTileEditor(-1)); grid.append(add);
+  }
+  document.getElementById('hub-edit').textContent = editMode ? 'Готово' : '✎　Редактировать плитки';
+  document.body.classList.toggle('edit-mode', editMode);
+}
+function setImagePreview(dataUri) {
+  if (dataUri) { tileImagePreview.src = dataUri; tileImagePreview.hidden = false; tileImageEmpty.hidden = true; }
+  else { tileImagePreview.removeAttribute('src'); tileImagePreview.hidden = true; tileImageEmpty.hidden = false; }
+}
+function renderTileSuggestions() {
+  tileSuggestions.replaceChildren();
+  const addGroup = (title, items) => {
+    if (!items || !items.length) return;
+    const section = document.createElement('div'); section.className = 'suggestion-group';
+    const heading = document.createElement('div'); heading.className = 'suggestion-title'; heading.textContent = title;
+    const list = document.createElement('div'); list.className = 'suggestion-list';
+    items.forEach(item => {
+      const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'suggestion-chip'; chip.textContent = item.title; chip.title = item.url;
+      chip.addEventListener('click', () => { tileTitle.value = item.title; tileUrl.value = item.url; tileUrl.focus(); }); list.append(chip);
+    });
+    section.append(heading, list); tileSuggestions.append(section);
+  };
+  addGroup('Недавно открывали', suggestions.recent || []);
+  addGroup('Популярные сайты', suggestions.popular || []);
+}
+function openTileEditor(index) {
+  editingIndex = index; const item = index >= 0 ? links[index] : null;
+  document.getElementById('tile-dialog-title').textContent = item ? 'Изменить плитку' : 'Новая плитка';
+  tileTitle.value = item?.title || ''; tileUrl.value = item?.url || '';
+  draftImagePath = item?.imagePath || ''; setImagePreview(item?.image || '');
+  tileDelete.hidden = !item; renderTileSuggestions(); tileOverlay.hidden = false; tileTitle.focus();
+}
+function closeTileEditor() { tileOverlay.hidden = true; editingIndex = -1; }
+function saveTiles() {
+  const title = tileTitle.value.trim(), value = tileUrl.value.trim();
+  if (!title) { tileTitle.focus(); return; }
+  let url; try { url = new URL(value.includes('://') ? value : 'https://' + value); } catch { tileUrl.focus(); return; }
+  if (!['http:','https:'].includes(url.protocol)) { tileUrl.focus(); return; }
+  const item = { title, url: url.href, initial: title.slice(0,1).toUpperCase(), image: draftImagePath || null, imagePath: draftImagePath || null };
+  if (editingIndex >= 0) links[editingIndex] = item; else links.push(item);
+  editMode = true; renderTiles(); window.chrome?.webview?.postMessage('quicklinks:save:' + JSON.stringify(links)); closeTileEditor();
+}
+function removeTile() {
+  if (editingIndex < 0) return;
+  links.splice(editingIndex, 1); renderTiles();
+  window.chrome?.webview?.postMessage('quicklinks:save:' + JSON.stringify(links)); closeTileEditor();
+}
+renderTiles();
+document.getElementById('hub-edit').addEventListener('click', () => { editMode = !editMode; renderTiles(); });
+document.getElementById('tile-form').addEventListener('submit', e => { e.preventDefault(); saveTiles(); });
+document.getElementById('tile-cancel').addEventListener('click', closeTileEditor);
+document.getElementById('tile-delete').addEventListener('click', removeTile);
+tileOverlay.addEventListener('click', e => { if (e.target === tileOverlay) closeTileEditor(); });
+document.getElementById('tile-image-pick').addEventListener('click', () => window.chrome?.webview?.postMessage('quicklinks:pick-image'));
+document.getElementById('tile-image-clear').addEventListener('click', () => { draftImagePath = ''; setImagePreview(''); });
+if (window.chrome?.webview) chrome.webview.addEventListener('message', e => {
+  const data = e.data || {};
+  if (data.type === 'quicklinks-image') { draftImagePath = data.path || ''; setImagePreview(data.dataUri || ''); }
+});
 document.getElementById('search-form').addEventListener('submit', e => {
   e.preventDefault();
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-// Touch swipe works across the page, not only inside a tiny edge strip.
-let workspaceSwipe = null, wheelX = 0, wheelReset = 0;
-document.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || e.target.closest('input,textarea,select,button')) return;
-  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
-  try { document.documentElement.setPointerCapture(e.pointerId); } catch {}
-}, true);
-document.addEventListener('pointerup', e => {
-  if (!workspaceSwipe || e.pointerId !== workspaceSwipe.id) return;
-  const dx = e.clientX - workspaceSwipe.x, dy = e.clientY - workspaceSwipe.y;
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.25)
-    window.chrome?.webview?.postMessage('workspace:open');
-  workspaceSwipe = null;
-}, true);
-document.addEventListener('pointercancel', () => workspaceSwipe = null, true);
+// Touch Events: horizontal gestures are claimed before WebView2 routes them to native panning.
+let touchStart = null, touchHandled = false, wheelX = 0, wheelReset = 0;
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1 || e.target.closest('input,textarea,select,button,.tile')) { touchStart = null; return; }
+  const p = e.touches[0]; touchStart = { x: p.clientX, y: p.clientY }; touchHandled = false;
+}, { capture: true, passive: true });
+document.addEventListener('touchmove', e => {
+  if (!touchStart || e.touches.length !== 1) return;
+  const p = e.touches[0], dx = p.clientX - touchStart.x, dy = p.clientY - touchStart.y;
+  if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy) * 1.18) { e.preventDefault(); touchHandled = true; }
+}, { capture: true, passive: false });
+document.addEventListener('touchend', e => {
+  if (!touchStart) return;
+  const p = e.changedTouches[0], dx = p.clientX - touchStart.x, dy = p.clientY - touchStart.y;
+  if (touchHandled && Math.abs(dx) > 62 && Math.abs(dx) > Math.abs(dy) * 1.18) window.chrome?.webview?.postMessage('workspace:open');
+  touchStart = null; touchHandled = false;
+}, { capture: true, passive: true });
+document.addEventListener('touchcancel', () => { touchStart = null; touchHandled = false; }, { capture: true, passive: true });
 document.addEventListener('wheel', e => {
-  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.15) return;
-  wheelX += e.deltaX; clearTimeout(wheelReset);
-  wheelReset = setTimeout(() => wheelX = 0, 180);
-  if (Math.abs(wheelX) > 95) { window.chrome?.webview?.postMessage('workspace:open'); wheelX = 0; }
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.08 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+  if (!delta) return;
+  wheelX += delta; clearTimeout(wheelReset); wheelReset = setTimeout(() => wheelX = 0, 180);
+  if (Math.abs(wheelX) > 58) { window.chrome?.webview?.postMessage('workspace:open'); wheelX = 0; }
 }, { passive: true });
-document.getElementById('edit-tiles').addEventListener('click', () => {
-  window.chrome?.webview?.postMessage('quicklinks:edit');
-});
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1465,7 +1763,9 @@ function flip(mutate) {
 }
 
 function remember() {
-  const urls = [...grid.children].map(t => t.dataset.url);
+  const urls = [...grid.querySelectorAll('.tile[data-url]')].map(t => t.dataset.url);
+  const ordered = urls.map(url => links.find(item => item.url === url)).filter(Boolean);
+  links.splice(0, links.length, ...ordered);
   try { localStorage.setItem('quicklinks', JSON.stringify(urls)); } catch (err) { }
   if (window.chrome && chrome.webview) chrome.webview.postMessage('quicklinks:' + JSON.stringify(urls));
 }
@@ -1498,7 +1798,7 @@ function remember() {
                 resolver.Scheme == Uri.UriSchemeHttps)
             {
                 options.AdditionalBrowserArguments =
-                    "--dns-over-https-mode=automatic --dns-over-https-templates=" + template;
+                    "--dns-over-https-mode=secure --dns-over-https-templates=" + template;
             }
         }
 
@@ -1508,6 +1808,7 @@ function remember() {
 
     private void SelectTab(BrowserTab tab)
     {
+        _downloadsPopup.Visible = false;
         if (_active is { IsWorkspace: false } previous && previous != tab)
             _lastNonWorkspaceTabId = previous.Id;
         if (!tab.IsWorkspace)
@@ -1522,7 +1823,9 @@ function remember() {
         }
         if (tab.IsWorkspace) tab.View.BringToFront();
         else tab.View.BringToFrontIfVisible();
-        if (_rightSidebar.Visible) { _rightSidebar.BringToFront(); }
+        if (_rightSidebar.Visible) _rightSidebar.BringToFront();
+        _toolRail.BringToFront();
+        if (_downloadsPopup.Visible) _downloadsPopup.BringToFront();
         SetAddress(tab.Url);
         UpdateNavigationButtons();
         UpdateSecurityBadge();
@@ -1541,6 +1844,11 @@ function remember() {
         tab.Button.OutlineColor = highlighted ? palette.Border : Color.Transparent;
         tab.Button.AccentColor = palette.Accent;
         tab.Button.GroupName = tab.Group;
+        var groupedTabs = string.IsNullOrWhiteSpace(tab.Group) || tab.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase)
+            ? Array.Empty<BrowserTab>()
+            : _tabs.Where(item => item.Group.Equals(tab.Group, StringComparison.OrdinalIgnoreCase)).ToArray();
+        tab.Button.GroupFirst = groupedTabs.Length > 1 && groupedTabs[0] == tab;
+        tab.Button.GroupLast = groupedTabs.Length > 1 && groupedTabs[^1] == tab;
         // The window erase colour stays the strip colour: a moving tab can never show a dark corner.
         tab.Button.BackColor = _tabStrip.BackColor;
         tab.Button.ForeColor = palette.Text;
@@ -1732,7 +2040,7 @@ function remember() {
     {
         if (_newTab.IsDisposed) return false;
         var moving = false;
-        var top = Math.Max(0, (_tabStrip.ClientSize.Height - _newTab.Height) / 2);
+        var top = TabTop - 1 + (TabHeight - _newTab.Height) / 2;
         var left = Approach(_newTab.Left, _addTargetLeft, ref moving);
         var y = Approach(_newTab.Top, top, ref moving);
         if (left != _newTab.Left || y != _newTab.Top) _newTab.Location = new Point(left, y);
@@ -1750,7 +2058,7 @@ function remember() {
     private void SnapAddButton()
     {
         if (_newTab.IsDisposed) return;
-        var top = Math.Max(0, (_tabStrip.ClientSize.Height - _newTab.Height) / 2);
+        var top = TabTop - 1 + (TabHeight - _newTab.Height) / 2;
         _newTab.Location = new Point(_addTargetLeft, top);
     }
 
@@ -1809,11 +2117,11 @@ function remember() {
     private void DragTabTo(BrowserTab tab)
     {
         var local = _tabStrip.PointToClient(Cursor.Position);
-        UpdateDragInsert(local.X);
+        var groupLeft = local.X - _dragAnchorOffset;
+        UpdateDragInsert(groupLeft + _draggedBlockWidth / 2);
         _tabDetached = !_tabStrip.ClientRectangle.Contains(local) &&
             (local.Y < -18 || local.Y > _tabStrip.ClientSize.Height + 18 || local.X < -32 || local.X > _tabStrip.ClientSize.Width + 32);
         UpdateTabTargets();
-        var groupLeft = local.X - _dragAnchorOffset;
         foreach (var member in _draggedTabs)
         {
             member.Button.Detached = _tabDetached;
@@ -2061,6 +2369,32 @@ function remember() {
         _address.BackColor = palette.Input;
         _address.ForeColor = palette.Text;
         _content.BackColor = palette.Page;
+        _toolRail.BackColor = palette.Chrome;
+        _rightSidebar.BackColor = palette.Surface;
+        _sidebarHeader.BackColor = palette.Chrome;
+        _sidebarContent.BackColor = palette.Surface;
+        _sidebarGrip.BackColor = palette.Border;
+        _sidebarHome.ForeColor = palette.Muted;
+        _assistantSidebarView.DefaultBackgroundColor = palette.Surface;
+        _downloadsSidebarView.DefaultBackgroundColor = palette.Surface;
+        foreach (var toolButton in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
+        {
+            toolButton.BackColor = palette.SurfaceAlt;
+            toolButton.ForeColor = palette.Text;
+            if (toolButton is GlassButton toolGlass)
+            {
+                toolGlass.FillTop = palette.SurfaceAlt;
+                toolGlass.FillBottom = palette.SurfaceAlt;
+                toolGlass.BorderColor = palette.Border;
+                toolGlass.HoverTint = palette.Text;
+                toolGlass.Invalidate();
+            }
+        }
+        if (_downloadsPopup.Visible)
+        {
+            _downloadsPopupFingerprint = string.Empty;
+            RefreshDownloadsPopup();
+        }
         _windowButtons.BackColor = palette.Chrome;
         _appMark.Image = IconAssets.GetLogo();
         _addressFrame.Padding = new Padding(6, 6, 8, 6);
@@ -2538,14 +2872,19 @@ function remember() {
             return;
         }
 
-        const string quickLinksPrefix = "quicklinks:";
-        if (message == "quicklinks:edit")
+        if (message == "quicklinks:pick-image")
         {
-            using var editor = new QuickLinksEditorForm(_settings.Theme);
-            if (editor.ShowDialog(this) == DialogResult.OK && tab.View.CoreWebView2 is { } startCore)
-                ShowStartPage(tab, startCore);
+            PickQuickLinkImage(core);
             return;
         }
+        const string quickLinksSavePrefix = "quicklinks:save:";
+        if (message.StartsWith(quickLinksSavePrefix, StringComparison.Ordinal))
+        {
+            SaveQuickLinks(message[quickLinksSavePrefix.Length..]);
+            ShowStartPage(tab, core);
+            return;
+        }
+        const string quickLinksPrefix = "quicklinks:";
         if (message.StartsWith(quickLinksPrefix, StringComparison.Ordinal))
         {
             SaveQuickLinks(message[quickLinksPrefix.Length..]);
@@ -2575,26 +2914,42 @@ function remember() {
     private void ShowSidebarHome()
     {
         _rightSidebar.Visible = true;
-        _rightSidebar.BringToFront();
-        _assistantSidebarView.Visible = false;
         _sidebarHome.Visible = true;
-        if (_active is not null) _active.View.BringToFrontIfVisible();
+        _assistantSidebarView.Visible = false;
+        _downloadsSidebarView.Visible = false;
+        if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
         _rightSidebar.BringToFront();
+        _toolRail.BringToFront();
+    }
+
+    private void ShowToolPanel(Control selected)
+    {
+        _downloadsPopup.Visible = false;
+        _rightSidebar.Visible = true;
+        _sidebarHome.Visible = false;
+        _assistantSidebarView.Visible = false;
+        _downloadsSidebarView.Visible = false;
+        if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
+        selected.Visible = true;
+        selected.BringToFront();
+        _sidebarHeader.BringToFront();
+        _sidebarGrip.BringToFront();
+        _rightSidebar.BringToFront();
+        _toolRail.BringToFront();
     }
 
     private void HideSidebar()
     {
         _rightSidebar.Visible = false;
         _assistantSidebarView.Visible = false;
-        if (_active is not null) _active.View.BringToFrontIfVisible();
+        _downloadsSidebarView.Visible = false;
+        if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
+        _toolRail.BringToFront();
     }
 
     private async Task ShowAssistantSidebarAsync()
     {
-        _rightSidebar.Visible = true;
-        _rightSidebar.BringToFront();
-        _sidebarHome.Visible = false;
-        _assistantSidebarView.Visible = true;
+        ShowToolPanel(_assistantSidebarView);
         if (_assistantSidebarReady) return;
         try
         {
@@ -2606,8 +2961,67 @@ function remember() {
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Не удалось открыть ChatGPT в боковой панели: " + ex.Message,
-                "Боковая панель", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _assistantSidebarView.Visible = false;
+            _sidebarHome.Visible = true;
+            MessageBox.Show(this, "Не удалось открыть ChatGPT: " + ex.Message,
+                "Инструменты", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void ShowPasswordsSidebar()
+    {
+        if (_passwordSidebar is null || !string.Equals(_passwordSidebarTheme, _settings.Theme, StringComparison.Ordinal))
+        {
+            if (_passwordSidebar is not null)
+            {
+                _sidebarContent.Controls.Remove(_passwordSidebar);
+                _passwordSidebar.Dispose();
+            }
+            _passwordSidebar = new PasswordManagerForm(_settings.Theme)
+            {
+                TopLevel = false,
+                FormBorderStyle = FormBorderStyle.None,
+                Dock = DockStyle.Fill,
+                TopMost = false
+            };
+            _passwordSidebarTheme = _settings.Theme;
+            _sidebarContent.Controls.Add(_passwordSidebar);
+        }
+
+        ShowToolPanel(_passwordSidebar);
+        _passwordSidebar.RefreshEmbedded();
+        if (!_passwordSidebar.Visible) _passwordSidebar.Show();
+        _passwordSidebar.BringToFront();
+        _sidebarHeader.BringToFront();
+        _sidebarGrip.BringToFront();
+    }
+
+    private async Task ShowDownloadsSidebarAsync()
+    {
+        ShowToolPanel(_downloadsSidebarView);
+        if (_downloadsSidebarReady) return;
+        try
+        {
+            await _downloadsSidebarView.EnsureCoreWebView2Async(await GetEnvironmentAsync(_settings));
+            var core = _downloadsSidebarView.CoreWebView2;
+            DownloadManager.Instance.Attach(core);
+            core.Settings.IsStatusBarEnabled = false;
+            core.WebMessageReceived += (_, e) =>
+            {
+                try { HandleDownloadsMessage(core, e.TryGetWebMessageAsString()); }
+                catch { }
+            };
+            var palette = ThemePalette.FromPalette(GlassTheme.Get(_settings.Theme),
+                GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light);
+            core.NavigateToString(DownloadsPage.Html(palette));
+            _downloadsSidebarReady = true;
+        }
+        catch (Exception ex)
+        {
+            _downloadsSidebarView.Visible = false;
+            _sidebarHome.Visible = true;
+            MessageBox.Show(this, "Не удалось открыть загрузки: " + ex.Message,
+                "Инструменты", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -2620,6 +3034,146 @@ function remember() {
             return;
         }
         _ = CreateTabAsync(null, true);
+    }
+
+    private void BuildDownloadsPopup()
+    {
+        _downloadsPopup.Size = new Size(360, 330);
+        _downloadsPopup.BorderStyle = BorderStyle.FixedSingle;
+        _downloadsPopup.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _downloadsPopupTitle.Dock = DockStyle.None;
+        _downloadsPopupTitle.SetBounds(12, 8, 294, 30);
+        _downloadsPopupClose.Size = new Size(28, 28);
+        _downloadsPopupClose.Location = new Point(318, 7);
+        _downloadsPopupClose.Click += (_, _) => _downloadsPopup.Visible = false;
+        _downloadsPopupList.Dock = DockStyle.None;
+        _downloadsPopupList.SetBounds(10, 48, 338, 218);
+        _downloadsPopupAll.Size = new Size(338, 34);
+        _downloadsPopupAll.Location = new Point(10, 284);
+        _downloadsPopupAll.Click += (_, _) => { _downloadsPopup.Visible = false; OpenDownloads(); };
+        _downloadsPopup.Controls.Add(_downloadsPopupList);
+        _downloadsPopup.Controls.Add(_downloadsPopupTitle);
+        _downloadsPopup.Controls.Add(_downloadsPopupClose);
+        _downloadsPopup.Controls.Add(_downloadsPopupAll);
+        _content.Controls.Add(_downloadsPopup);
+    }
+
+    private void ToggleDownloadsPopup()
+    {
+        if (_downloadsPopup.Visible)
+        {
+            _downloadsPopup.Visible = false;
+            _downloadsPopupTimer.Stop();
+            return;
+        }
+        _downloadsPopupFingerprint = string.Empty;
+        RefreshDownloadsPopup();
+        _downloadsPopup.Location = new Point(Math.Max(8, _content.ClientSize.Width - _downloadsPopup.Width - 14), 12);
+        _downloadsPopup.Visible = true;
+        _downloadsPopupTimer.Start();
+        _downloadsPopup.BringToFront();
+    }
+
+    private void RefreshDownloadsPopup()
+    {
+        var palette = GlassTheme.Get(_settings.Theme);
+        _downloadsPopup.BackColor = palette.Surface;
+        _downloadsPopupTitle.ForeColor = palette.Text;
+        if (_downloadsPopupClose is GlassButton close)
+        {
+            close.FillTop = palette.Surface;
+            close.FillBottom = palette.Surface;
+            close.BackColor = palette.Surface;
+            close.ForeColor = palette.Text;
+        }
+        if (_downloadsPopupAll is GlassButton all)
+        {
+            all.FillTop = palette.Accent;
+            all.FillBottom = palette.Accent;
+            all.BackColor = palette.Accent;
+            all.ForeColor = Color.White;
+        }
+
+        _downloadsPopupList.Controls.Clear();
+        var items = DownloadManager.Instance.Snapshot()
+            .OrderByDescending(item => item.StartedAt)
+            .Take(5)
+            .ToList();
+        var fingerprint = string.Join("|", items.Select(item => $"{item.Id}:{item.State}:{item.ReceivedBytes}:{item.TotalBytes}"));
+        if (fingerprint == _downloadsPopupFingerprint) return;
+        _downloadsPopupFingerprint = fingerprint;
+        if (items.Count == 0)
+        {
+            _downloadsPopupList.Controls.Add(new Label
+            {
+                Text = "Загрузок пока нет",
+                Width = 318,
+                Height = 54,
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = palette.Muted,
+                BackColor = Color.Transparent
+            });
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            var row = new Panel
+            {
+                Width = 318,
+                Height = 52,
+                BackColor = palette.SurfaceAlt,
+                Margin = new Padding(0, 0, 0, 6),
+                Padding = new Padding(8, 4, 4, 4)
+            };
+            var name = new Label
+            {
+                Text = item.FileName,
+                Location = new Point(4, 4),
+                Size = new Size(224, 20),
+                AutoEllipsis = true,
+                ForeColor = palette.Text,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI Semibold", 8.5f)
+            };
+            var statusText = item.State switch
+            {
+                DownloadManager.StateCompleted => "Завершено",
+                DownloadManager.StateInProgress => item.TotalBytes > 0
+                    ? $"{Math.Clamp(item.ReceivedBytes * 100d / item.TotalBytes, 0, 100):0}% · Загружается"
+                    : "Загружается",
+                DownloadManager.StateInterrupted => "Прервано",
+                DownloadManager.StateCancelled => "Отменено",
+                _ => item.State
+            };
+            var status = new Label
+            {
+                Text = statusText,
+                Location = new Point(4, 26),
+                Size = new Size(224, 18),
+                AutoEllipsis = true,
+                ForeColor = palette.Muted,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 8f)
+            };
+            var open = MakeButton(item.State == DownloadManager.StateCompleted ? "Открыть" : "Папка", "Открыть загрузку");
+            open.Size = new Size(72, 30);
+            open.Location = new Point(236, 10);
+            open.Font = new Font("Segoe UI", 8f);
+            open.Click += (_, _) =>
+            {
+                var error = item.State == DownloadManager.StateCompleted
+                    ? DownloadManager.Instance.OpenFile(item.Id)
+                    : DownloadManager.Instance.OpenFolder(item.Id);
+                if (error is not null)
+                    MessageBox.Show(this, error, "Загрузки", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                RefreshDownloadsPopup();
+            };
+            row.Controls.Add(name);
+            row.Controls.Add(status);
+            row.Controls.Add(open);
+            _downloadsPopupList.Controls.Add(row);
+        }
     }
 
     private void HandleDownloadsMessage(CoreWebView2 core, string message)
