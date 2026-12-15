@@ -5,6 +5,7 @@ using System.Net.Http;
 using Browser.Theming;
 using Browser.Security;
 using Browser.Updates;
+using Browser.History;
 using System.Runtime.InteropServices;
 
 namespace Browser;
@@ -16,11 +17,13 @@ internal sealed class SettingsForm : Form
 
     private const string AppearancePage = "appearance";
     private const string HomePage = "home";
+    private const string MemoryPage = "memory";
     private const string PrivacyPage = "privacy";
     private const string SecurityPage = "security";
     private const string UpdatesPage = "updates";
 
     private readonly BrowserSettings _settings;
+    private readonly HistoryStore? _historyStore;
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
     private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 194, Padding = new Padding(16, 20, 12, 16) };
@@ -31,6 +34,7 @@ internal sealed class SettingsForm : Form
     private readonly Label _version = new() { Dock = DockStyle.Bottom, Height = 44, TextAlign = ContentAlignment.BottomLeft, Font = new Font("Segoe UI", 8.5f) };
     private readonly Button _appearanceNav;
     private readonly Button _homeNav;
+    private readonly Button _memoryNav;
     private readonly Button _privacyNav;
     private readonly Button _securityNav;
     private readonly Button _updatesNav;
@@ -54,9 +58,10 @@ internal sealed class SettingsForm : Form
     private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
     private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
 
-    public SettingsForm(BrowserSettings settings, Action? themePreview = null)
+    public SettingsForm(BrowserSettings settings, Action? themePreview = null, HistoryStore? historyStore = null)
     {
         _settings = settings;
+        _historyStore = historyStore;
         _originalTheme = settings.Theme;
         _themePreview = themePreview;
 
@@ -71,6 +76,7 @@ internal sealed class SettingsForm : Form
 
         _appearanceNav = MakeNavButton("Внешний вид", "◐");
         _homeNav = MakeNavButton("Главная страница", "⌂");
+        _memoryNav = MakeNavButton("Память", "◷");
         _privacyNav = MakeNavButton("Конфиденциальность", "◇");
         _securityNav = MakeNavButton("Пароли и ключи", "⌘");
         _updatesNav = MakeNavButton("Обновления", "↻");
@@ -83,7 +89,7 @@ internal sealed class SettingsForm : Form
             BackColor = Color.Transparent,
             Padding = new Padding(0, 12, 0, 0)
         };
-        nav.Controls.AddRange(new Control[] { _appearanceNav, _homeNav, _privacyNav, _securityNav, _updatesNav });
+        nav.Controls.AddRange(new Control[] { _appearanceNav, _homeNav, _memoryNav, _privacyNav, _securityNav, _updatesNav });
         _sidebar.Controls.Add(nav);
         _sidebar.Controls.Add(_version);
         _sidebar.Controls.Add(_brand);
@@ -128,6 +134,7 @@ internal sealed class SettingsForm : Form
 
         _appearanceNav.Click += (_, _) => ShowPage(AppearancePage);
         _homeNav.Click += (_, _) => ShowPage(HomePage);
+        _memoryNav.Click += (_, _) => ShowPage(MemoryPage);
         _privacyNav.Click += (_, _) => ShowPage(PrivacyPage);
         _securityNav.Click += (_, _) => ShowPage(SecurityPage);
         _updatesNav.Click += (_, _) => ShowPage(UpdatesPage);
@@ -178,6 +185,7 @@ internal sealed class SettingsForm : Form
 
         SetNavState(_appearanceNav, page == AppearancePage);
         SetNavState(_homeNav, page == HomePage);
+        SetNavState(_memoryNav, page == MemoryPage);
         SetNavState(_privacyNav, page == PrivacyPage);
         SetNavState(_securityNav, page == SecurityPage);
         SetNavState(_updatesNav, page == UpdatesPage);
@@ -189,6 +197,9 @@ internal sealed class SettingsForm : Form
         {
             case HomePage:
                 BuildHomePage(root);
+                break;
+            case MemoryPage:
+                BuildMemoryPage(root);
                 break;
             case PrivacyPage:
                 BuildPrivacyPage(root);
@@ -272,6 +283,52 @@ internal sealed class SettingsForm : Form
             ForeColor = GlassTheme.Get(_settings.Theme).Muted
         };
         card.Controls.Add(note);
+    }
+
+    private void BuildMemoryPage(Control root)
+    {
+        AddHeader(root, "Память", "История посещений и поисковые запросы, сохранённые локально этим браузером.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 480);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+        AddCaption(card, "История браузера", "Показываются последние 200 записей. Запросы отмечены префиксом «Поиск:».", 24, 20);
+
+        var list = new ListView
+        {
+            View = View.Details, FullRowSelect = true, GridLines = false,
+            Location = new Point(24, 92), Size = new Size(620, 300),
+            BackColor = GlassTheme.Get(_settings.Theme).Input,
+            ForeColor = GlassTheme.Get(_settings.Theme).Text,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+        list.Columns.Add("Дата", 125);
+        list.Columns.Add("Название / запрос", 210);
+        list.Columns.Add("Адрес", 260);
+        void RefreshRows()
+        {
+            list.Items.Clear();
+            foreach (var entry in _historyStore?.Snapshot().Take(200) ?? Enumerable.Empty<HistoryEntry>())
+            {
+                var row = new ListViewItem(entry.VisitedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
+                row.SubItems.Add(entry.Title);
+                row.SubItems.Add(entry.Url);
+                list.Items.Add(row);
+            }
+        }
+        RefreshRows();
+        card.Controls.Add(list);
+
+        var clear = MakeActionButton("Очистить память", false);
+        clear.SetBounds(24, 410, 180, 38);
+        clear.Click += (_, _) =>
+        {
+            var confirm = MessageBox.Show(this, "Удалить всю историю посещений и поисковые запросы этого браузера?",
+                "Очистка памяти", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (confirm != DialogResult.Yes) return;
+            _historyStore?.Clear();
+            RefreshRows();
+        };
+        card.Controls.Add(clear);
     }
 
     private void BuildPrivacyPage(Control root)
