@@ -659,8 +659,8 @@ internal sealed class SettingsForm : Form
         _check.Enabled = enabled;
         _checkResult.Text = string.Empty;
         _dohState.Text = enabled
-            ? "DNS over HTTPS включён. Перезапустите браузер, чтобы применить настройку."
-            : "DNS over HTTPS выключен. Используется системный DNS.";
+            ? "DNS over HTTPS включён. После сохранения браузер перезапустится автоматически."
+            : "DNS over HTTPS выключен. После сохранения будет использоваться системный DNS.";
     }
 
     /// <summary>Sends a real DNS question to the chosen resolver and shows what came back.</summary>
@@ -668,29 +668,32 @@ internal sealed class SettingsForm : Form
     {
         _check.Enabled = false;
         _checkResult.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
-        _checkResult.Text = "Проверяю…";
+        _checkResult.Text = "Проверяю DNS-запрос…";
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, BuildCheckUrl());
-            request.Headers.TryAddWithoutValidation("Accept", "application/dns-json");
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, BuildCheckUrl());
+            request.Headers.TryAddWithoutValidation("Accept", "application/dns-message");
+            request.Content = new ByteArrayContent(BuildDnsProbePacket());
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/dns-message");
             using var response = await client.SendAsync(request);
-            var palette = GlassTheme.Get(_settings.Theme);
-            if (response.IsSuccessStatusCode)
-            {
-                _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
-                _checkResult.Text = $"Ответ получен ({(int)response.StatusCode}).";
-            }
-            else
-            {
-                _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-                _checkResult.Text = $"Сервер ответил {(int)response.StatusCode}.";
-            }
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"DNS-сервер ответил HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
+
+            var packet = await response.Content.ReadAsByteArrayAsync();
+            if (packet.Length < 12 || packet[0] != 0x50 || packet[1] != 0x42 || (packet[2] & 0x80) == 0)
+                throw new InvalidDataException("Сервер вернул некорректный DNS-пакет.");
+            var responseCode = packet[3] & 0x0F;
+            if (responseCode != 0)
+                throw new InvalidOperationException($"DNS-сервер вернул код ошибки {responseCode}.");
+
+            _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
+            _checkResult.Text = $"DNS работает. Получен корректный ответ ({(packet[6] << 8) | packet[7]} записей).";
         }
         catch (Exception ex)
         {
             _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-            _checkResult.Text = "Нет ответа: " + ex.Message;
+            _checkResult.Text = "Проверка DNS не пройдена: " + ex.Message;
         }
         finally
         {
@@ -698,18 +701,24 @@ internal sealed class SettingsForm : Form
         }
     }
 
+    private static byte[] BuildDnsProbePacket() =>
+    [
+        0x50, 0x42, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x07, (byte)'e', (byte)'x', (byte)'a', (byte)'m', (byte)'p', (byte)'l', (byte)'e',
+        0x03, (byte)'c', (byte)'o', (byte)'m', 0x00, 0x00, 0x01, 0x00, 0x01
+    ];
+
     private string BuildCheckUrl()
     {
         var provider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
-        const string question = "name=example.com&type=A";
-        return provider switch
+        var value = provider switch
         {
-            "Google" => "https://dns.google/resolve?" + question,
-            "Quad9" => "https://dns.quad9.net/dns-query?" + question,
-            "Свой сервер" => _customDohUrl.Text.Trim().Replace("{?dns}", string.Empty).TrimEnd('?') +
-                             (_customDohUrl.Text.Contains('?') ? "&" : "?") + question,
-            _ => "https://cloudflare-dns.com/dns-query?" + question,
+            "Google" => "https://dns.google/dns-query",
+            "Quad9" => "https://dns.quad9.net/dns-query",
+            "Свой сервер" => _customDohUrl.Text.Trim(),
+            _ => "https://cloudflare-dns.com/dns-query",
         };
+        return value.Replace("{?dns}", string.Empty).TrimEnd('?');
     }
 
     private void SaveSettings()
