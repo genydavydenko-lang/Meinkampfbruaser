@@ -3,6 +3,8 @@ using System.Drawing.Drawing2D;
 using System.ComponentModel;
 using System.Net.Http;
 using Browser.Theming;
+using Browser.Security;
+using Browser.Updates;
 using System.Runtime.InteropServices;
 
 namespace Browser;
@@ -15,6 +17,7 @@ internal sealed class SettingsForm : Form
     private const string AppearancePage = "appearance";
     private const string PrivacyPage = "privacy";
     private const string SecurityPage = "security";
+    private const string UpdatesPage = "updates";
 
     private readonly BrowserSettings _settings;
     private readonly string _originalTheme;
@@ -28,6 +31,9 @@ internal sealed class SettingsForm : Form
     private readonly Button _appearanceNav;
     private readonly Button _privacyNav;
     private readonly Button _securityNav;
+    private readonly Button _updatesNav;
+    private readonly TextBox _updateToken = new() { Width = 520, Height = 32, UseSystemPasswordChar = true, PlaceholderText = "github_pat_…" };
+    private readonly CheckBox _clearUpdateToken = new() { AutoSize = true, Text = "Удалить сохранённый токен GitHub" };
     private readonly ThemedComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly ThemedComboBox _searchEngine = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
     private readonly ToggleSwitch _dohToggle = new() { Size = new Size(48, 26) };
@@ -64,16 +70,17 @@ internal sealed class SettingsForm : Form
         _appearanceNav = MakeNavButton("Внешний вид", "◐");
         _privacyNav = MakeNavButton("Конфиденциальность", "◇");
         _securityNav = MakeNavButton("Пароли и ключи", "⌘");
+        _updatesNav = MakeNavButton("Обновления", "↻");
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 200,
+            Height = 250,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
             Padding = new Padding(0, 12, 0, 0)
         };
-        nav.Controls.AddRange(new Control[] { _appearanceNav, _privacyNav, _securityNav });
+        nav.Controls.AddRange(new Control[] { _appearanceNav, _privacyNav, _securityNav, _updatesNav });
         _sidebar.Controls.Add(nav);
         _sidebar.Controls.Add(_version);
         _sidebar.Controls.Add(_brand);
@@ -119,6 +126,7 @@ internal sealed class SettingsForm : Form
         _appearanceNav.Click += (_, _) => ShowPage(AppearancePage);
         _privacyNav.Click += (_, _) => ShowPage(PrivacyPage);
         _securityNav.Click += (_, _) => ShowPage(SecurityPage);
+        _updatesNav.Click += (_, _) => ShowPage(UpdatesPage);
         _save.Click += (_, _) => SaveSettings();
         _cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
@@ -167,6 +175,7 @@ internal sealed class SettingsForm : Form
         SetNavState(_appearanceNav, page == AppearancePage);
         SetNavState(_privacyNav, page == PrivacyPage);
         SetNavState(_securityNav, page == SecurityPage);
+        SetNavState(_updatesNav, page == UpdatesPage);
 
         var root = new Panel { Dock = DockStyle.Fill, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
         _pageHost.Controls.Add(root);
@@ -178,6 +187,9 @@ internal sealed class SettingsForm : Form
                 break;
             case SecurityPage:
                 BuildSecurityPage(root);
+                break;
+            case UpdatesPage:
+                BuildUpdatesPage(root);
                 break;
             default:
                 BuildAppearancePage(root);
@@ -245,7 +257,7 @@ internal sealed class SettingsForm : Form
         };
         var toggleHint = new Label
         {
-            Text = "Шифрует DNS-запросы, но не скрывает IP-адрес и не заменяет VPN.",
+            Text = "Проверка отправляет NS-запрос example.com выбранному резолверу, как TRR Confirmation в Firefox.",
             AutoSize = true,
             Location = new Point(24, 56),
             Font = new Font("Segoe UI", 8.8f),
@@ -280,44 +292,74 @@ internal sealed class SettingsForm : Form
         root.Controls.Add(note);
     }
 
-    /// <summary>A prepared place for the future password and key manager. It stores nothing yet.</summary>
     private void BuildSecurityPage(Control root)
     {
-        AddHeader(root, "Пароли и ключи", "Место для будущего менеджера паролей и ключей.");
-        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 220);
+        AddHeader(root, "Пароли и ключи", "Импортируйте сохранённые логины из других браузеров в защищённое хранилище.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 236);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
+        AddCaption(card, "Зашифрованное хранилище", "Данные защищаются DPAPI Windows и привязаны к текущей учётной записи.", 24, 24);
+        var open = MakeActionButton("Открыть хранилище паролей", true);
+        open.SetBounds(24, 112, 250, 42);
+        open.Click += (_, _) => { using var manager = new PasswordManagerForm(_settings.Theme); manager.ShowDialog(this); };
+        card.Controls.Add(open);
+        var note = new Label
+        {
+            Text = "Перенос выполняется через CSV-экспорт выбранного браузера. Пароли не сохраняются в открытом виде на диске.",
+            Location = new Point(24, 170), Size = new Size(560, 42), BackColor = Color.Transparent,
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted
+        };
+        card.Controls.Add(note);
+    }
 
-        var title = new Label
+    private void BuildUpdatesPage(Control root)
+    {
+        AddHeader(root, "Обновления", "Автоматическая проверка релизов PacketStauzer на GitHub.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 360);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+        AddCaption(card, "Доступ к GitHub", "Репозиторий проекта закрытый. Нужен Fine-grained token только с правом Contents: Read.", 24, 24);
+        _updateToken.SetBounds(24, 112, 520, 38);
+        StyleInput(_updateToken);
+        card.Controls.Add(_updateToken);
+        _clearUpdateToken.Location = new Point(24, 166);
+        _clearUpdateToken.ForeColor = GlassTheme.Get(_settings.Theme).Text;
+        _clearUpdateToken.BackColor = Color.Transparent;
+        card.Controls.Add(_clearUpdateToken);
+        var check = MakeActionButton("Проверить обновления", false);
+        check.SetBounds(24, 216, 210, 40);
+        check.Click += async (_, _) =>
         {
-            Text = "Раздел готовится",
-            AutoSize = true,
-            Location = new Point(24, 28),
-            Font = new Font("Segoe UI Semibold", 12f),
-            BackColor = Color.Transparent
+            if (!string.IsNullOrWhiteSpace(_updateToken.Text))
+            {
+                UpdateService.SaveToken(_settings, _updateToken.Text.Trim());
+                _settings.Save();
+                _updateToken.Clear();
+            }
+            if (_clearUpdateToken.Checked)
+            {
+                UpdateService.SaveToken(_settings, string.Empty);
+                _settings.Save();
+                _clearUpdateToken.Checked = false;
+            }
+            try
+            {
+                check.Enabled = false;
+                var result = await UpdateService.CheckAsync(_settings);
+                MessageBox.Show(this, result.Update is null ? result.Message ?? "Обновлений нет." : $"Доступна версия {result.Update.Version}. Установка появится в панели браузера.",
+                    "PacketStauzer Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Не удалось проверить обновления: " + ex.Message, "PacketStauzer Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { check.Enabled = true; }
         };
-        var body = new Label
+        card.Controls.Add(check);
+        var info = new Label
         {
-            Text = "Здесь появятся сохранённые пароли, ключи доступа и связанные с ними настройки.\r\n" +
-                   "Хранилище ещё не создано: раздел ничего не сохраняет и не подставляет.",
-            Location = new Point(24, 64),
-            Size = new Size(560, 74),
-            Font = new Font("Segoe UI", 9.5f),
-            BackColor = Color.Transparent
+            Text = "Создайте токен в GitHub → Settings → Developer settings → Fine-grained personal access tokens. Ограничьте доступ этим репозиторием и включите Contents: Read. Вставленный токен будет зашифрован Windows DPAPI. Не отправляйте его в чат и не добавляйте в Git.",
+            Location = new Point(24, 274), Size = new Size(590, 70), BackColor = Color.Transparent,
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted
         };
-        var badge = new Label
-        {
-            Text = "ПОЗЖЕ",
-            AutoSize = false,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Location = new Point(24, 150),
-            Size = new Size(92, 26),
-            Font = new Font("Segoe UI Semibold", 8f),
-            BackColor = Color.Transparent
-        };
-        card.Controls.Add(title);
-        card.Controls.Add(body);
-        card.Controls.Add(badge);
+        card.Controls.Add(info);
     }
 
     private void AddHeader(Control parent, string title, string subtitle)
@@ -544,7 +586,7 @@ internal sealed class SettingsForm : Form
         _brand.ForeColor = palette.Accent;
         _brand.BackColor = Color.Transparent;
 
-        foreach (var button in new[] { _appearanceNav, _privacyNav, _securityNav })
+        foreach (var button in new[] { _appearanceNav, _privacyNav, _securityNav, _updatesNav })
             SetNavState(button, button == (_page == AppearancePage ? _appearanceNav : _page == PrivacyPage ? _privacyNav : _securityNav));
 
         foreach (Control control in _pageHost.Controls)
@@ -659,38 +701,62 @@ internal sealed class SettingsForm : Form
         _check.Enabled = enabled;
         _checkResult.Text = string.Empty;
         _dohState.Text = enabled
-            ? "DNS over HTTPS включён. Перезапустите браузер, чтобы применить настройку."
-            : "DNS over HTTPS выключен. Используется системный DNS.";
+            ? "DoH настроен в automatic-режиме WebView2 с системным fallback, как TRR-first в Firefox."
+            : "DNS over HTTPS выключен. После сохранения будет использоваться системный DNS.";
     }
 
-    /// <summary>Sends a real DNS question to the chosen resolver and shows what came back.</summary>
+    /// <summary>Firefox TRR confirmation uses an NS lookup for example.com against the configured resolver.</summary>
     private async Task CheckConnectionAsync()
     {
         _check.Enabled = false;
         _checkResult.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
-        _checkResult.Text = "Проверяю…";
+        _checkResult.Text = "Проверяю DNS подтверждением NS…";
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, BuildCheckUrl());
-            request.Headers.TryAddWithoutValidation("Accept", "application/dns-json");
-            using var response = await client.SendAsync(request);
-            var palette = GlassTheme.Get(_settings.Theme);
-            if (response.IsSuccessStatusCode)
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            var packet = BuildDnsProbePacket();
+            var endpoint = BuildCheckUrl();
+            byte[] responsePacket;
+
+            // Firefox can use either GET or POST depending on network.trr.useGET.
+            // Try the RFC 8484 GET form first, then POST for resolvers that only accept POST.
+            try
             {
-                _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
-                _checkResult.Text = $"Ответ получен ({(int)response.StatusCode}).";
+                var encoded = Convert.ToBase64String(packet).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                var separator = endpoint.Contains('?') ? "&" : "?";
+                using var get = new HttpRequestMessage(HttpMethod.Get, endpoint + separator + "dns=" + encoded);
+                get.Headers.TryAddWithoutValidation("Accept", "application/dns-message");
+                using var getResponse = await client.SendAsync(get);
+                if (getResponse.IsSuccessStatusCode)
+                {
+                    var candidate = await getResponse.Content.ReadAsByteArrayAsync();
+                    if (IsValidConfirmationResponse(candidate)) responsePacket = candidate;
+                    else throw new InvalidDataException("GET вернул невалидный DNS-пакет.");
+                }
+                else throw new HttpRequestException($"GET: HTTP {(int)getResponse.StatusCode}.");
             }
-            else
+            catch
             {
-                _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-                _checkResult.Text = $"Сервер ответил {(int)response.StatusCode}.";
+                using var post = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                post.Headers.TryAddWithoutValidation("Accept", "application/dns-message");
+                post.Content = new ByteArrayContent(packet);
+                post.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/dns-message");
+                using var postResponse = await client.SendAsync(post);
+                if (!postResponse.IsSuccessStatusCode)
+                    throw new HttpRequestException($"GET и POST не прошли: HTTP {(int)postResponse.StatusCode} ({postResponse.ReasonPhrase}).");
+                responsePacket = await postResponse.Content.ReadAsByteArrayAsync();
+                if (!IsValidConfirmationResponse(responsePacket))
+                    throw new InvalidDataException("Сервер вернул некорректный ответ на NS-запрос example.com.");
             }
+
+            var answerCount = (responsePacket[6] << 8) | responsePacket[7];
+            _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
+            _checkResult.Text = $"Резолвер подтверждён: NS example.com, записей: {answerCount}.";
         }
         catch (Exception ex)
         {
             _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-            _checkResult.Text = "Нет ответа: " + ex.Message;
+            _checkResult.Text = "Подтверждение DoH не пройдено: " + ex.Message;
         }
         finally
         {
@@ -698,18 +764,34 @@ internal sealed class SettingsForm : Form
         }
     }
 
+    private static bool IsValidConfirmationResponse(byte[] packet)
+    {
+        if (packet.Length < 12 || packet[0] != 0x50 || packet[1] != 0x42 ||
+            (packet[2] & 0x80) == 0 || (packet[3] & 0x0F) != 0)
+            return false;
+        var questions = (packet[4] << 8) | packet[5];
+        var answers = (packet[6] << 8) | packet[7];
+        return questions == 1 && answers > 0;
+    }
+
+    private static byte[] BuildDnsProbePacket() =>
+    [
+        0x50, 0x42, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x07, (byte)'e', (byte)'x', (byte)'a', (byte)'m', (byte)'p', (byte)'l', (byte)'e',
+        0x03, (byte)'c', (byte)'o', (byte)'m', 0x00, 0x00, 0x02, 0x00, 0x01
+    ];
+
     private string BuildCheckUrl()
     {
         var provider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
-        const string question = "name=example.com&type=A";
-        return provider switch
+        var value = provider switch
         {
-            "Google" => "https://dns.google/resolve?" + question,
-            "Quad9" => "https://dns.quad9.net/dns-query?" + question,
-            "Свой сервер" => _customDohUrl.Text.Trim().Replace("{?dns}", string.Empty).TrimEnd('?') +
-                             (_customDohUrl.Text.Contains('?') ? "&" : "?") + question,
-            _ => "https://cloudflare-dns.com/dns-query?" + question,
+            "Google" => "https://dns.google/dns-query",
+            "Quad9" => "https://dns.quad9.net/dns-query",
+            "Свой сервер" => _customDohUrl.Text.Trim(),
+            _ => "https://cloudflare-dns.com/dns-query",
         };
+        return value.Replace("{?dns}", string.Empty).TrimEnd('?');
     }
 
     private void SaveSettings()
@@ -730,6 +812,9 @@ internal sealed class SettingsForm : Form
                 "Некорректный адрес DNS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
+
+        if (_clearUpdateToken.Checked) UpdateService.SaveToken(_settings, string.Empty);
+        else if (!string.IsNullOrWhiteSpace(_updateToken.Text)) UpdateService.SaveToken(_settings, _updateToken.Text.Trim());
 
         try
         {
