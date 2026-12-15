@@ -1997,7 +1997,7 @@ function remember() {
         var oldDohEnabled = _settings.DohEnabled;
         var oldDohProvider = _settings.DohProvider;
         var oldCustomDohUrl = _settings.CustomDohUrl;
-        using var dialog = new SettingsForm(_settings, ApplyTheme);
+        using var dialog = new SettingsForm(_settings, ApplyTheme, _historyStore);
         var result = dialog.ShowDialog(this);
         ApplyTheme();
 
