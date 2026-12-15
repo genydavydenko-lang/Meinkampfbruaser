@@ -194,7 +194,7 @@ public bool IsHighlighted { get; set; }
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 186, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 230, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
     private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 88, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
     private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
@@ -209,6 +209,15 @@ public bool IsHighlighted { get; set; }
     private readonly Button _updateInstall = MakeButton("Установить", "Скачать и установить обновление");
     private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
+    private readonly Button _sidebarToggle = MakeButton("☰", "Боковая панель");
+    private readonly Panel _leftSidebar = new() { Dock = DockStyle.Left, Width = 340, Visible = false, BackColor = Color.FromArgb(24, 27, 38), Padding = Padding.Empty };
+    private readonly Panel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(8, 5, 8, 5) };
+    private readonly FlowLayoutPanel _sidebarActions = new() { Dock = DockStyle.Fill, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent };
+    private readonly WebView2 _assistantSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
+    private readonly Panel _sidebarGrip = new() { Dock = DockStyle.Right, Width = 5, Cursor = Cursors.SizeWE, BackColor = Color.FromArgb(95, 105, 135) };
+    private bool _sidebarResizing;
+    private int _sidebarResizeX;
+    private bool _assistantSidebarReady;
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
     private readonly Button _reload = MakeButton("⟳", "Обновить");
@@ -373,7 +382,23 @@ public bool IsHighlighted { get; set; }
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
-        _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
+        _nav.Controls.AddRange(new Control[] { _sidebarToggle, _back, _forward, _home, _settingsButton });
+        _sidebarActions.Controls.AddRange(new Control[]
+        {
+            MakeSidebarButton("ChatGPT", async () => await ShowAssistantSidebarAsync()),
+            MakeSidebarButton("Ключи и пароли", () => { using var manager = new PasswordManagerForm(_settings.Theme); manager.ShowDialog(this); }),
+            MakeSidebarButton("Загрузки", OpenDownloads),
+            MakeSidebarButton("×", () => HideSidebar())
+        });
+        _sidebarHeader.Controls.Add(_sidebarActions);
+        _leftSidebar.Controls.Add(_assistantSidebarView);
+        _leftSidebar.Controls.Add(_sidebarGrip);
+        _leftSidebar.Controls.Add(_sidebarHeader);
+        _content.Controls.Add(_leftSidebar);
+        _sidebarGrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { _sidebarResizing = true; _sidebarResizeX = Cursor.Position.X; _sidebarGrip.Capture = true; } };
+        _sidebarGrip.MouseMove += (_, e) => { if (_sidebarResizing) { var dx = Cursor.Position.X - _sidebarResizeX; _sidebarResizeX = Cursor.Position.X; _leftSidebar.Width = Math.Clamp(_leftSidebar.Width + dx, 260, 560); } };
+        _sidebarGrip.MouseUp += (_, _) => { _sidebarResizing = false; _sidebarGrip.Capture = false; };
+        _sidebarToggle.Click += (_, _) => { if (_leftSidebar.Visible) HideSidebar(); else _ = ShowAssistantSidebarAsync(); };
         _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
 
         _reload.Size = new Size(26, 26);
@@ -397,7 +422,7 @@ public bool IsHighlighted { get; set; }
         _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
         _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
 
-        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _checkUpdates, _settingsButton })
+        foreach (var button in new[] { _sidebarToggle, _back, _forward, _reload, _home, _closeAll, _downloads, _checkUpdates, _settingsButton })
             GlassTheme.ApplyRoundedRegion(button, 12);
 
         _newTab.Click += async (_, _) => await CreateTabAsync();
@@ -1459,6 +1484,7 @@ function remember() {
         }
         if (tab.IsWorkspace) tab.View.BringToFront();
         else tab.View.BringToFrontIfVisible();
+        if (_leftSidebar.Visible) { _leftSidebar.BringToFront(); }
         SetAddress(tab.Url);
         UpdateNavigationButtons();
         UpdateSecurityBadge();
@@ -2007,6 +2033,7 @@ function remember() {
         _security.Invalidate();
         UpdateSecurityBadge();
 
+        ApplyButtonIcon(_sidebarToggle, "action-sidebar", "☰");
         ApplyButtonIcon(_back, "nav-back", "‹");
         ApplyButtonIcon(_forward, "nav-forward", "›");
         ApplyButtonIcon(_reload, "nav-reload", "⟳");
@@ -2483,6 +2510,47 @@ function remember() {
         var query = message[prefix.Length..].Trim();
         if (query.Length == 0) return;
         _ = RunSearchAsync(tab, core, query);
+    }
+
+    private static Button MakeSidebarButton(string text, Action action)
+    {
+        var button = new Button
+        {
+            Text = text, AutoSize = true, Height = 32, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.FromArgb(230, 232, 242), BackColor = Color.FromArgb(38, 42, 57),
+            Font = new Font("Segoe UI", 8.5f), Margin = new Padding(2, 1, 2, 1), Cursor = Cursors.Hand
+        };
+        button.FlatAppearance.BorderSize = 0;
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private void HideSidebar()
+    {
+        _leftSidebar.Visible = false;
+        _assistantSidebarView.Visible = false;
+        if (_active is not null) _active.View.BringToFrontIfVisible();
+    }
+
+    private async Task ShowAssistantSidebarAsync()
+    {
+        _leftSidebar.Visible = true;
+        _leftSidebar.BringToFront();
+        _assistantSidebarView.Visible = true;
+        if (_assistantSidebarReady) return;
+        try
+        {
+            await _assistantSidebarView.EnsureCoreWebView2Async(await GetEnvironmentAsync(_settings));
+            _assistantSidebarView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+            _assistantSidebarView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            _assistantSidebarView.CoreWebView2.Navigate("https://chatgpt.com/");
+            _assistantSidebarReady = true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось открыть ChatGPT в боковой панели: " + ex.Message,
+                "Боковая панель", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void OpenDownloads()
