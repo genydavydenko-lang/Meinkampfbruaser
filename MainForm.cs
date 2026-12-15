@@ -1696,17 +1696,31 @@ function remember() {
         tab.Button.TargetTop = TabTop;
         tab.Button.Cursor = Cursors.Hand;
 
-        // The new order is committed once, on release. Nothing changes order mid-drag.
+        // A grouped tab is a handle for the whole group: moving it moves the entire group block.
         var home = _tabs.IndexOf(tab);
         if (home >= 0 && _tabs.Count > 1)
         {
-            var insert = Math.Clamp(_dragInsert, 0, _tabs.Count - 1);
-            if (insert != home)
+            var groupName = tab.Group;
+            if (!string.IsNullOrWhiteSpace(groupName) && !groupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
             {
-                _tabs.RemoveAt(home);
-                _tabs.Insert(insert, tab);
+                var original = _tabs.ToList();
+                var members = original.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase)).ToList();
+                var requestedSlot = Math.Clamp(_dragInsert, 0, original.Count);
+                var insert = original.Take(requestedSlot).Count(item => !item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+                _tabs.RemoveAll(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+                _tabs.InsertRange(Math.Clamp(insert, 0, _tabs.Count), members);
+            }
+            else
+            {
+                var insert = Math.Clamp(_dragInsert, 0, _tabs.Count - 1);
+                if (insert != home)
+                {
+                    _tabs.RemoveAt(home);
+                    _tabs.Insert(Math.Clamp(insert > home ? insert - 1 : insert, 0, _tabs.Count), tab);
+                }
             }
         }
+        ReorderTabsByGroup();
 
         _draggingTab = false;
         _dragTab = null;
