@@ -27,7 +27,7 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 #canvas{position:relative;width:2400px;height:1600px;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
  .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:17px;background:var(--glass);backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;z-index:1;transition:left .045s linear,top .045s linear,border-color .12s,box-shadow .12s,transform .12s}
  .group-frame{position:absolute;border:2px solid color-mix(in srgb,var(--accent) 72%,transparent);border-radius:23px;background:color-mix(in srgb,var(--accent) 5%,transparent);pointer-events:none;z-index:0;transition:left .045s linear,top .045s linear,width .045s linear,height .045s linear}
- .group-frame .group-caption{position:absolute;left:15px;top:-10px;padding:2px 9px;border-radius:8px;background:var(--panel);color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .group-frame .group-caption{position:absolute;left:15px;top:-10px;padding:2px 9px;border-radius:8px;background:var(--panel);color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none}
 .tab-card:hover{border-color:color-mix(in srgb,var(--accent) 65%,var(--stroke))}.tab-card.selected{border:2px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent),0 14px 34px var(--shadow)}
 .tab-card.active-tab:after{content:"АКТИВНАЯ";position:absolute;right:11px;top:10px;font-size:9px;letter-spacing:.08em;color:var(--accent);font-weight:750;background:var(--panel);padding:4px 7px;border-radius:7px}
 .tab-card.dragging{z-index:20;cursor:grabbing;transform:scale(1.015);box-shadow:0 20px 46px var(--shadow);border-color:var(--accent)}
@@ -71,7 +71,7 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 <script>
 let tabs=__TABS__;
 const canvas=document.getElementById('canvas'),board=document.getElementById('board'),lasso=document.getElementById('lasso'),lassoPath=document.getElementById('lassoPath'),menu=document.getElementById('context');
-const selected=new Set();let drawing=null,drag=null,touch=null,menuTarget=null,inertiaFrame=0,navigationSwipe=null;
+const selected=new Set();let drawing=null,drag=null,touch=null,menuTarget=null,inertiaFrame=0,navigationSwipe=null,groupDrag=null;
 const byId=id=>tabs.find(t=>t.id===id);
 function post(message){if(window.chrome?.webview)chrome.webview.postMessage(message)}
 function safeText(value){return String(value??'')}
@@ -105,9 +105,36 @@ function renderGroupLabels(){
    const x=Math.min(...items.map(t=>t.x))-14,y=Math.min(...items.map(t=>t.y))-34;
    const right=Math.max(...items.map(t=>t.x+t.width))+14,bottom=Math.max(...items.map(t=>t.y+t.height))+14;
    const frame=document.createElement('div');frame.className='group-frame';frame.style.left=x+'px';frame.style.top=y+'px';frame.style.width=(right-x)+'px';frame.style.height=(bottom-y)+'px';
-   const caption=document.createElement('div');caption.className='group-caption';caption.textContent=name+' · '+items.length;frame.append(caption);layer.append(frame);
+   const caption=document.createElement('div');caption.className='group-caption';caption.textContent=name+' · '+items.length;caption.title='Перетащить всю группу';caption.addEventListener('pointerdown',e=>startGroupDrag(e,name));frame.append(caption);layer.append(frame);
   }
 }
+function startGroupDrag(e,name){
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ e.preventDefault();e.stopPropagation();
+ const members=tabs.filter(t=>(t.group||'Без группы').toLocaleLowerCase()===name.toLocaleLowerCase());
+ if(members.length<2)return;
+ groupDrag={pointerId:e.pointerId,x:e.clientX,y:e.clientY,items:members.map(t=>({id:t.id,x:t.x,y:t.y}))};
+ try{canvas.setPointerCapture(e.pointerId)}catch{}
+}
+document.addEventListener('pointermove',e=>{
+ if(!groupDrag||e.pointerId!==groupDrag.pointerId)return;
+ const dx=e.clientX-groupDrag.x,dy=e.clientY-groupDrag.y;
+ groupDrag.items.forEach(item=>{
+  const t=byId(item.id);if(!t)return;
+  t.x=Math.max(0,item.x+dx);t.y=Math.max(0,item.y+dy);
+  const card=canvas.querySelector('[data-id="'+item.id+'"]');
+  if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}
+ });
+ renderGroupLabels();
+},true);
+document.addEventListener('pointerup',e=>{
+ if(!groupDrag||e.pointerId!==groupDrag.pointerId)return;
+ groupDrag=null;saveLayout();
+},true);
+document.addEventListener('pointercancel',e=>{
+ if(groupDrag&&e.pointerId===groupDrag.pointerId)groupDrag=null;
+},true);
+
 function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 function startCard(e,tab,el){
  if(navigationSwipe)return;
