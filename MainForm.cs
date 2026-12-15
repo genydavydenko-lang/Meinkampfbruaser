@@ -1370,18 +1370,23 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-// Swipe right from the left screen edge to enter the tab workspace.
-// Works with touch and with a mouse drag; there is deliberately no navigation button.
+// Enter the tab workspace ("Первичный бульон") from either screen edge:
+// left-to-right from the left edge, or right-to-left from the right edge.
 let workspaceSwipe = null;
 document.addEventListener('pointerdown', e => {
-  if (e.clientX > 34 || e.target.closest('button,a,input,form,.tile')) return;
+  if (e.target.closest('button,a,input,form,.tile')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  const edge = e.clientX <= 34 ? 'left' : e.clientX >= innerWidth - 34 ? 'right' : null;
+  if (!edge) return;
+  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId, edge };
+  try { e.target.setPointerCapture(e.pointerId); } catch {}
+  e.preventDefault();
 }, true);
 document.addEventListener('pointerup', e => {
   if (!workspaceSwipe || e.pointerId !== workspaceSwipe.id) return;
   const dx = e.clientX - workspaceSwipe.x, dy = e.clientY - workspaceSwipe.y;
-  if (dx > 76 && Math.abs(dx) > Math.abs(dy) * 1.25)
+  const entered = workspaceSwipe.edge === 'left' ? dx > 76 : dx < -76;
+  if (entered && Math.abs(dx) > Math.abs(dy) * 1.25)
     window.chrome?.webview?.postMessage('workspace:open');
   workspaceSwipe = null;
 }, true);
