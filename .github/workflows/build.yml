@@ -60,12 +60,25 @@ jobs:
           "zip_name=$name" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Upload pull request build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: browser-win-x64-c3-2
+          path: |
+            ./artifacts/browser-win-x64.zip
+            ./artifacts/${{ steps.package.outputs.zip_name }}
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish latest download
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest-test
-          name: Latest test build ${{ steps.package.outputs.version }}
+          tag_name: ${{ github.event_name == 'pull_request' && format('c3-2-{0}', github.sha) || (github.event_name == 'workflow_dispatch' && 'c3-2-primary-broth' || 'latest-test') }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ github.event_name == 'pull_request' && 'C3.2 — История, пароли и обновления' || (github.event_name == 'workflow_dispatch' && 'C3.2 История, пароли и обновления' || format('Latest test build {0}', steps.package.outputs.version)) }}
           prerelease: true
           make_latest: false
           files: |
