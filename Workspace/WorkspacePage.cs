@@ -110,6 +110,7 @@ function renderGroupLabels(){
 }
 function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 function startCard(e,tab,el){
+ if(navigationSwipe)return;
  if(e.pointerType==='touch'){touch={x:e.clientX,y:e.clientY,time:Date.now(),id:tab.id};return}
  if(e.button!==0||e.target.closest('button'))return;
  e.preventDefault();if(!selected.has(tab.id)){selected.clear();selected.add(tab.id);canvas.querySelectorAll('.tab-card').forEach(card=>card.classList.toggle('selected',selected.has(card.dataset.id)))}
@@ -123,6 +124,7 @@ function endCard(e){if(!drag)return;const el=e.currentTarget;drag.items.forEach(
 function insidePolygon(p,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x))inside=!inside}return inside}
 function updateLasso(){lassoPath.setAttribute('d',drawing?.points.length?('M '+drawing.points.map(p=>p.x+','+p.y).join(' L ')+(drawing.closed?' Z':'')): '')}
 function startLasso(e){
+ if(navigationSwipe)return;
  if(e.pointerType==='touch'){touch={x:e.clientX,y:e.clientY,time:Date.now(),id:null};return}
  if(e.button!==0||e.target.closest('.tab-card'))return;
  e.preventDefault();const p=point(e);drawing={points:[p],closed:false,additive:e.ctrlKey};if(!drawing.additive)selected.clear();canvas.setPointerCapture(e.pointerId);updateLasso();renderSelection();
@@ -140,11 +142,12 @@ function endGesture(e){
 }
 // Edge swipe right-to-left returns to the start page; left-to-right switches to the previous tab.
 document.addEventListener('pointerdown',e=>{
- if(e.target.closest('button,input,.tab-card,#context'))return;
+ if(e.target.closest('button,input,#context'))return;
  if(e.pointerType==='mouse'&&e.button!==0)return;
  const edge=e.clientX>=innerWidth-30?'right':e.clientX<=30?'left':null;
  if(!edge)return;
  navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,edge};
+ try{e.target.setPointerCapture(e.pointerId)}catch{}
  e.preventDefault();
  e.stopPropagation();
 },true);
@@ -154,6 +157,8 @@ document.addEventListener('pointerup',e=>{
  if(Math.abs(dx)>76&&Math.abs(dx)>Math.abs(dy)*1.25){
   if(edge==='right'&&dx<0)post('workspace:home');
   else if(edge==='left'&&dx>0)post('workspace:previous');
+  else if(edge==='right'&&dx>0)post('workspace:previous');
+  else if(edge==='left'&&dx<0)post('workspace:home');
  }
  navigationSwipe=null;
  e.preventDefault();
