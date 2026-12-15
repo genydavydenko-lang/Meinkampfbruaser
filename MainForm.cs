@@ -621,7 +621,7 @@ public bool IsHighlighted { get; set; }
             core.NavigationStarting += (_, e) =>
             {
                 var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
-                if (!isInternalPage) tab.IsDownloads = false;
+                if (!isInternalPage) { tab.IsDownloads = false; tab.WorkspaceLoaded = false; }
                 tab.IsWorkspace = isInternalPage && tab.IsWorkspace;
                 tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace;
                 tab.Url = isInternalPage ? string.Empty : e.Uri;
@@ -702,10 +702,10 @@ public bool IsHighlighted { get; set; }
                     Id = item.Id,
                     Title = string.IsNullOrWhiteSpace(item.Title) ? "Новая вкладка" : item.Title,
                     Url = item.Url,
-                    X = layout?.X ?? 34 + (index % 4) * 224,
-                    Y = layout?.Y ?? 34 + (index / 4) * 174,
-                    Width = layout?.Width ?? 194,
-                    Height = layout?.Height ?? 142,
+                    X = layout?.X ?? 34 + (index % 4) * 276,
+                    Y = layout?.Y ?? 34 + (index / 4) * 244,
+                    Width = Math.Max(220, layout?.Width ?? 250),
+                    Height = Math.Max(190, layout?.Height ?? 220),
                     Group = layout?.Group ?? item.Group,
                     Active = item == _active
                 };
