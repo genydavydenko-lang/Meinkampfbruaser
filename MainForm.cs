@@ -1716,7 +1716,7 @@ function remember() {
                 if (insert != home)
                 {
                     _tabs.RemoveAt(home);
-                    _tabs.Insert(Math.Clamp(insert > home ? insert - 1 : insert, 0, _tabs.Count), tab);
+                    _tabs.Insert(insert, tab);
                 }
             }
         }
