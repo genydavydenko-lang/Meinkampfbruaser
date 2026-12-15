@@ -924,7 +924,7 @@ public bool IsHighlighted { get; set; }
         try
         {
             var urls = JsonSerializer.Deserialize<List<string>>(json);
-            if (urls is null || urls.Count == 0) return;
+            if (urls is null) return;
             var existing = LoadQuickLinks();
             var ordered = urls.Select(url => existing.FirstOrDefault(item =>
                     item.Url.Equals(url, StringComparison.OrdinalIgnoreCase)) ?? MakeQuickLink(url))
