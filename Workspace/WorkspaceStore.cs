@@ -55,7 +55,7 @@ internal sealed class WorkspaceStore
 
 internal sealed class WorkspaceState
 {
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } = 3;
     public List<WorkspaceTabLayout> Tabs { get; set; } = new();
 }
 

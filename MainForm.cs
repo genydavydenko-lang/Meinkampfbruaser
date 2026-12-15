@@ -680,9 +680,32 @@ public bool IsHighlighted { get; set; }
                 };
             }).ToList();
         core.NavigateToString(WorkspacePage.Build(theme, workspaceTabs));
+        _ = CaptureWorkspacePreviewsAsync(tab, core, workspaceTabs);
         UpdateTabLabel(tab);
         if (_active == tab) SetAddress(string.Empty);
         ScheduleSessionSave();
+    }
+
+    private async Task CaptureWorkspacePreviewsAsync(BrowserTab workspaceTab, CoreWebView2 workspaceCore, IReadOnlyList<WorkspaceTabView> workspaceTabs)
+    {
+        foreach (var item in workspaceTabs)
+        {
+            var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
+            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed) continue;
+            try
+            {
+                using var stream = new MemoryStream();
+                await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+                if (stream.Length == 0 || workspaceTab.View.IsDisposed || workspaceCore != workspaceTab.View.CoreWebView2) continue;
+                var preview = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+                var payload = JsonSerializer.Serialize(new { id = item.Id, preview });
+                await workspaceCore.ExecuteScriptAsync($"window.setPreview({payload}.id,{payload}.preview)");
+            }
+            catch
+            {
+                // A page may be navigating or protected from capture. Its card keeps the fallback preview.
+            }
+        }
     }
 
     private string BuildStartPageHtml()
@@ -2082,6 +2105,12 @@ function remember() {
                         CloseTab(target);
             }
             catch { }
+            return;
+        }
+        if (message == "workspace:close-all")
+        {
+            foreach (var target in _tabs.Where(item => item != tab && !item.IsWorkspace).ToArray())
+                CloseTab(target);
             return;
         }
         const string workspaceSavePrefix = "workspace:layout:";
