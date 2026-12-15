@@ -287,48 +287,102 @@ internal sealed class SettingsForm : Form
 
     private void BuildMemoryPage(Control root)
     {
-        AddHeader(root, "Память", "История посещений и поисковые запросы, сохранённые локально этим браузером.");
+        AddHeader(root, "Память", "Отдельный журнал поисковых запросов. История сайтов и пароли очищаются отдельно или общей командой.");
         var card = MakeCard(Math.Max(620, root.ClientSize.Width), 480);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
-        AddCaption(card, "История браузера", "Показываются все сохранённые записи. Запросы отмечены префиксом «Поиск:».", 24, 20);
+        AddCaption(card, "Поисковые запросы", "Здесь отображаются только фразы, которые вводились в поиск, а не посещённые сайты.", 24, 20);
 
         var list = new ListView
         {
             View = View.Details, FullRowSelect = true, GridLines = false,
-            Location = new Point(24, 92), Size = new Size(620, 300),
+            Location = new Point(24, 92), Size = new Size(Math.Max(560, card.Width - 48), 286),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = GlassTheme.Get(_settings.Theme).Input,
             ForeColor = GlassTheme.Get(_settings.Theme).Text,
             BorderStyle = BorderStyle.FixedSingle
         };
-        list.Columns.Add("Дата", 125);
-        list.Columns.Add("Название / запрос", 210);
-        list.Columns.Add("Адрес", 260);
+        list.Columns.Add("Дата и время", 150);
+        list.Columns.Add("Поисковый запрос", Math.Max(360, card.Width - 230));
         void RefreshRows()
         {
+            list.BeginUpdate();
             list.Items.Clear();
-            foreach (var entry in _historyStore?.Snapshot() ?? Array.Empty<HistoryEntry>())
+            foreach (var entry in SearchQueryStore.Snapshot())
             {
-                var row = new ListViewItem(entry.VisitedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
-                row.SubItems.Add(entry.Title);
-                row.SubItems.Add(entry.Url);
+                var row = new ListViewItem(entry.SearchedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
+                row.SubItems.Add(entry.Query);
                 list.Items.Add(row);
             }
+            list.EndUpdate();
         }
         RefreshRows();
         card.Controls.Add(list);
 
-        var clear = MakeActionButton("Очистить память", false);
-        clear.SetBounds(24, 410, 180, 38);
-        clear.Click += (_, _) =>
+        var clearQueries = MakeActionButton("Очистить запросы", false);
+        clearQueries.SetBounds(24, 402, 150, 38);
+        clearQueries.Click += (_, _) =>
         {
-            var confirm = MessageBox.Show(this, "Удалить всю историю посещений и поисковые запросы этого браузера?",
-                "Очистка памяти", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (confirm != DialogResult.Yes) return;
-            _historyStore?.Clear();
+            if (MessageBox.Show(this, "Удалить все сохранённые поисковые запросы? История сайтов и пароли останутся.",
+                "Очистка запросов", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            SearchQueryStore.Clear();
+            _historyStore?.ClearSearchEntries();
             RefreshRows();
         };
-        card.Controls.Add(clear);
+        card.Controls.Add(clearQueries);
+
+        var period = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(184, 402), Size = new Size(104, 38),
+            BackColor = GlassTheme.Get(_settings.Theme).Input,
+            ForeColor = GlassTheme.Get(_settings.Theme).Text,
+            Font = new Font("Segoe UI", 9.5f)
+        };
+        period.Items.AddRange(new object[] { "7 дней", "30 дней", "90 дней", "Всё" });
+        period.SelectedIndex = 1;
+        card.Controls.Add(period);
+
+        var clearPeriod = MakeActionButton("Очистить период", false);
+        clearPeriod.SetBounds(298, 402, 146, 38);
+        clearPeriod.Click += (_, _) =>
+        {
+            var selected = period.SelectedItem?.ToString() ?? "30 дней";
+            if (MessageBox.Show(this, $"Удалить поисковые запросы за период: {selected}?",
+                "Очистка за период", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (selected == "Всё")
+            {
+                SearchQueryStore.Clear();
+                _historyStore?.ClearSearchEntries();
+            }
+            else
+            {
+                var days = selected == "7 дней" ? 7 : selected == "90 дней" ? 90 : 30;
+                SearchQueryStore.ClearLastDays(days);
+                _historyStore?.ClearSearchEntries(days);
+            }
+            RefreshRows();
+        };
+        card.Controls.Add(clearPeriod);
+
+        var clearAll = MakeActionButton("Очистить всё", true);
+        clearAll.SetBounds(454, 402, 132, 38);
+        clearAll.Click += (_, _) =>
+        {
+            var answer = MessageBox.Show(this,
+                "Будут удалены история сайтов, поисковые запросы, сохранённые пароли и GitHub-токен обновлений. Это действие нельзя отменить.",
+                "Полная очистка данных", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (answer != DialogResult.Yes) return;
+            SearchQueryStore.Clear();
+            _historyStore?.Clear();
+            new PasswordVault().ClearAll();
+            UpdateService.SaveToken(_settings, string.Empty);
+            _settings.Save();
+            RefreshRows();
+            MessageBox.Show(this, "История, запросы, пароли и сохранённый токен очищены.",
+                "Очистка завершена", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        };
+        card.Controls.Add(clearAll);
     }
 
     private void BuildPrivacyPage(Control root)
@@ -677,8 +731,10 @@ internal sealed class SettingsForm : Form
         _brand.ForeColor = palette.Accent;
         _brand.BackColor = Color.Transparent;
 
-        foreach (var button in new[] { _appearanceNav, _privacyNav, _securityNav, _updatesNav })
-            SetNavState(button, button == (_page == AppearancePage ? _appearanceNav : _page == PrivacyPage ? _privacyNav : _securityNav));
+        foreach (var button in new[] { _appearanceNav, _homeNav, _memoryNav, _privacyNav, _securityNav, _updatesNav })
+            SetNavState(button, button == (_page == AppearancePage ? _appearanceNav :
+                _page == HomePage ? _homeNav : _page == MemoryPage ? _memoryNav :
+                _page == PrivacyPage ? _privacyNav : _page == SecurityPage ? _securityNav : _updatesNav));
 
         foreach (Control control in _pageHost.Controls)
             ApplyControlPalette(control, palette);

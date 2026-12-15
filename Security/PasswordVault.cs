@@ -104,6 +104,19 @@ internal sealed class PasswordVault
         }
     }
 
+    public void ClearAll()
+    {
+        lock (Gate)
+        {
+            if (File.Exists(VaultPath))
+            {
+                var encrypted = File.ReadAllBytes(VaultPath);
+                try { File.Delete(VaultPath); }
+                finally { Array.Clear(encrypted); }
+            }
+        }
+    }
+
     private static List<SavedPassword> LoadUnsafe()
     {
         try

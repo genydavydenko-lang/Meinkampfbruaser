@@ -140,31 +140,27 @@ function endGesture(e){
  if(touch){const dx=e.clientX-touch.x,dy=e.clientY-touch.y,id=touch.id;touch=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.25){if(dx<0)post('workspace:home');else post('workspace:previous')}else if(id){post('workspace:activate:'+id)}return}
  if(!drawing)return;drawing.closed=true;updateLasso();const poly=drawing.points;if(poly.length>=3){tabs.forEach(t=>{if(insidePolygon({x:t.x+t.width/2,y:t.y+t.height/2},poly))selected.add(t.id)});renderSelection()}drawing=null;setTimeout(()=>{lassoPath.setAttribute('d','')},140);updateToolbar()
 }
-// Edge swipe right-to-left returns to the start page; left-to-right switches to the previous tab.
+// Touch swipe from anywhere returns to the start page. Trackpad horizontal gestures are supported too.
 document.addEventListener('pointerdown',e=>{
- if(e.target.closest('button,input,#context'))return;
- if(e.pointerType==='mouse'&&e.button!==0)return;
- const edge=e.clientX>=innerWidth-30?'right':e.clientX<=30?'left':null;
- if(!edge)return;
- navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,edge};
- try{e.target.setPointerCapture(e.pointerId)}catch{}
- e.preventDefault();
- e.stopPropagation();
+ if(e.pointerType!=='touch'||e.target.closest('button,input,#context,.close'))return;
+ navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+ try{document.documentElement.setPointerCapture(e.pointerId)}catch{}
 },true);
 document.addEventListener('pointerup',e=>{
  if(!navigationSwipe||navigationSwipe.id!==e.pointerId)return;
- const dx=e.clientX-navigationSwipe.x,dy=e.clientY-navigationSwipe.y,edge=navigationSwipe.edge;
- if(Math.abs(dx)>76&&Math.abs(dx)>Math.abs(dy)*1.25){
-  if(edge==='right'&&dx<0)post('workspace:home');
-  else if(edge==='left'&&dx>0)post('workspace:previous');
-  else if(edge==='right'&&dx>0)post('workspace:previous');
-  else if(edge==='left'&&dx<0)post('workspace:home');
- }
+ const dx=e.clientX-navigationSwipe.x,dy=e.clientY-navigationSwipe.y;
+ if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.25)post('workspace:home');
  navigationSwipe=null;
- e.preventDefault();
- e.stopPropagation();
 },true);
 document.addEventListener('pointercancel',()=>navigationSwipe=null,true);
+let workspaceWheelX=0,workspaceWheelReset=0;
+document.addEventListener('wheel',e=>{
+ if(Math.abs(e.deltaX)<=Math.abs(e.deltaY)*1.15)return;
+ workspaceWheelX+=e.deltaX;clearTimeout(workspaceWheelReset);
+ workspaceWheelReset=setTimeout(()=>workspaceWheelX=0,180);
+ if(Math.abs(workspaceWheelX)>95){post('workspace:home');workspaceWheelX=0;}
+},{passive:true});
+
 canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{touch=null;drawing=null;lassoPath.setAttribute('d','')});
 function openMenu(x,y){menu.style.display='block';const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.min(x,innerWidth-w-10)+'px';menu.style.top=Math.min(y,innerHeight-h-10)+'px'}
 function closeMenu(){menu.style.display='none'}

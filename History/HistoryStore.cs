@@ -69,6 +69,17 @@ internal sealed class HistoryStore
         lock (Gate) SaveUnsafe(new List<HistoryEntry>());
     }
 
+    public void ClearSearchEntries(int? lastDays = null)
+    {
+        lock (Gate)
+        {
+            var entries = LoadUnsafe();
+            var cutoff = lastDays.HasValue ? DateTime.UtcNow.AddDays(-Math.Max(1, lastDays.Value)) : DateTime.MinValue;
+            entries.RemoveAll(item => item.Title.StartsWith("Поиск: ", StringComparison.OrdinalIgnoreCase) && item.VisitedAtUtc >= cutoff);
+            SaveUnsafe(entries);
+        }
+    }
+
     private static List<HistoryEntry> LoadUnsafe()
     {
         try

@@ -211,14 +211,15 @@ public bool IsHighlighted { get; set; }
     private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _sidebarToggle = MakeButton("☰", "Боковая панель");
-    private readonly Panel _leftSidebar = new() { Dock = DockStyle.Left, Width = 340, Visible = false, BackColor = Color.FromArgb(24, 27, 38), Padding = Padding.Empty };
-    private readonly Panel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(8, 5, 8, 5) };
-    private readonly FlowLayoutPanel _sidebarActions = new() { Dock = DockStyle.Fill, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent };
+    private readonly Panel _rightSidebar = new() { Dock = DockStyle.Right, Width = 360, Visible = false, BackColor = Color.FromArgb(24, 27, 38), Padding = Padding.Empty };
+    private readonly Panel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 68, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(8, 5, 8, 5) };
+    private readonly FlowLayoutPanel _sidebarActions = new() { Dock = DockStyle.Bottom, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, BackColor = Color.Transparent };
     private readonly WebView2 _assistantSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
-    private readonly Panel _sidebarGrip = new() { Dock = DockStyle.Right, Width = 5, Cursor = Cursors.SizeWE, BackColor = Color.FromArgb(95, 105, 135) };
+    private readonly Panel _sidebarGrip = new() { Dock = DockStyle.Left, Width = 5, Cursor = Cursors.SizeWE, BackColor = Color.FromArgb(95, 105, 135) };
     private bool _sidebarResizing;
     private int _sidebarResizeX;
     private bool _assistantSidebarReady;
+    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите раздел на панели инструментов", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
     private readonly Button _reload = MakeButton("⟳", "Обновить");
@@ -384,22 +385,25 @@ public bool IsHighlighted { get; set; }
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
         _nav.Controls.AddRange(new Control[] { _sidebarToggle, _back, _forward, _home, _settingsButton });
+        var sidebarTitle = new Label { Text = "Инструменты", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0), ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f) };
         _sidebarActions.Controls.AddRange(new Control[]
         {
             MakeSidebarButton("ChatGPT", async () => await ShowAssistantSidebarAsync()),
-            MakeSidebarButton("Ключи и пароли", () => { using var manager = new PasswordManagerForm(_settings.Theme); manager.ShowDialog(this); }),
+            MakeSidebarButton("Пароли", () => { using var manager = new PasswordManagerForm(_settings.Theme); manager.ShowDialog(this); }),
             MakeSidebarButton("Загрузки", OpenDownloads),
             MakeSidebarButton("×", () => HideSidebar())
         });
         _sidebarHeader.Controls.Add(_sidebarActions);
-        _leftSidebar.Controls.Add(_assistantSidebarView);
-        _leftSidebar.Controls.Add(_sidebarGrip);
-        _leftSidebar.Controls.Add(_sidebarHeader);
-        _content.Controls.Add(_leftSidebar);
+        _sidebarHeader.Controls.Add(sidebarTitle);
+        _rightSidebar.Controls.Add(_sidebarHome);
+        _rightSidebar.Controls.Add(_assistantSidebarView);
+        _rightSidebar.Controls.Add(_sidebarGrip);
+        _rightSidebar.Controls.Add(_sidebarHeader);
+        _content.Controls.Add(_rightSidebar);
         _sidebarGrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { _sidebarResizing = true; _sidebarResizeX = Cursor.Position.X; _sidebarGrip.Capture = true; } };
-        _sidebarGrip.MouseMove += (_, e) => { if (_sidebarResizing) { var dx = Cursor.Position.X - _sidebarResizeX; _sidebarResizeX = Cursor.Position.X; _leftSidebar.Width = Math.Clamp(_leftSidebar.Width + dx, 260, 560); } };
+        _sidebarGrip.MouseMove += (_, e) => { if (_sidebarResizing) { var dx = Cursor.Position.X - _sidebarResizeX; _sidebarResizeX = Cursor.Position.X; _rightSidebar.Width = Math.Clamp(_rightSidebar.Width - dx, 260, 560); } };
         _sidebarGrip.MouseUp += (_, _) => { _sidebarResizing = false; _sidebarGrip.Capture = false; };
-        _sidebarToggle.Click += (_, _) => { if (_leftSidebar.Visible) HideSidebar(); else _ = ShowAssistantSidebarAsync(); };
+        _sidebarToggle.Click += (_, _) => { if (_rightSidebar.Visible) HideSidebar(); else ShowSidebarHome(); };
         _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
 
         _reload.Size = new Size(26, 26);
@@ -996,6 +1000,7 @@ input::placeholder{color:var(--muted)}
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   <div class="tiles" id="tiles"></div>
+   <button id="edit-tiles" type="button" title="Настроить плитки быстрого доступа">✎　Редактировать плитки</button>
 </main>
 <script>
 const links = __QUICKLINKS__;
@@ -1370,27 +1375,30 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-// Enter the tab workspace ("Первичный бульон") from either screen edge:
-// left-to-right from the left edge, or right-to-left from the right edge.
-let workspaceSwipe = null;
+// Touch swipe works across the page, not only inside a tiny edge strip.
+let workspaceSwipe = null, wheelX = 0, wheelReset = 0;
 document.addEventListener('pointerdown', e => {
-  if (e.target.closest('button,a,input,form,.tile')) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) return;
-  const edge = e.clientX <= 34 ? 'left' : e.clientX >= innerWidth - 34 ? 'right' : null;
-  if (!edge) return;
-  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId, edge };
-  try { e.target.setPointerCapture(e.pointerId); } catch {}
-  e.preventDefault();
+  if (e.pointerType !== 'touch' || e.target.closest('input,textarea,select,button')) return;
+  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  try { document.documentElement.setPointerCapture(e.pointerId); } catch {}
 }, true);
 document.addEventListener('pointerup', e => {
   if (!workspaceSwipe || e.pointerId !== workspaceSwipe.id) return;
   const dx = e.clientX - workspaceSwipe.x, dy = e.clientY - workspaceSwipe.y;
-  const entered = workspaceSwipe.edge === 'left' ? dx > 76 : dx < -76;
-  if (entered && Math.abs(dx) > Math.abs(dy) * 1.25)
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.25)
     window.chrome?.webview?.postMessage('workspace:open');
   workspaceSwipe = null;
 }, true);
 document.addEventListener('pointercancel', () => workspaceSwipe = null, true);
+document.addEventListener('wheel', e => {
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.15) return;
+  wheelX += e.deltaX; clearTimeout(wheelReset);
+  wheelReset = setTimeout(() => wheelX = 0, 180);
+  if (Math.abs(wheelX) > 95) { window.chrome?.webview?.postMessage('workspace:open'); wheelX = 0; }
+}, { passive: true });
+document.getElementById('edit-tiles').addEventListener('click', () => {
+  window.chrome?.webview?.postMessage('quicklinks:edit');
+});
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1505,7 +1513,7 @@ function remember() {
         }
         if (tab.IsWorkspace) tab.View.BringToFront();
         else tab.View.BringToFrontIfVisible();
-        if (_leftSidebar.Visible) { _leftSidebar.BringToFront(); }
+        if (_rightSidebar.Visible) { _rightSidebar.BringToFront(); }
         SetAddress(tab.Url);
         UpdateNavigationButtons();
         UpdateSecurityBadge();
@@ -2522,6 +2530,13 @@ function remember() {
         }
 
         const string quickLinksPrefix = "quicklinks:";
+        if (message == "quicklinks:edit")
+        {
+            using var editor = new QuickLinksEditorForm(_settings.Theme);
+            if (editor.ShowDialog(this) == DialogResult.OK && tab.View.CoreWebView2 is { } startCore)
+                ShowStartPage(tab, startCore);
+            return;
+        }
         if (message.StartsWith(quickLinksPrefix, StringComparison.Ordinal))
         {
             SaveQuickLinks(message[quickLinksPrefix.Length..]);
@@ -2548,17 +2563,28 @@ function remember() {
         return button;
     }
 
+    private void ShowSidebarHome()
+    {
+        _rightSidebar.Visible = true;
+        _rightSidebar.BringToFront();
+        _assistantSidebarView.Visible = false;
+        _sidebarHome.Visible = true;
+        if (_active is not null) _active.View.BringToFrontIfVisible();
+        _rightSidebar.BringToFront();
+    }
+
     private void HideSidebar()
     {
-        _leftSidebar.Visible = false;
+        _rightSidebar.Visible = false;
         _assistantSidebarView.Visible = false;
         if (_active is not null) _active.View.BringToFrontIfVisible();
     }
 
     private async Task ShowAssistantSidebarAsync()
     {
-        _leftSidebar.Visible = true;
-        _leftSidebar.BringToFront();
+        _rightSidebar.Visible = true;
+        _rightSidebar.BringToFront();
+        _sidebarHome.Visible = false;
         _assistantSidebarView.Visible = true;
         if (_assistantSidebarReady) return;
         try
@@ -2640,6 +2666,7 @@ function remember() {
 
         if (_settings.SearchEngine != "LocalIndex")
         {
+            SearchQueryStore.Add(value);
             _historyStore.Add(SearchEngines.Yandex(value).AbsoluteUri, "Поиск: " + value);
             tab.IsStartPage = false;
             tab.IsDownloads = false;
@@ -2656,6 +2683,7 @@ function remember() {
     {
         var value = query.Trim();
         if (value.Length == 0) return;
+        SearchQueryStore.Add(value);
         _historyStore.Add(SearchBackend.SearchUri(value).AbsoluteUri, "Поиск: " + value);
 
         if (_active == tab) SetAddress(SearchBackend.SearchUri(value).AbsoluteUri);
