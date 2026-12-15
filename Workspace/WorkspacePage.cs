@@ -198,21 +198,6 @@ document.addEventListener('keydown',e=>{
  saveLayout();
  post('workspace:home');
 });
-// Vertical wheel up is kept as a secondary gesture on free board space.
-let wheelDistance=0,wheelReset=0,lastWheelNavigation=0;
-document.addEventListener('wheel',e=>{
- if(e.target.closest('button,input,#context,.close,.tab-card,.group-caption')||drag||groupDrag||drawing)return;
- if(Math.abs(e.deltaY)<3)return;
- wheelDistance+=e.deltaY;
- clearTimeout(wheelReset);
- wheelReset=setTimeout(()=>wheelDistance=0,150);
- if(wheelDistance<-64&&Date.now()-lastWheelNavigation>650){
-  saveLayout();
-  wheelDistance=0;lastWheelNavigation=Date.now();
-  if(e.cancelable)e.preventDefault();
-  post('workspace:home');
- }
-},{passive:false});
 
 canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{drawing=null;lassoPath.setAttribute('d','')});
 function openMenu(x,y){menu.style.display='block';const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.min(x,innerWidth-w-10)+'px';menu.style.top=Math.min(y,innerHeight-h-10)+'px'}
