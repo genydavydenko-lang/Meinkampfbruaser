@@ -1000,7 +1000,7 @@ input::placeholder{color:var(--muted)}
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   <div class="tiles" id="tiles"></div>
-   <button id="edit-tiles" type="button" title="Настроить плитки быстрого доступа">✎　Редактировать плитки</button>
+   <button id="edit-tiles" type="button" title="Настроить плитки быстрого доступа" style="margin:8px auto 0;padding:9px 14px;border:1px solid rgba(180,160,255,.35);border-radius:12px;background:rgba(38,42,57,.58);color:inherit;font:12px Segoe UI,sans-serif;cursor:pointer;backdrop-filter:blur(16px)">✎　Редактировать плитки</button>
 </main>
 <script>
 const links = __QUICKLINKS__;

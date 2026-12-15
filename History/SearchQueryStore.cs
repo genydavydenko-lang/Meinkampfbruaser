@@ -12,7 +12,28 @@ internal static class SearchQueryStore
 
     public static IReadOnlyList<SearchQueryEntry> Snapshot()
     {
-        lock (Gate) return LoadUnsafe().OrderByDescending(item => item.SearchedAtUtc).ToList();
+        // Migrate old search entries that were previously mixed into browsing history.
+        var legacy = new HistoryStore().Snapshot()
+            .Where(item => item.Title.StartsWith("Поиск: ", StringComparison.OrdinalIgnoreCase))
+            .Select(item => new SearchQueryEntry(item.Title["Поиск: ".Length..], item.VisitedAtUtc))
+            .ToList();
+
+        lock (Gate)
+        {
+            var entries = LoadUnsafe();
+            var changed = false;
+            foreach (var item in legacy)
+            {
+                if (entries.Any(existing =>
+                    existing.Query.Equals(item.Query, StringComparison.OrdinalIgnoreCase) &&
+                    Math.Abs((existing.SearchedAtUtc - item.SearchedAtUtc).TotalSeconds) < 3))
+                    continue;
+                entries.Add(item);
+                changed = true;
+            }
+            if (changed) SaveUnsafe(entries.TakeLast(10000).ToList());
+            return entries.OrderByDescending(item => item.SearchedAtUtc).ToList();
+        }
     }
 
     public static void Add(string query)
