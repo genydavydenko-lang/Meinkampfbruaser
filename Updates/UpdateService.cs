@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -96,13 +97,34 @@ internal static class UpdateService
         Directory.CreateDirectory(temp);
         var zip = Path.Combine(temp, "update.zip");
         await File.WriteAllBytesAsync(zip, bytes, cancellationToken);
+
+        // A download is not an update yet: the archive must carry the exact version we checked.
+        try
+        {
+            using var archive = ZipFile.OpenRead(zip);
+            var stamp = archive.Entries.FirstOrDefault(entry =>
+                entry.FullName.Replace('\\', '/').Equals("VERSION.txt", StringComparison.OrdinalIgnoreCase));
+            if (stamp is null) throw new InvalidDataException("В архиве обновления нет VERSION.txt.");
+            using var reader = new StreamReader(stamp.Open());
+            var stampText = await reader.ReadToEndAsync(cancellationToken);
+            var match = System.Text.RegularExpressions.Regex.Match(stampText, @"Version:\s*([^\s;]+)");
+            if (!match.Success || !Version.TryParse(match.Groups[1].Value.Trim(), out var packed) ||
+                !Version.TryParse(update.Version, out var wanted) || packed != wanted)
+                throw new InvalidDataException($"Версия в архиве обновления не совпадает с ожидаемой {update.Version}.");
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex)
+        {
+            throw new InvalidDataException("Не удалось проверить версию архива обновления: " + ex.Message, ex);
+        }
+
         var script = Path.Combine(AppContext.BaseDirectory, "Updater.ps1");
         if (!File.Exists(script)) throw new FileNotFoundException("Не найден модуль установки обновления.", script);
         var executable = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Browser.exe");
         var start = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -ProcessId {Environment.ProcessId} -InstallDir \"{AppContext.BaseDirectory}\" -ZipPath \"{zip}\" -Executable \"{executable}\"",
+            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -ProcessId {Environment.ProcessId} -InstallDir \"{AppContext.BaseDirectory}\" -ZipPath \"{zip}\" -Executable \"{executable}\" -ExpectedVersion \"{update.Version}\"",
             UseShellExecute = false,
             CreateNoWindow = true
         };

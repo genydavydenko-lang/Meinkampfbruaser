@@ -44,7 +44,7 @@ internal sealed class PasswordManagerForm : Form
         var palette = GlassTheme.Get(_theme);
         BackColor = palette.Surface;
         ForeColor = palette.Text;
-        Padding = new Padding(10);
+        Padding = new Padding(14, 12, 14, 14);
 
         var header = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = Color.Transparent };
         header.Controls.Add(new Label

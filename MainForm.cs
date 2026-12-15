@@ -68,6 +68,7 @@ public bool IsHighlighted { get; set; }
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool GroupLast { get; set; }
+        private bool _closeHover;
         /// <summary>A width the user dragged for this tab. Zero means the strip decides.</summary>
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -141,29 +142,6 @@ public bool IsHighlighted { get; set; }
                 g.DrawPath(pen, path);
             }
 
-            if (!string.IsNullOrWhiteSpace(GroupName) && !GroupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
-            {
-                var hash = GroupName.Aggregate(17, (value, character) => unchecked(value * 31 + character));
-                var groupColor = Color.FromArgb(235, 90 + Math.Abs(hash % 120), 90 + Math.Abs((hash / 7) % 120), 120 + Math.Abs((hash / 13) % 110));
-                using var wash = new SolidBrush(WithAlpha(Color.FromArgb(32, groupColor), alpha));
-                g.FillRectangle(wash, GroupFirst ? 8 : 4, 1, Math.Max(0, Width - (GroupFirst ? 8 : 4) - (GroupLast ? 8 : 4)), 4);
-                using var groupPen = new Pen(WithAlpha(groupColor, alpha), 2f);
-                g.DrawLine(groupPen, GroupFirst ? 10 : 4, 2, GroupLast ? Width - 10 : Width - 4, 2);
-                g.DrawLine(groupPen, GroupFirst ? 10 : 4, Height - 2, GroupLast ? Width - 10 : Width - 4, Height - 2);
-                if (GroupFirst)
-                {
-                    g.DrawLine(groupPen, 2, 10, 2, Height - 10);
-                    g.DrawLine(groupPen, 2, 10, 10, 2);
-                    g.DrawLine(groupPen, 2, Height - 10, 10, Height - 2);
-                }
-                if (GroupLast)
-                {
-                    g.DrawLine(groupPen, Width - 2, 10, Width - 2, Height - 10);
-                    g.DrawLine(groupPen, Width - 10, 2, Width - 2, 10);
-                    g.DrawLine(groupPen, Width - 10, Height - 2, Width - 2, Height - 10);
-                }
-            }
-
             if (Width < 14 || alpha < 20) return;
 
             var textLeft = 10;
@@ -177,24 +155,38 @@ public bool IsHighlighted { get; set; }
             TextRenderer.DrawText(g, Text, Font, textBounds, Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
-            if (!string.IsNullOrWhiteSpace(GroupName) && !GroupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
-            {
-                var hash = GroupName.Aggregate(17, (value, character) => unchecked(value * 31 + character));
-                var groupColor = Color.FromArgb(235, 90 + Math.Abs(hash % 120), 90 + Math.Abs((hash / 7) % 120), 120 + Math.Abs((hash / 13) % 110));
-                using var groupBrush = new SolidBrush(WithAlpha(groupColor, alpha));
-                g.FillEllipse(groupBrush, new RectangleF(6, Height - 8, 5, 5));
-            }
             if (ShowCloseIcon)
             {
+                if (_closeHover)
+                {
+                    using var hoverPath = AddressField.Rounded(new RectangleF(Width - 28, (Height - 24) / 2f, 24, 24), 7f);
+                    using var hoverFill = new SolidBrush(WithAlpha(Color.FromArgb(60, ForeColor), alpha));
+                    g.FillPath(hoverFill, hoverPath);
+                }
                 if (CloseIcon is not null)
                     g.DrawImage(CloseIcon, new Rectangle(Width - 24, (Height - 16) / 2, 16, 16));
                 else
                 {
-                    using var closePen = new Pen(WithAlpha(ForeColor, alpha), 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                    g.DrawLine(closePen, Width - 21, 10, Width - 11, 20);
-                    g.DrawLine(closePen, Width - 11, 10, Width - 21, 20);
+                    var cx = Width - 16f;
+                    var cy = Height / 2f;
+                    using var closePen = new Pen(WithAlpha(ForeColor, alpha), 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    g.DrawLine(closePen, cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f);
+                    g.DrawLine(closePen, cx + 4.5f, cy - 4.5f, cx - 4.5f, cy + 4.5f);
                 }
             }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            var over = ShowCloseIcon && e.X >= Width - 28;
+            if (over != _closeHover) { _closeHover = over; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_closeHover) { _closeHover = false; Invalidate(); }
+            base.OnMouseLeave(e);
         }
 
         private static Color WithAlpha(Color color, int alpha) =>
@@ -215,6 +207,7 @@ public bool IsHighlighted { get; set; }
         public bool WorkspaceLoaded { get; set; }
         public string Group { get; set; } = "Без группы";
         public string? WorkspacePreview { get; set; }
+        public string? FaviconDataUrl { get; set; }
         /// <summary>What the engine says about the connection of the page in this tab.</summary>
         public ConnectionSecurity Security { get; set; } = ConnectionSecurity.Internal;
         public string SecurityNote { get; set; } = string.Empty;
@@ -248,8 +241,7 @@ public bool IsHighlighted { get; set; }
     private readonly Button _updateInstall = MakeButton("Установить", "Скачать и установить обновление");
     private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
-    private readonly Button _sidebarToggle = MakeButton("☰", "Инструменты");
-    private readonly GlassCard _toolRail = new() { Dock = DockStyle.Left, Width = 48, Radius = 18, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(2) };
+    private readonly GlassCard _toolRail = new() { Dock = DockStyle.Right, Width = 48, Radius = 18, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(2) };
     private readonly FlowLayoutPanel _toolRailButtons = new() { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent };
     private readonly Button _toolChatButton = MakeButton("✦", "ChatGPT");
     private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
@@ -270,7 +262,7 @@ public bool IsHighlighted { get; set; }
     private bool _downloadsSidebarReady;
     private PasswordManagerForm? _passwordSidebar;
     private string? _passwordSidebarTheme;
-    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите инструмент слева", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
+    private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите инструмент справа", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
     private readonly GlassCard _downloadsPopup = new() { Size = new Size(360, 330), Visible = false, Radius = 20, FillTop = Color.FromArgb(49, 47, 65), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(12) };
     private readonly FlowLayoutPanel _downloadsPopupList = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.Transparent };
     private readonly Label _downloadsPopupTitle = new() { Text = "Последние загрузки", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10f) };
@@ -341,6 +333,10 @@ public bool IsHighlighted { get; set; }
     private bool _changingAddress;
     private bool _adaptiveChromeUpdating;
     private Color? _lastAdaptiveChromeColor;
+    private readonly System.Windows.Forms.Timer _adaptiveAnimTimer = new() { Interval = 15 };
+    private Color _adaptiveFrom;
+    private Color _adaptiveTo;
+    private float _adaptiveProgress = 1f;
     private const int WmNcHitTest = 0x84;
     private const int WmNcCalcSize = 0x83;
     private const int WmNcPaint = 0x85;
@@ -391,6 +387,7 @@ public bool IsHighlighted { get; set; }
         _downloadsPopupTimer.Tick += (_, _) => { if (_downloadsPopup.Visible) RefreshDownloadsPopup(); };
         _sidebarSlideTimer.Tick += (_, _) => AnimateToolSidebar();
         _pageChromeTimer.Tick += async (_, _) => await UpdatePageChromeAsync();
+        _adaptiveAnimTimer.Tick += (_, _) => StepAdaptiveAnimation();
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -405,6 +402,7 @@ public bool IsHighlighted { get; set; }
             _downloadsPopupTimer.Stop();
             _sidebarSlideTimer.Stop();
             _pageChromeTimer.Stop();
+            _adaptiveAnimTimer.Stop();
             foreach (var tab in _tabs) tab.View.Dispose();
             DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
@@ -450,12 +448,13 @@ public bool IsHighlighted { get; set; }
         _tabStrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _tabStrip.DoubleClick += (_, _) => ToggleMaximize();
         _tabStrip.Resize += (_, _) => ScheduleTabLayout();
-        // Group outlines are painted by each tab itself, above its own surface.
+        // Group outlines are painted by the strip itself around a whole group, never per tab.
+        _tabStrip.Paint += (_, e) => DrawTabGroupFrames(e.Graphics);
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
-        _nav.Width = 230;
-        _nav.Controls.AddRange(new Control[] { _sidebarToggle, _back, _forward, _home, _settingsButton });
+        _nav.Width = 186;
+        _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
 
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
         {
@@ -523,7 +522,6 @@ public bool IsHighlighted { get; set; }
         _toolChatButton.Click += async (_, _) => await ShowAssistantSidebarAsync();
         _toolPasswordsButton.Click += (_, _) => ShowPasswordsSidebar();
         _toolDownloadsButton.Click += async (_, _) => await ShowDownloadsSidebarAsync();
-        _sidebarToggle.Click += (_, _) => { if (_rightSidebar.Visible) HideSidebar(); else ShowSidebarHome(); };
         _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
         BuildDownloadsPopup();
 
@@ -548,7 +546,7 @@ public bool IsHighlighted { get; set; }
         _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
         _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
 
-        foreach (var button in new[] { _sidebarToggle, _back, _forward, _reload, _home, _closeAll, _downloads, _checkUpdates, _settingsButton })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _checkUpdates, _settingsButton })
             GlassTheme.ApplyRoundedRegion(button, 12);
 
         _newTab.Click += async (_, _) => await CreateTabAsync();
@@ -834,7 +832,7 @@ public bool IsHighlighted { get; set; }
             core.NavigationStarting += (_, e) =>
             {
                 var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
-                if (!isInternalPage) { tab.IsDownloads = false; tab.IsHistory = false; tab.WorkspaceLoaded = false; tab.WorkspacePreview = null; }
+                if (!isInternalPage) { tab.IsDownloads = false; tab.IsHistory = false; tab.WorkspaceLoaded = false; tab.WorkspacePreview = null; tab.FaviconDataUrl = null; }
                 tab.IsWorkspace = isInternalPage && tab.IsWorkspace;
                 tab.IsHistory = isInternalPage && tab.IsHistory;
                 tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory;
@@ -858,11 +856,17 @@ public bool IsHighlighted { get; set; }
                 {
                     using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
                     if (stream is null || tab.Button.IsDisposed) return;
-                    using var source = new Bitmap(stream);
+                    using var buffer = new MemoryStream();
+                    await stream.CopyToAsync(buffer);
+                    if (buffer.Length == 0 || buffer.Length > 512 * 1024) return;
+                    var bytes = buffer.ToArray();
+                    using var imageStream = new MemoryStream(bytes);
+                    using var source = new Bitmap(imageStream);
                     var image = new Bitmap(source, new Size(16, 16));
                     var old = tab.Button.Image;
                     tab.Button.Image = image;
                     old?.Dispose();
+                    tab.FaviconDataUrl = "data:image/png;base64," + Convert.ToBase64String(bytes);
                     UpdateTabLabel(tab);
                 }
                 catch { }
@@ -945,6 +949,7 @@ public bool IsHighlighted { get; set; }
                     Height = Math.Max(190, layout?.Height ?? 220),
                     Group = layout?.Group ?? item.Group,
                     Preview = item.WorkspacePreview,
+                    Icon = item.FaviconDataUrl,
                     Active = item == _active
                 };
             }).ToList();
@@ -968,14 +973,15 @@ public bool IsHighlighted { get; set; }
         var captures = workspaceTabs.Select(async item =>
         {
             var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
-            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed || !string.IsNullOrEmpty(sourceTab.WorkspacePreview)) return;
+            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed) return;
+            // Refresh on every return to the workspace: one bounded attempt per source tab, no loops.
             await limit.WaitAsync();
             try
             {
                 using var stream = new MemoryStream();
-                for (var attempt = 0; attempt < 3 && stream.Length == 0; attempt++)
+                for (var attempt = 0; attempt < 2 && stream.Length == 0; attempt++)
                 {
-                    if (attempt > 0) await Task.Delay(260);
+                    if (attempt > 0) await Task.Delay(200);
                     stream.SetLength(0);
                     await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
                 }
@@ -1269,8 +1275,9 @@ input::placeholder{color:var(--muted)}
 main{animation:hub-enter .18s cubic-bezier(.16,1,.3,1) both}
 #hub-edit{animation:hub-enter .18s cubic-bezier(.16,1,.3,1) both}
 @keyframes hub-enter{from{opacity:.66;transform:translateX(-16px)}to{opacity:1;transform:translateX(0)}}
-.tile-edit{position:absolute;right:6px;top:6px;width:25px;height:25px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid var(--stroke);border-radius:8px;background:var(--glass2);color:var(--text);cursor:pointer;font:14px Segoe UI;z-index:2}
-.tile-delete{position:absolute;left:6px;bottom:6px;width:25px;height:25px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,#ff7f8b 45%,var(--stroke));border-radius:8px;background:var(--glass2);color:#ff8792;cursor:pointer;font:16px Segoe UI;z-index:2}
+.tile-edit{position:absolute;right:7px;top:7px;width:27px;height:27px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid var(--stroke);border-radius:9px;background:var(--glass2);color:var(--text);cursor:pointer;font:14px Segoe UI;z-index:3;transition:background .15s,border-color .15s}
+.tile-delete{position:absolute;left:7px;top:7px;width:27px;height:27px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,#ff7f8b 45%,var(--stroke));border-radius:9px;background:var(--glass2);color:#ff8792;cursor:pointer;font:16px Segoe UI;z-index:3;transition:background .15s,border-color .15s}
+.tile-edit:hover{border-color:var(--accent);background:var(--glass)}.tile-delete:hover{border-color:#ff8792;background:color-mix(in srgb,#ff7f8b 18%,var(--glass2))}
 body.edit-mode .tile-edit,body.edit-mode .tile-delete{display:flex}
 body.edit-mode .tile{border-color:color-mix(in srgb,var(--accent) 60%,var(--stroke));cursor:pointer}
 .tile-add{width:96px;height:96px;border:1px dashed color-mix(in srgb,var(--accent) 65%,var(--stroke));border-radius:22px;background:color-mix(in srgb,var(--accent) 9%,var(--glass));color:var(--accent);font:32px Segoe UI;cursor:pointer;display:grid;place-items:center;transition:.2s}
@@ -1787,21 +1794,14 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-// Roll the wheel down on an empty part of the home page to open the workspace.
-let wheelDistance=0,wheelReset=0,lastWheelNavigation=0;
-document.addEventListener('wheel',e=>{
-  if(e.target.closest('input,textarea,select,button,.tile,.tile-overlay'))return;
-  if(Math.abs(e.deltaY)<3)return;
-  wheelDistance+=e.deltaY;
-  clearTimeout(wheelReset);
-  wheelReset=setTimeout(()=>wheelDistance=0,150);
-  if(wheelDistance>64&&Date.now()-lastWheelNavigation>650){
-    wheelDistance=0;
-    lastWheelNavigation=Date.now();
-    if(e.cancelable)e.preventDefault();
-    window.chrome?.webview?.postMessage('workspace:open');
-  }
-},{passive:false});
+// ArrowRight opens the workspace. Typing fields and open dialogs keep their own keys.
+document.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowRight'||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  if(document.getElementById('tile-overlay')?.hidden===false)return;
+  if(e.target.closest('input,textarea,select,button,[contenteditable="true"],.tile'))return;
+  e.preventDefault();
+  window.chrome?.webview?.postMessage('workspace:open');
+});
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1946,15 +1946,11 @@ function remember() {
         tab.Button.OutlineColor = highlighted ? (adaptive is { } outline ? GlassButton.Blend(outline, adaptiveText, .22f) : palette.Border) : Color.Transparent;
         tab.Button.AccentColor = palette.Accent;
         tab.Button.GroupName = tab.Group;
-        var groupedTabs = string.IsNullOrWhiteSpace(tab.Group) || tab.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase)
-            ? Array.Empty<BrowserTab>()
-            : _tabs.Where(item => item.Group.Equals(tab.Group, StringComparison.OrdinalIgnoreCase)).ToArray();
-        tab.Button.GroupFirst = groupedTabs.Length > 1 && groupedTabs[0] == tab;
-        tab.Button.GroupLast = groupedTabs.Length > 1 && groupedTabs[^1] == tab;
         // The window erase colour stays the strip colour: a moving tab can never show a dark corner.
         tab.Button.BackColor = _tabStrip.BackColor;
         tab.Button.ForeColor = palette.Text;
         tab.Button.Invalidate();
+        _tabStrip.Invalidate();
         UpdateTabLabel(tab);
     }
 
@@ -2078,6 +2074,7 @@ function remember() {
         if (showGap) x += gapWidth + TabGap;
 
         _addTargetLeft = Math.Clamp(x - TabGap + 2, TabStripInset, Math.Max(TabStripInset, _tabStrip.ClientSize.Width - addSlot));
+        _tabStrip.Invalidate();
     }
 
     /// <summary>One eased step of every tab toward its slot. Runs only while something moves.</summary>
@@ -2149,7 +2146,7 @@ function remember() {
     {
         if (_newTab.IsDisposed) return false;
         var moving = false;
-        var top = TabTop - 1 + (TabHeight - _newTab.Height) / 2;
+        var top = TabTop + (TabHeight - _newTab.Height) / 2;
         var left = Approach(_newTab.Left, _addTargetLeft, ref moving);
         var y = Approach(_newTab.Top, top, ref moving);
         if (left != _newTab.Left || y != _newTab.Top) _newTab.Location = new Point(left, y);
@@ -2167,7 +2164,7 @@ function remember() {
     private void SnapAddButton()
     {
         if (_newTab.IsDisposed) return;
-        var top = TabTop - 1 + (TabHeight - _newTab.Height) / 2;
+        var top = TabTop + (TabHeight - _newTab.Height) / 2;
         _newTab.Location = new Point(_addTargetLeft, top);
     }
 
@@ -2415,23 +2412,30 @@ function remember() {
     {
         if (_tabStrip.IsDisposed) return;
         var palette = GlassTheme.Get(_settings.Theme);
+        var adaptive = _lastAdaptiveChromeColor;
+        var accent = adaptive is { } page ? GlassButton.Blend(page, palette.Accent, .55f) : palette.Accent;
         var groups = _tabs.Where(item => !string.IsNullOrWhiteSpace(item.Group) &&
-                !item.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+                !item.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase) &&
+                !item.Button.IsDisposed && item.Button.Width > 0)
             .GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         foreach (var group in groups)
         {
-            var visible = group.Where(item => !item.Button.IsDisposed && item.Button.Width > 0).ToList();
+            var visible = group.OrderBy(item => item.Button.TargetLeft).ToList();
             if (visible.Count < 2) continue;
-            var left = Math.Max(1, visible.Min(item => item.Button.Left) - 4);
-            var right = Math.Min(_tabStrip.ClientSize.Width - 1, visible.Max(item => item.Button.Right) + 4);
-            var top = Math.Max(1, visible.Min(item => item.Button.Top) + 1);
-            var bottom = Math.Min(_tabStrip.ClientSize.Height - 1, visible.Max(item => item.Button.Bottom) + 1);
+            // One continuous rounded outline wraps the whole group. It is painted by the strip,
+            // so it never takes pointer events and never sits over tab titles.
+            var left = Math.Max(1, visible.Min(item => Math.Min(item.Button.Left, item.Button.TargetLeft)) - 3);
+            var right = Math.Min(_tabStrip.ClientSize.Width - 1, visible.Max(item => item.Button.Right) + 3);
+            var top = Math.Max(1, visible.Min(item => item.Button.Top) - 2);
+            var bottom = Math.Min(_tabStrip.ClientSize.Height - 1, visible.Max(item => item.Button.Bottom) + 2);
             if (right <= left || bottom <= top) continue;
             var bounds = new RectangleF(left + .5f, top + .5f, right - left - 1, bottom - top - 1);
-            using var path = AddressField.Rounded(bounds, 12);
-            using var pen = new Pen(Color.FromArgb(150, palette.Accent), 1.4f);
+            using var path = AddressField.Rounded(bounds, 13);
+            using (var wash = new SolidBrush(Color.FromArgb(22, accent)))
+                graphics.FillPath(wash, path);
+            using var pen = new Pen(Color.FromArgb(150, accent), 1.5f);
             graphics.DrawPath(pen, path);
         }
     }
@@ -2462,7 +2466,10 @@ function remember() {
         var palette = GlassTheme.Get(_settings.Theme);
         var barColor = palette.ToolbarEnd;
         if (!string.Equals(_settings.Theme, "По цвету страницы", StringComparison.OrdinalIgnoreCase))
+        {
+            _adaptiveAnimTimer.Stop();
             _lastAdaptiveChromeColor = null;
+        }
         _updateBanner.BackColor = palette.Glass;
         _updateBannerText.ForeColor = palette.Text;
         _updateInstall.BackColor = palette.Accent;
@@ -2507,7 +2514,7 @@ function remember() {
         if (_sidebarHeader.Controls.OfType<Label>().FirstOrDefault() is { } titleLabel) titleLabel.ForeColor = palette.Text;
         _assistantSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
         _downloadsSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
-        foreach (var button in new[] { _sidebarToggle, _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _closeAll })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _closeAll })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? barColor, palette.Text);
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
             ApplyFlatIconButton(button, _toolRail.BackColor, palette.Text);
@@ -2530,7 +2537,6 @@ function remember() {
         _security.Invalidate();
         UpdateSecurityBadge();
 
-        ApplyButtonIcon(_sidebarToggle, "action-sidebar", "☰");
         ApplyButtonIcon(_back, "nav-back", "‹");
         ApplyButtonIcon(_forward, "nav-forward", "›");
         ApplyButtonIcon(_reload, "nav-reload", "⟳");
@@ -2538,7 +2544,9 @@ function remember() {
         ApplyButtonIcon(_downloads, "action-downloads", "↓");
         ApplyButtonIcon(_checkUpdates, "action-update", "↻");
         ApplyButtonIcon(_settingsButton, "action-settings", "⚙");
-        ApplyButtonIcon(_newTab, "action-new-tab", "+");
+        // The new-tab button paints its own centred cross; an asset image would draw a second glyph over it.
+        _newTab.Image?.Dispose();
+        _newTab.Image = null;
         ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
 
         // One button system: a flat glass plate, no outline, raised only on hover.
@@ -2606,11 +2614,26 @@ function remember() {
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
             if (tab.IsStartPage) ApplyStartPageTheme(tab);
+            if (tab.IsHistory && tab.View.CoreWebView2 is { } historyCore)
+            {
+                try { ShowHistoryPage(tab, historyCore); }
+                catch { /* the tab can be closing */ }
+            }
+            if (tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
+            {
+                try { workspaceCore.ExecuteScriptAsync($"window.setTheme && window.setTheme('{(kind == ThemeKind.Dark ? "dark" : "light")}')"); }
+                catch { /* the page may still be loading */ }
+            }
             if (tab.IsDownloads && tab.View.CoreWebView2 is { } downloadsCore)
             {
                 try { downloadsCore.NavigateToString(downloadsHtml); }
                 catch { /* the tab can be closing */ }
             }
+        }
+        if (_downloadsSidebarReady && _downloadsSidebarView.CoreWebView2 is { } downloadsSidebarCore)
+        {
+            try { downloadsSidebarCore.NavigateToString(downloadsHtml); }
+            catch { /* the sidebar can be closing */ }
         }
 
         LayoutToolSidebar();
@@ -2634,6 +2657,7 @@ function remember() {
         {
             if (_lastAdaptiveChromeColor is not null)
             {
+                _adaptiveAnimTimer.Stop();
                 _lastAdaptiveChromeColor = null;
                 ApplyTheme();
             }
@@ -2664,6 +2688,17 @@ function remember() {
   return parse(getComputedStyle(document.body).backgroundColor) ||
          parse(getComputedStyle(document.documentElement).backgroundColor);
  };
+ // The page declares its own colour when it can; this is the cheapest and most accurate source.
+ const meta = document.querySelector('meta[name="theme-color"]');
+ if (meta) {
+  const value = String(meta.getAttribute('content') || '').trim();
+  let rgb = null;
+  if (/^#[0-9a-f]{6}$/i.test(value)) rgb = [parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];
+  else if (/^#[0-9a-f]{3}$/i.test(value)) rgb = [...value.slice(1)].map(c => parseInt(c + c, 16));
+  else rgb = parse(value);
+  if (rgb && rgb.length === 3) return rgb;
+ }
+ // Fallback: a few small points at the top edge only, never a full page scan.
  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
  const points = [[8,8],[Math.min(60,w-1),18],[Math.round(w*.5),14],
                  [Math.round(w*.5),Math.min(54,h-1)],[Math.min(24,w-1),Math.min(90,h-1)]];
@@ -2689,7 +2724,6 @@ function remember() {
             if (_lastAdaptiveChromeColor is { } previous &&
                 Math.Abs(previous.R - sampled.R) + Math.Abs(previous.G - sampled.G) + Math.Abs(previous.B - sampled.B) < 18)
                 return;
-            _lastAdaptiveChromeColor = sampled;
             ApplyAdaptiveChrome(sampled);
         }
         catch
@@ -2704,6 +2738,34 @@ function remember() {
 
     private void ApplyAdaptiveChrome(Color pageColor)
     {
+        if (_lastAdaptiveChromeColor is null)
+        {
+            _adaptiveProgress = 1f;
+            PaintAdaptiveChrome(pageColor);
+            return;
+        }
+        if (Math.Abs(_lastAdaptiveChromeColor.Value.R - pageColor.R) +
+            Math.Abs(_lastAdaptiveChromeColor.Value.G - pageColor.G) +
+            Math.Abs(_lastAdaptiveChromeColor.Value.B - pageColor.B) < 6) return;
+        _adaptiveFrom = _lastAdaptiveChromeColor.Value;
+        _adaptiveTo = pageColor;
+        _adaptiveProgress = 0f;
+        _adaptiveAnimTimer.Stop();
+        _adaptiveAnimTimer.Start();
+    }
+
+    private void StepAdaptiveAnimation()
+    {
+        if (IsDisposed || _adaptiveProgress >= 1f) { _adaptiveAnimTimer.Stop(); return; }
+        _adaptiveProgress = Math.Min(1f, _adaptiveProgress + .14f);
+        var eased = 1f - (float)Math.Pow(1f - _adaptiveProgress, 3);
+        PaintAdaptiveChrome(GlassButton.Blend(_adaptiveFrom, _adaptiveTo, eased));
+        if (_adaptiveProgress >= 1f) _adaptiveAnimTimer.Stop();
+    }
+
+    private void PaintAdaptiveChrome(Color pageColor)
+    {
+        _lastAdaptiveChromeColor = pageColor;
         var palette = GlassTheme.Get(_settings.Theme);
         var luminance = pageColor.R * .2126 + pageColor.G * .7152 + pageColor.B * .0722;
         var dark = luminance < 138;
@@ -2755,7 +2817,7 @@ function remember() {
         _security.MutedColor = muted;
         _security.Invalidate();
 
-        foreach (var button in new[] { _sidebarToggle, _back, _forward, _reload, _home, _settingsButton,
+        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton,
                      _downloads, _checkUpdates, _closeAll, _sidebarCloseButton, _downloadsPopupClose })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? toolbar, text);
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
@@ -2788,6 +2850,7 @@ function remember() {
         _topBar.Invalidate();
         _addressBar.Invalidate();
         _content.Invalidate();
+        _tabStrip.Invalidate();
     }
 
     private static void ApplyFlatIconButton(Button button, Color surface, Color text)
@@ -2914,7 +2977,6 @@ function remember() {
         {
             tab.WorkspaceLoaded = true;
             ShowWorkspacePage(tab, workspaceCore);
-            _ = CaptureWorkspacePreviewsAsync(tab, workspaceCore, _tabs.Where(item => item != tab && !item.IsWorkspace).Select(item => new WorkspaceTabView { Id = item.Id, Preview = item.WorkspacePreview }).ToList());
         }
 
         if (!e.IsSuccess)

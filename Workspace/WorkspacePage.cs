@@ -22,7 +22,7 @@ h1{font-size:18px;margin:0;font-weight:650;letter-spacing:-.03em}.sub{color:var(
 button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);background:var(--glass);border-radius:11px;padding:9px 13px;cursor:pointer;transition:.16s}button:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--glass))}button:disabled{opacity:.35;cursor:default}
 #filter{width:min(220px,20vw);height:34px;border:1px solid transparent;border-radius:10px;background:rgba(127,127,150,.10);padding:0 12px;outline:none;font-size:12px;transition:.18s}#filter:focus{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:var(--panel)}#minimal{height:34px;padding:0 11px;font-size:11px;border-color:transparent;background:rgba(127,127,150,.10);color:var(--muted)}#minimal.active{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.spacer{flex:1}
 #board::-webkit-scrollbar{width:9px;height:9px}#board::-webkit-scrollbar-track{background:transparent}#board::-webkit-scrollbar-thumb{background:rgba(145,150,175,.28);border:2px solid transparent;background-clip:padding-box;border-radius:20px}#board::-webkit-scrollbar-thumb:hover{background:rgba(165,160,205,.48);border:2px solid transparent;background-clip:padding-box}#board{scrollbar-color:rgba(145,150,175,.35) transparent;scrollbar-width:thin}
-body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 8px 24px var(--shadow)}body.minimal .preview,body.minimal .preview-placeholder{height:104px;filter:saturate(.38) contrast(.94) brightness(.88)}body.minimal .card-meta{height:70px;padding:8px 11px}body.minimal .tab-url{display:none}body.minimal .tab-title{font-size:12px}body.minimal .tab-group{font-size:9px}body.minimal .tab-card.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 10px 24px var(--shadow)}
+body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 8px 24px var(--shadow)}body.minimal .preview,body.minimal .preview-fallback{height:104px;filter:saturate(.38) contrast(.94) brightness(.88)}body.minimal .card-meta{height:70px;padding:8px 11px}body.minimal .tab-url{display:none}body.minimal .tab-title{font-size:12px}body.minimal .tab-group{font-size:9px}body.minimal .tab-card.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 10px 24px var(--shadow)}
 #board{position:absolute;inset:77px 0 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 #canvas{position:relative;width:2400px;height:1600px;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
  body{animation:workspace-enter .18s cubic-bezier(.16,1,.3,1) both}
@@ -34,7 +34,9 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 .tab-card.active-tab:after{content:"АКТИВНАЯ";position:absolute;right:11px;top:10px;font-size:9px;letter-spacing:.08em;color:var(--accent);font-weight:750;background:var(--panel);padding:4px 7px;border-radius:7px}
 .tab-card.dragging{z-index:20;cursor:grabbing;transform:scale(1.015);box-shadow:0 20px 46px var(--shadow);border-color:var(--accent)}
 .preview{display:block;width:100%;height:142px;object-fit:cover;object-position:top center;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 20%,var(--panel)),var(--panel));border-bottom:1px solid var(--stroke);pointer-events:none}
-.preview-placeholder{height:142px;display:grid;place-items:center;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 17%,var(--panel)),var(--panel));color:var(--accent);font-size:30px;font-weight:700;border-bottom:1px solid var(--stroke)}
+.preview-fallback{height:142px;display:grid;place-items:center;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 17%,var(--panel)),var(--panel));border-bottom:1px solid var(--stroke);pointer-events:none}
+.preview-fallback img{width:46px;height:46px;border-radius:13px;object-fit:contain;background:var(--glass);border:1px solid var(--stroke);padding:5px}
+.preview-fallback svg{width:40px;height:40px;color:var(--muted);opacity:.75}
 .card-meta{height:76px;padding:9px 12px 8px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .tab-title{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:25px}
 .tab-url{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -53,7 +55,7 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 </style></head>
 <body data-theme="__THEME__">
 <header>
- <div><h1>Рабочее пространство</h1><div class="sub">Прокрути колёсико вверх, чтобы вернуться. Обводи вкладки, чтобы выделить.</div></div>
+ <div><h1>Рабочее пространство</h1><div class="sub">Стрелка влево возвращает на главную. Обводи вкладки, чтобы выделить.</div></div>
  <div class="spacer"></div>
  <input id="filter" type="search" placeholder="Найти вкладку…" autocomplete="off">
  <button id="minimal" type="button" title="Единый минималистичный стиль">Минимализм</button>
@@ -86,7 +88,12 @@ function render(){
  tabs.forEach(tab=>{
   const el=document.createElement('article');el.className='tab-card'+(selected.has(tab.id)?' selected':'')+(tab.active?' active-tab':'');el.dataset.id=tab.id;el.style.cssText='left:'+tab.x+'px;top:'+tab.y+'px;width:'+tab.width+'px;height:'+tab.height+'px';el.style.display=matches(tab)?'block':'none';
   if(tab.preview){const img=document.createElement('img');img.className='preview';img.alt='';img.src=tab.preview;el.append(img)}
-  else{const ph=document.createElement('div');ph.className='preview-placeholder';ph.textContent=(tab.title||'В').trim().slice(0,1).toUpperCase();el.append(ph)}
+  else{
+   const ph=document.createElement('div');ph.className='preview-fallback';
+   if(tab.icon){const icon=document.createElement('img');icon.alt='';icon.src=tab.icon;ph.append(icon)}
+   else{const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg');glyph.setAttribute('viewBox','0 0 24 24');glyph.setAttribute('fill','none');glyph.setAttribute('stroke','currentColor');glyph.setAttribute('stroke-width','1.5');const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');circle.setAttribute('cx','12');circle.setAttribute('cy','12');circle.setAttribute('r','8.5');const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d','M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5s1.3-6.1 3.9-8.5Z');glyph.append(circle,line);ph.append(glyph)}
+   el.append(ph)
+  }
   const meta=document.createElement('div');meta.className='card-meta';
   const title=document.createElement('div');title.className='tab-title';title.textContent=safeText(tab.title);
   const url=document.createElement('div');url.className='tab-url';url.textContent=safeText(tab.url||'Внутренняя страница');
@@ -163,33 +170,9 @@ function endCard(e){
  const el=e.currentTarget;
  drag.items.forEach(item=>canvas.querySelector('[data-id="'+item.id+'"]')?.classList.remove('dragging'));
  el.onpointermove=null;el.onpointerup=null;el.onpointercancel=null;
- const state=drag;drag=null;
- if(!state.moved){saveLayout();return}
- const a=state.samples[Math.max(0,state.samples.length-2)],b=state.samples[state.samples.length-1];
- const dt=Math.max(1,b.time-a.time);
- let vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt;
- const speed=Math.hypot(vx,vy);
- if(speed>.10){
-  const limit=.48,scale=Math.min(1,limit/speed);
-  vx*=scale;vy*=scale;
-  cancelAnimationFrame(inertiaFrame);
-  let last=performance.now(),lastPersist=last;
-  const tick=now=>{
-   const delta=Math.min(28,now-last);last=now;
-   state.items.forEach(item=>{
-    const t=byId(item.id);if(!t)return;
-    t.x=Math.max(0,t.x+vx*delta);t.y=Math.max(0,t.y+vy*delta);
-    const card=canvas.querySelector('[data-id="'+item.id+'"]');
-    if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}
-   });
-   syncGroupFrames();
-   vx*=Math.pow(.82,delta/16);vy*=Math.pow(.82,delta/16);
-   if(now-lastPersist>120){saveLayout();lastPersist=now}
-   if(Math.hypot(vx,vy)>.022)inertiaFrame=requestAnimationFrame(tick);
-   else{renderGroupLabels();saveLayout()}
-  };
-  inertiaFrame=requestAnimationFrame(tick);
- }else saveLayout();
+ drag=null;
+ // No inertia: a card stops where the pointer releases it and never flies off the board.
+ renderGroupLabels();saveLayout();
 }
 function insidePolygon(p,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x))inside=!inside}return inside}
 function updateLasso(){lassoPath.setAttribute('d',drawing?.points.length?('M '+drawing.points.map(p=>p.x+','+p.y).join(' L ')+(drawing.closed?' Z':'')): '')}
@@ -206,7 +189,16 @@ canvas.addEventListener('pointermove',e=>{
 function endGesture(e){
  if(!drawing)return;drawing.closed=true;updateLasso();const poly=drawing.points;if(poly.length>=3){tabs.forEach(t=>{if(insidePolygon({x:t.x+t.width/2,y:t.y+t.height/2},poly))selected.add(t.id)});renderSelection()}drawing=null;setTimeout(()=>{lassoPath.setAttribute('d','')},140);updateToolbar()
 }
-// Vertical wheel navigation: up returns to the start page. It never steals drags, lasso or group moves.
+// ArrowLeft returns to the main page. Inputs, menus and active drags keep their keys.
+document.addEventListener('keydown',e=>{
+ if(e.key!=='ArrowLeft'||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+ if(e.target.closest('input,textarea,select,button,[contenteditable="true"]'))return;
+ if(drag||groupDrag||drawing||menu.style.display==='block')return;
+ e.preventDefault();
+ saveLayout();
+ post('workspace:home');
+});
+// Vertical wheel up is kept as a secondary gesture on free board space.
 let wheelDistance=0,wheelReset=0,lastWheelNavigation=0;
 document.addEventListener('wheel',e=>{
  if(e.target.closest('button,input,#context,.close,.tab-card,.group-caption')||drag||groupDrag||drawing)return;
@@ -237,7 +229,8 @@ menu.addEventListener('click',e=>{const action=e.target.closest('button')?.datas
 });
 document.getElementById('filter').addEventListener('input',()=>{canvas.querySelectorAll('.tab-card').forEach(el=>{const t=byId(el.dataset.id);el.style.display=matches(t)?'block':'none'});renderGroupLabels();updateToolbar()});
 document.getElementById('filter').addEventListener('keydown',e=>{if(e.key==='Escape'){e.currentTarget.value='';e.currentTarget.dispatchEvent(new Event('input'))}});
-window.updateTabs=next=>{const old=new Map(tabs.map(t=>[t.id,t]));tabs=next.map(t=>({...old.get(t.id),...t,preview:old.get(t.id)?.preview||t.preview||null}));const keep=new Set(tabs.map(t=>t.id));for(const id of [...selected])if(!keep.has(id))selected.delete(id);render()};
+window.updateTabs=next=>{const old=new Map(tabs.map(t=>[t.id,t]));tabs=next.map(t=>({...old.get(t.id),...t}));const keep=new Set(tabs.map(t=>t.id));for(const id of [...selected])if(!keep.has(id))selected.delete(id);render()};
+window.setTheme=t=>{document.body.dataset.theme=t;document.documentElement.style.colorScheme=t};
 window.setPreview=(id,data)=>{const t=byId(id);if(!t||!data)return;t.preview=data;const el=canvas.querySelector('[data-id="'+id+'"]');if(!el)return;const old=el.querySelector('.preview,.preview-placeholder');const img=document.createElement('img');img.className='preview';img.alt='';img.src=data;if(old)old.replaceWith(img);else el.prepend(img)};
 document.getElementById('minimal').addEventListener('click',e=>{document.body.classList.toggle('minimal');e.currentTarget.classList.toggle('active',document.body.classList.contains('minimal'))});
 render();

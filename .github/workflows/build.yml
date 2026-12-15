@@ -76,7 +76,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/c3-3-ui-gestures'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref == 'refs/heads/feature/c3-3-ui-gestures' && 'c3-3-0.6.4' || github.event_name == 'workflow_dispatch' && 'c3-3-primary-broth' || 'latest-test' }}
+          tag_name: ${{ github.ref == 'refs/heads/feature/c3-3-ui-gestures' && format('c3-3-{0}', steps.package.outputs.version) || github.event_name == 'workflow_dispatch' && 'c3-3-primary-broth' || 'latest-test' }}
           target_commitish: ${{ github.sha }}
           name: ${{ github.ref == 'refs/heads/feature/c3-3-ui-gestures' && format('C3.3 Beta {0}', steps.package.outputs.version) || github.event_name == 'workflow_dispatch' && 'C3.3 — Интерфейс, боковые панели и жесты' || format('Latest test build {0}', steps.package.outputs.version) }}
           prerelease: true
