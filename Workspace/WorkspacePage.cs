@@ -12,7 +12,7 @@ internal static class WorkspacePage
     private const string Html = """
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Первичный бульон</title>
+<title>Рабочее пространство</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:"Segoe UI",Arial,sans-serif}
 body{--fg:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.76);--stroke:rgba(255,255,255,.14);--accent:#b4a0ff;--shadow:rgba(0,0,0,.32);--panel:rgba(23,26,38,.9);background:radial-gradient(ellipse at 50% 35%,#28273c,#191d2a 55%,#11141d);color:var(--fg)}
@@ -49,8 +49,7 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 </style></head>
 <body data-theme="__THEME__">
 <header>
- <button id="home">← Главная</button>
- <div><h1>Первичный бульон</h1><div class="sub">Обводи вкладки мышью, чтобы выделить. Правая кнопка открывает действия.</div></div>
+ <div><h1>Рабочее пространство</h1><div class="sub">Свайп от правого края влево возвращает к странице. Обводи вкладки мышью, чтобы выделить.</div></div>
  <div class="spacer"></div>
  <input id="filter" type="search" placeholder="Найти вкладку…" autocomplete="off">
  <button id="minimal" type="button" title="Единый минималистичный стиль">Минимализм</button>
@@ -70,7 +69,7 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 <script>
 let tabs=__TABS__;
 const canvas=document.getElementById('canvas'),board=document.getElementById('board'),lasso=document.getElementById('lasso'),lassoPath=document.getElementById('lassoPath'),menu=document.getElementById('context');
-const selected=new Set();let drawing=null,drag=null,touch=null,menuTarget=null,inertiaFrame=0;
+const selected=new Set();let drawing=null,drag=null,touch=null,menuTarget=null,inertiaFrame=0,navigationSwipe=null;
 const byId=id=>tabs.find(t=>t.id===id);
 function post(message){if(window.chrome?.webview)chrome.webview.postMessage(message)}
 function safeText(value){return String(value??'')}
@@ -106,7 +105,10 @@ function startCard(e,tab,el){
  if(e.pointerType==='touch'){touch={x:e.clientX,y:e.clientY,time:Date.now(),id:tab.id};return}
  if(e.button!==0||e.target.closest('button'))return;
  e.preventDefault();if(!selected.has(tab.id)){selected.clear();selected.add(tab.id);canvas.querySelectorAll('.tab-card').forEach(card=>card.classList.toggle('selected',selected.has(card.dataset.id)))}
- const p=point(e);drag={startX:p.x,startY:p.y,items:[...selected].map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}}),moved:false,samples:[{x:e.clientX,y:e.clientY,time:performance.now()}]};el.setPointerCapture(e.pointerId);el.classList.add('dragging');el.onpointermove=moveCard;el.onpointerup=endCard;el.onpointercancel=endCard;
+ // Dragging any member of a group moves the entire group as one unit.
+ const movingIds=new Set(selected);
+ for(const id of [...movingIds]){const member=byId(id);if(member&&(member.group||'Без группы')!=='Без группы')tabs.filter(t=>t.group===member.group).forEach(t=>movingIds.add(t.id))}
+ const p=point(e);drag={startX:p.x,startY:p.y,items:[...movingIds].map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}}),moved:false,samples:[{x:e.clientX,y:e.clientY,time:performance.now()}]};el.setPointerCapture(e.pointerId);el.classList.add('dragging');el.onpointermove=moveCard;el.onpointerup=endCard;el.onpointercancel=endCard;
 }
 function moveCard(e){if(!drag)return;const p=point(e),dx=p.x-drag.startX,dy=p.y-drag.startY;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;drag.samples.push({x:e.clientX,y:e.clientY,time:performance.now()});if(drag.samples.length>4)drag.samples.shift();drag.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,item.x+dx);t.y=Math.max(0,item.y+dy);const el=canvas.querySelector('[data-id="'+item.id+'"]');if(el){el.style.left=t.x+'px';el.style.top=t.y+'px'}});renderGroupLabels()}
 function endCard(e){if(!drag)return;const el=e.currentTarget;el.classList.remove('dragging');el.onpointermove=null;el.onpointerup=null;el.onpointercancel=null;const state=drag;drag=null;if(state.moved){const a=state.samples[Math.max(0,state.samples.length-2)],b=state.samples[state.samples.length-1],dt=Math.max(1,b.time-a.time);let vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt;const speed=Math.hypot(vx,vy);if(speed>.18){cancelAnimationFrame(inertiaFrame);let last=performance.now();const tick=now=>{const delta=Math.min(32,now-last);last=now;state.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,t.x+vx*delta);t.y=Math.max(0,t.y+vy*delta);const card=canvas.querySelector('[data-id="'+item.id+'"]');if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}});renderGroupLabels();vx*=Math.pow(.91,delta/16);vy*=Math.pow(.91,delta/16);if(Math.hypot(vx,vy)>.025)inertiaFrame=requestAnimationFrame(tick);else saveLayout()};inertiaFrame=requestAnimationFrame(tick)}else saveLayout()}}
@@ -128,6 +130,28 @@ function endGesture(e){
  if(touch){const dx=e.clientX-touch.x,dy=e.clientY-touch.y,id=touch.id;touch=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.25){if(dx<0)post('workspace:home');else post('workspace:previous')}else if(id){post('workspace:activate:'+id)}return}
  if(!drawing)return;drawing.closed=true;updateLasso();const poly=drawing.points;if(poly.length>=3){tabs.forEach(t=>{if(insidePolygon({x:t.x+t.width/2,y:t.y+t.height/2},poly))selected.add(t.id)});renderSelection()}drawing=null;setTimeout(()=>{lassoPath.setAttribute('d','')},140);updateToolbar()
 }
+// Edge swipe right-to-left returns to the start page; left-to-right switches to the previous tab.
+document.addEventListener('pointerdown',e=>{
+ if(e.target.closest('button,input,.tab-card,#context'))return;
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ const edge=e.clientX>=innerWidth-30?'right':e.clientX<=30?'left':null;
+ if(!edge)return;
+ navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,edge};
+ e.preventDefault();
+ e.stopPropagation();
+},true);
+document.addEventListener('pointerup',e=>{
+ if(!navigationSwipe||navigationSwipe.id!==e.pointerId)return;
+ const dx=e.clientX-navigationSwipe.x,dy=e.clientY-navigationSwipe.y,edge=navigationSwipe.edge;
+ if(Math.abs(dx)>76&&Math.abs(dx)>Math.abs(dy)*1.25){
+  if(edge==='right'&&dx<0)post('workspace:home');
+  else if(edge==='left'&&dx>0)post('workspace:previous');
+ }
+ navigationSwipe=null;
+ e.preventDefault();
+ e.stopPropagation();
+},true);
+document.addEventListener('pointercancel',()=>navigationSwipe=null,true);
 canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{touch=null;drawing=null;lassoPath.setAttribute('d','')});
 function openMenu(x,y){menu.style.display='block';const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.min(x,innerWidth-w-10)+'px';menu.style.top=Math.min(y,innerHeight-h-10)+'px'}
 function closeMenu(){menu.style.display='none'}
@@ -142,7 +166,6 @@ menu.addEventListener('click',e=>{const action=e.target.closest('button')?.datas
  else if(action==='close-all')post('workspace:close-all');
 });
 document.getElementById('filter').addEventListener('input',()=>{canvas.querySelectorAll('.tab-card').forEach(el=>{const t=byId(el.dataset.id);el.style.display=matches(t)?'block':'none'});renderGroupLabels();updateToolbar()});
-document.getElementById('home').addEventListener('click',()=>post('workspace:home'));
 document.getElementById('filter').addEventListener('keydown',e=>{if(e.key==='Escape'){e.currentTarget.value='';e.currentTarget.dispatchEvent(new Event('input'))}});
 window.updateTabs=next=>{const old=new Map(tabs.map(t=>[t.id,t]));tabs=next.map(t=>({...old.get(t.id),...t,preview:old.get(t.id)?.preview||t.preview||null}));const keep=new Set(tabs.map(t=>t.id));for(const id of [...selected])if(!keep.has(id))selected.delete(id);render()};
 window.setPreview=(id,data)=>{const t=byId(id);if(!t||!data)return;t.preview=data;const el=canvas.querySelector('[data-id="'+id+'"]');if(!el)return;const old=el.querySelector('.preview,.preview-placeholder');const img=document.createElement('img');img.className='preview';img.alt='';img.src=data;if(old)old.replaceWith(img);else el.prepend(img)};

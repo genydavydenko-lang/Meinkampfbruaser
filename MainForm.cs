@@ -874,7 +874,7 @@ input{width:100%;border:0;outline:0;background:transparent;color:var(--text);fon
 input::placeholder{color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);margin:16px 0 0}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:26px auto 0;max-width:680px;min-height:104px;align-content:flex-start}
-.workspace-entry{margin-top:16px;padding:11px 18px;border:1px solid var(--stroke);border-radius:14px;background:var(--glass);color:var(--text);font:13px 'Segoe UI',sans-serif;cursor:pointer;backdrop-filter:blur(16px);transition:.2s}.workspace-entry:hover{border-color:var(--accent);transform:translateY(-2px)}.workspace-entry span{color:var(--accent);font-size:17px;margin-left:8px}
+
 .tile{width:96px;height:96px;border-radius:22px;background:var(--glass);border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:var(--text);font-size:12px;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px var(--shadow);transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s,border-color .25s,background .25s;will-change:transform;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
 .tile:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 38px var(--shadow)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent)}
@@ -899,7 +899,6 @@ input::placeholder{color:var(--muted)}
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   <div class="tiles" id="tiles"></div>
-  <button class="workspace-entry" id="workspace-entry" type="button">Открыть «Первичный бульон» <span>→</span></button>
 </main>
 <script>
 const links = __QUICKLINKS__;
@@ -1266,23 +1265,22 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-document.getElementById('workspace-entry').addEventListener('click', () => {
-  if (window.chrome && chrome.webview) chrome.webview.postMessage('workspace:open');
-});
-// A right swipe on the free background opens the separate workspace.
-let swipeStart = null;
+// Swipe right from the left screen edge to enter the tab workspace.
+// Works with touch and with a mouse drag; there is deliberately no navigation button.
+let workspaceSwipe = null;
 document.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse' || e.target.closest('button,a,input,form,.tile,main')) return;
-  swipeStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
-}, { passive: true });
+  if (e.clientX > 34 || e.target.closest('button,a,input,form,.tile')) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+}, true);
 document.addEventListener('pointerup', e => {
-  if (!swipeStart || e.pointerId !== swipeStart.id) return;
-  const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
-  if (dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.35 && window.chrome && chrome.webview)
-    chrome.webview.postMessage('workspace:open');
-  swipeStart = null;
-}, { passive: true });
-document.addEventListener('pointercancel', () => swipeStart = null, { passive: true });
+  if (!workspaceSwipe || e.pointerId !== workspaceSwipe.id) return;
+  const dx = e.clientX - workspaceSwipe.x, dy = e.clientY - workspaceSwipe.y;
+  if (dx > 76 && Math.abs(dx) > Math.abs(dy) * 1.25)
+    window.chrome?.webview?.postMessage('workspace:open');
+  workspaceSwipe = null;
+}, true);
+document.addEventListener('pointercancel', () => workspaceSwipe = null, true);
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1469,6 +1467,22 @@ function remember() {
         foreach (var tab in _tabs) SnapTab(tab.Button);
         foreach (var tab in _closingTabs) SnapTab(tab.Button);
         SnapAddButton();
+    }
+
+    /// <summary>Keep tabs belonging to the same named group adjacent in the top strip.</summary>
+    private void ReorderTabsByGroup()
+    {
+        var ordered = _tabs
+            .Select((tab, index) => new { Tab = tab, Index = index, Group = string.IsNullOrWhiteSpace(tab.Group) ? "Без группы" : tab.Group })
+            .GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => group.Min(item => item.Index))
+            .SelectMany(group => group.OrderBy(item => item.Index).Select(item => item.Tab))
+            .ToList();
+
+        if (_tabs.SequenceEqual(ordered)) return;
+        _tabs.Clear();
+        _tabs.AddRange(ordered);
+        LayoutTabs();
     }
 
     /// <summary>Computes the slot of every tab. A dragged tab follows the pointer and leaves one gap.</summary>
@@ -1740,9 +1754,22 @@ function remember() {
 
     private void OpenSettings()
     {
+        var oldDohEnabled = _settings.DohEnabled;
+        var oldDohProvider = _settings.DohProvider;
+        var oldCustomDohUrl = _settings.CustomDohUrl;
         using var dialog = new SettingsForm(_settings, ApplyTheme);
-        dialog.ShowDialog(this);
+        var result = dialog.ShowDialog(this);
         ApplyTheme();
+
+        var dohChanged = oldDohEnabled != _settings.DohEnabled ||
+                         !string.Equals(oldDohProvider, _settings.DohProvider, StringComparison.Ordinal) ||
+                         !string.Equals(oldCustomDohUrl, _settings.CustomDohUrl, StringComparison.Ordinal);
+        if (result == DialogResult.OK && dohChanged)
+        {
+            // WebView2 reads DNS-over-HTTPS command-line switches when its environment is created.
+            Application.Restart();
+            Close();
+        }
     }
 
     private void ApplyTheme()
@@ -2187,13 +2214,20 @@ function remember() {
                     var state = _workspaceStore.Load();
                     state.Tabs = layouts;
                     _workspaceStore.Save(state);
+                    var groupOrderChanged = false;
                     foreach (var layout in layouts)
                     {
                         var sourceTab = _tabs.FirstOrDefault(item => item.Id == layout.Id);
                         if (sourceTab is null) continue;
-                        sourceTab.Group = string.IsNullOrWhiteSpace(layout.Group) ? "Без группы" : layout.Group;
+                        var nextGroup = string.IsNullOrWhiteSpace(layout.Group) ? "Без группы" : layout.Group;
+                        if (!string.Equals(sourceTab.Group, nextGroup, StringComparison.Ordinal))
+                        {
+                            sourceTab.Group = nextGroup;
+                            groupOrderChanged = true;
+                        }
                         StyleTab(sourceTab, sourceTab == _active);
                     }
+                    if (groupOrderChanged) ReorderTabsByGroup();
                 }
             }
             catch { }
