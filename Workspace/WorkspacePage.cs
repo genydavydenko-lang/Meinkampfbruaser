@@ -155,6 +155,8 @@ document.addEventListener('pointerup',e=>{
  if(Math.abs(dx)>76&&Math.abs(dx)>Math.abs(dy)*1.25){
   if(dx>0)post('workspace:previous');
   else post('workspace:home');
+  // Do not let the card tap handler also activate a tab after a completed swipe.
+  if(e.pointerType==='touch')touch=null;
  }
  navigationSwipe=null;
 },true);
