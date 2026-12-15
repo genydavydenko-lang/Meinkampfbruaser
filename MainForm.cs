@@ -847,7 +847,7 @@ public bool IsHighlighted { get; set; }
 <style>
 :root{color-scheme:light dark}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden}
+html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:pan-y}
 /* Fixed rows and no viewport units: the page keeps its place when a tab is shown again. */
 body{--glow-strength:.62;--wake-strength:.5;display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
 body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.52);--glass2:rgba(52,56,74,.64);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.44);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.66);--glow-b:rgba(94,146,255,.5);--glow-c:rgba(230,148,255,.34);--ripple:rgba(196,176,255,.62);--ripple-2:rgba(150,204,255,.5);--orb-a:rgba(140,124,219,.30);--orb-b:rgba(106,166,201,.24);--orb-c:rgba(184,160,237,.20);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
