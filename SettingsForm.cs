@@ -1,8 +1,9 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.ComponentModel;
-using System.Net.Http;
 using Browser.Theming;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 using Browser.Security;
 using Browser.Updates;
 using Browser.History;
@@ -26,9 +27,9 @@ internal sealed class SettingsForm : Form
     private readonly HistoryStore? _historyStore;
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
-    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 194, Padding = new Padding(16, 20, 12, 16) };
-    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(28, 26, 28, 18) };
-    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(20, 10, 24, 10) };
+    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 222, Padding = new Padding(18, 22, 14, 18) };
+    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(34, 30, 34, 22) };
+    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 78, Padding = new Padding(24, 10, 30, 10) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = false };
     private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _version = new() { Dock = DockStyle.Bottom, Height = 44, TextAlign = ContentAlignment.BottomLeft, Font = new Font("Segoe UI", 8.5f) };
@@ -54,7 +55,7 @@ internal sealed class SettingsForm : Form
     private ThemePreview? _preview;
     private string _page = AppearancePage;
     private bool _saved;
-    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 36 };
+    private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 42 };
     private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
     private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
 
@@ -68,8 +69,8 @@ internal sealed class SettingsForm : Form
         Text = $"Настройки — PacketStauzer {AppInfo.Version}";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.None;
-        MinimumSize = new Size(960, 600);
-        ClientSize = new Size(1000, 680);
+        MinimumSize = new Size(1060, 680);
+        ClientSize = new Size(1180, 760);
         ShowInTaskbar = false;
         Font = new Font("Segoe UI", 9.5f);
         DoubleBuffered = true;
@@ -83,7 +84,7 @@ internal sealed class SettingsForm : Form
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 300,
+            Height = 360,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
@@ -118,7 +119,8 @@ internal sealed class SettingsForm : Form
         _protocol.Items.AddRange(new object[] { "HTTPS", "HTTP" });
         _protocol.SelectedItem = settings.DefaultProtocol == "http" ? "HTTP" : "HTTPS";
         _customDohUrl.Text = settings.CustomDohUrl;
-        _check = MakeActionButton("Проверить соединение", false);
+        _customDohUrl.Width = 640;
+        _check = MakeActionButton("Проверить DoH в WebView2", false);
         _check.Size = new Size(196, 36);
 
         _theme.SelectedIndexChanged += (_, _) =>
@@ -485,12 +487,12 @@ internal sealed class SettingsForm : Form
 
     private void BuildUpdatesPage(Control root)
     {
-        AddHeader(root, "Обновления", "Автоматическая проверка релизов PacketStauzer на GitHub.");
+        AddHeader(root, "Обновления", "Автоматическая проверка публичных релизов PacketStauzer на GitHub.");
         var card = MakeCard(Math.Max(620, root.ClientSize.Width), 360);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
-        AddCaption(card, "Доступ к GitHub", "Репозиторий проекта закрытый. Нужен Fine-grained token только с правом Contents: Read.", 24, 24);
-        _updateToken.SetBounds(24, 112, 520, 38);
+        AddCaption(card, "Доступ к GitHub", "Репозиторий публичный. Токен необязателен: он нужен только для повышения лимита запросов к GitHub API.", 24, 24);
+        _updateToken.SetBounds(24, 112, Math.Min(650, card.Width - 48), 40);
         StyleInput(_updateToken);
         card.Controls.Add(_updateToken);
         _clearUpdateToken.Location = new Point(24, 166);
@@ -526,7 +528,7 @@ internal sealed class SettingsForm : Form
         card.Controls.Add(check);
         var info = new Label
         {
-            Text = "Создайте токен в GitHub → Settings → Developer settings → Fine-grained personal access tokens. Ограничьте доступ этим репозиторием и включите Contents: Read. Вставленный токен будет зашифрован Windows DPAPI. Не отправляйте его в чат и не добавляйте в Git.",
+            Text = "При желании можно указать Fine-grained token с Contents: Read, чтобы повысить лимит запросов. Поле можно оставить пустым. Токен сохраняется с защитой Windows DPAPI и не нужен для скачивания публичных релизов.",
             Location = new Point(24, 274), Size = new Size(590, 70), BackColor = Color.Transparent,
             ForeColor = GlassTheme.Get(_settings.Theme).Muted
         };
@@ -678,14 +680,14 @@ internal sealed class SettingsForm : Form
         {
             Text = glyph + "   " + text,
             BackColor = GlassTheme.Get(_settings.Theme).Chrome,
-            Size = new Size(166, 44),
+            Size = new Size(190, 46),
             IsFlat = true,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0),
             Font = new Font("Segoe UI", 9.5f),
             Cursor = Cursors.Hand,
-            Margin = new Padding(0, 3, 0, 3),
-            CornerRadius = 12
+            Margin = new Padding(0, 4, 0, 4),
+            CornerRadius = 13
         };
         GlassTheme.ApplyRoundedRegion(button, 12);
         return button;
@@ -696,6 +698,7 @@ internal sealed class SettingsForm : Form
         var palette = GlassTheme.Get(_settings.Theme);
         if (button is GlassButton glass)
         {
+            glass.IsFlat = !selected;
             glass.FillTop = selected ? palette.Hover : palette.Chrome;
             glass.FillBottom = selected ? palette.Hover : palette.Chrome;
             glass.BorderColor = Color.Transparent;
@@ -734,6 +737,7 @@ internal sealed class SettingsForm : Form
         _titleBar.BackColor = palette.Chrome;
         _titleLabel.ForeColor = palette.Text;
         _titleClose.BackColor = palette.Chrome;
+        _titleClose.IsFlat = true;
         _titleClose.FillTop = palette.Chrome;
         _titleClose.FillBottom = palette.Chrome;
         _titleClose.ForeColor = palette.Text;
@@ -878,93 +882,110 @@ internal sealed class SettingsForm : Form
             : "DNS over HTTPS выключен. Используется системный DNS.";
     }
 
-    /// <summary>Firefox TRR confirmation uses an NS lookup for example.com against the configured resolver.</summary>
+    /// <summary>Tests HTTPS navigation in a fresh WebView2 profile with the selected resolver settings.</summary>
     private async Task CheckConnectionAsync()
     {
         _check.Enabled = false;
         _checkResult.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
-        _checkResult.Text = "Проверяю DNS подтверждением NS…";
+        _checkResult.Text = "Запускаю тестовый WebView2 с выбранными DNS-настройками…";
+        WebView2? probe = null;
+        string? profileFolder = null;
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-            var packet = BuildDnsProbePacket();
-            var endpoint = BuildCheckUrl();
-            byte[] responsePacket;
+            var options = new CoreWebView2EnvironmentOptions();
+            if (_dohToggle.Checked)
+            {
+                var template = BuildDohTemplate();
+                if (string.IsNullOrWhiteSpace(template))
+                    throw new InvalidOperationException("Не задан DoH endpoint.");
+                options.AdditionalBrowserArguments =
+                    "--dns-over-https-mode=secure --dns-over-https-templates=" + template;
+            }
 
-            // Firefox can use either GET or POST depending on network.trr.useGET.
-            // Try the RFC 8484 GET form first, then POST for resolvers that only accept POST.
+            // Use an isolated profile so the test uses the unsaved provider selection,
+            // not the already-running browser environment or its cached resolver state.
+            profileFolder = Path.Combine(Path.GetTempPath(), "PacketStauzer-DoHProbe-" + Guid.NewGuid().ToString("N"));
+            var environment = await CoreWebView2Environment.CreateAsync(null, profileFolder, options);
+            probe = new WebView2
+            {
+                Size = new Size(2, 2),
+                Location = new Point(-8, -8),
+                Visible = true,
+                DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page
+            };
+            Controls.Add(probe);
+            await probe.EnsureCoreWebView2Async(environment);
+
+            var completed = new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var certificateError = false;
+            var core = probe.CoreWebView2;
+            core.Settings.IsStatusBarEnabled = false;
+            core.ServerCertificateErrorDetected += (_, e) =>
+            {
+                certificateError = true;
+                e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+            };
+            core.NavigationCompleted += (_, e) => completed.TrySetResult(e);
+            core.Navigate("https://example.com/?packetstauzer-probe=" + Guid.NewGuid().ToString("N"));
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+            CoreWebView2NavigationCompletedEventArgs navigation;
             try
             {
-                var encoded = Convert.ToBase64String(packet).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-                var separator = endpoint.Contains('?') ? "&" : "?";
-                using var get = new HttpRequestMessage(HttpMethod.Get, endpoint + separator + "dns=" + encoded);
-                get.Headers.TryAddWithoutValidation("Accept", "application/dns-message");
-                using var getResponse = await client.SendAsync(get);
-                if (getResponse.IsSuccessStatusCode)
-                {
-                    var candidate = await getResponse.Content.ReadAsByteArrayAsync();
-                    if (IsValidConfirmationResponse(candidate)) responsePacket = candidate;
-                    else throw new InvalidDataException("GET вернул невалидный DNS-пакет.");
-                }
-                else throw new HttpRequestException($"GET: HTTP {(int)getResponse.StatusCode}.");
+                navigation = await completed.Task.WaitAsync(timeout.Token);
             }
-            catch
+            catch (OperationCanceledException)
             {
-                using var post = new HttpRequestMessage(HttpMethod.Post, endpoint);
-                post.Headers.TryAddWithoutValidation("Accept", "application/dns-message");
-                post.Content = new ByteArrayContent(packet);
-                post.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/dns-message");
-                using var postResponse = await client.SendAsync(post);
-                if (!postResponse.IsSuccessStatusCode)
-                    throw new HttpRequestException($"GET и POST не прошли: HTTP {(int)postResponse.StatusCode} ({postResponse.ReasonPhrase}).");
-                responsePacket = await postResponse.Content.ReadAsByteArrayAsync();
-                if (!IsValidConfirmationResponse(responsePacket))
-                    throw new InvalidDataException("Сервер вернул некорректный ответ на NS-запрос example.com.");
+                throw new TimeoutException("WebView2 не завершил HTTPS-навигацию за 18 секунд.");
             }
 
-            var answerCount = (responsePacket[6] << 8) | responsePacket[7];
+            if (!navigation.IsSuccess)
+            {
+                var reason = certificateError
+                    ? "WebView2 отклонил сертификат HTTPS."
+                    : "WebView2 вернул ошибку: " + navigation.WebErrorStatus + ".";
+                throw new InvalidOperationException(reason);
+            }
+
             _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
-            _checkResult.Text = $"DoH-сервер ответил: NS example.com, записей: {answerCount}. Проверен endpoint, не фактический DNS-маршрут WebView2.";
+            _checkResult.Text = _dohToggle.Checked
+                ? "Тестовый WebView2 открыл HTTPS-страницу в строгом режиме DoH без системного DNS-fallback."
+                : "Тестовый WebView2 открыл HTTPS-страницу через системные DNS-настройки.";
         }
         catch (Exception ex)
         {
             _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-            _checkResult.Text = "Подтверждение DoH не пройдено: " + ex.Message;
+            _checkResult.Text = "Проверка HTTPS/DoH не пройдена: " + ex.Message;
         }
         finally
         {
+            if (probe is not null)
+            {
+                Controls.Remove(probe);
+                probe.Dispose();
+            }
+            if (!string.IsNullOrWhiteSpace(profileFolder))
+            {
+                try { Directory.Delete(profileFolder, true); } catch { }
+            }
             _check.Enabled = _dohToggle.Checked;
         }
     }
 
-    private static bool IsValidConfirmationResponse(byte[] packet)
-    {
-        if (packet.Length < 12 || packet[0] != 0x50 || packet[1] != 0x42 ||
-            (packet[2] & 0x80) == 0 || (packet[3] & 0x0F) != 0)
-            return false;
-        var questions = (packet[4] << 8) | packet[5];
-        var answers = (packet[6] << 8) | packet[7];
-        return questions == 1 && answers > 0;
-    }
-
-    private static byte[] BuildDnsProbePacket() =>
-    [
-        0x50, 0x42, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x07, (byte)'e', (byte)'x', (byte)'a', (byte)'m', (byte)'p', (byte)'l', (byte)'e',
-        0x03, (byte)'c', (byte)'o', (byte)'m', 0x00, 0x00, 0x02, 0x00, 0x01
-    ];
-
-    private string BuildCheckUrl()
+    private string BuildDohTemplate()
     {
         var provider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
         var value = provider switch
         {
-            "Google" => "https://dns.google/dns-query",
-            "Quad9" => "https://dns.quad9.net/dns-query",
+            "Google" => "https://dns.google/dns-query{?dns}",
+            "Quad9" => "https://dns.quad9.net/dns-query{?dns}",
             "Свой сервер" => _customDohUrl.Text.Trim(),
-            _ => "https://cloudflare-dns.com/dns-query",
+            _ => "https://cloudflare-dns.com/dns-query{?dns}",
         };
-        return value.Replace("{?dns}", string.Empty).TrimEnd('?');
+        if (!IsValidCustomDohUrl(value))
+            throw new InvalidOperationException("Укажите корректный HTTPS DoH endpoint.");
+        return value;
     }
 
     private void SaveSettings()

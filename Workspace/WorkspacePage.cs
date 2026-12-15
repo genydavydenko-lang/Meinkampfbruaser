@@ -25,8 +25,10 @@ button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);
 body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 8px 24px var(--shadow)}body.minimal .preview,body.minimal .preview-placeholder{height:104px;filter:saturate(.38) contrast(.94) brightness(.88)}body.minimal .card-meta{height:70px;padding:8px 11px}body.minimal .tab-url{display:none}body.minimal .tab-title{font-size:12px}body.minimal .tab-group{font-size:9px}body.minimal .tab-card.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 10px 24px var(--shadow)}
 #board{position:absolute;inset:77px 0 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 #canvas{position:relative;width:2400px;height:1600px;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
+ body{animation:workspace-enter .26s cubic-bezier(.22,1,.36,1) both}
+ @keyframes workspace-enter{from{opacity:.48;transform:translateX(34px)}to{opacity:1;transform:translateX(0)}}
  .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:17px;background:var(--glass);backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;z-index:1;transition:left .045s linear,top .045s linear,border-color .12s,box-shadow .12s,transform .12s}
- .group-frame{position:absolute;border:2px solid color-mix(in srgb,var(--accent) 78%,transparent);border-radius:23px;background:color-mix(in srgb,var(--accent) 5%,transparent);pointer-events:none;z-index:8;transition:left .045s linear,top .045s linear,width .045s linear,height .045s linear;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 12%,transparent),0 8px 26px var(--shadow)}
+ .group-frame{position:absolute;border:2px solid color-mix(in srgb,var(--accent) 78%,transparent);border-radius:23px;background:transparent;pointer-events:none;z-index:8;transition:left .045s linear,top .045s linear,width .045s linear,height .045s linear;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 12%,transparent),0 8px 26px var(--shadow)}
  .group-frame .group-caption{position:absolute;left:15px;top:-13px;padding:4px 11px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--stroke));border-radius:9px;background:var(--panel);color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 4px 14px var(--shadow)}
 .tab-card:hover{border-color:color-mix(in srgb,var(--accent) 65%,var(--stroke))}.tab-card.selected{border:2px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent),0 14px 34px var(--shadow)}
 .tab-card.active-tab:after{content:"АКТИВНАЯ";position:absolute;right:11px;top:10px;font-size:9px;letter-spacing:.08em;color:var(--accent);font-weight:750;background:var(--panel);padding:4px 7px;border-radius:7px}
@@ -45,13 +47,13 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:9px 14px;border:1px solid var(--stroke);border-radius:11px;background:var(--panel);color:var(--muted);opacity:0;transition:.2s;pointer-events:none;z-index:30}
 #context{position:fixed;display:none;min-width:190px;padding:6px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);box-shadow:0 18px 48px var(--shadow);backdrop-filter:blur(24px);z-index:1000}
 #context button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 11px;border-radius:8px;font-size:12px}#context button:hover{background:color-mix(in srgb,var(--accent) 17%,transparent)}#context .danger{color:#ff858e}
-#group-labels{position:absolute;inset:0;pointer-events:none;z-index:0}.group-label{position:absolute;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
+#group-labels{position:absolute;inset:0;pointer-events:none;z-index:10}.group-label{position:absolute;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
 #count{font-variant-numeric:tabular-nums;color:var(--muted);font-size:11px;white-space:nowrap}
 @media(max-width:760px){header{padding:0 10px;gap:7px}h1{font-size:15px}.sub{display:none}#filter{width:120px}.tab-card{width:220px;height:200px}.preview,.preview-placeholder{height:124px}.card-meta{height:76px}}
 </style></head>
 <body data-theme="__THEME__">
 <header>
- <div><h1>Рабочее пространство</h1><div class="sub">Свайп от правого края влево возвращает к странице. Обводи вкладки мышью, чтобы выделить.</div></div>
+ <div><h1>Рабочее пространство</h1><div class="sub">Проведи мышью вправо по пустому месту, чтобы вернуться. Обводи вкладки, чтобы выделить.</div></div>
  <div class="spacer"></div>
  <input id="filter" type="search" placeholder="Найти вкладку…" autocomplete="off">
  <button id="minimal" type="button" title="Единый минималистичный стиль">Минимализм</button>
@@ -152,7 +154,7 @@ function insidePolygon(p,poly){let inside=false;for(let i=0,j=poly.length-1;i<po
 function updateLasso(){lassoPath.setAttribute('d',drawing?.points.length?('M '+drawing.points.map(p=>p.x+','+p.y).join(' L ')+(drawing.closed?' Z':'')): '')}
 function startLasso(e){
  if(navigationSwipe)return;
- if(e.pointerType==='touch'){touch={x:e.clientX,y:e.clientY,time:Date.now(),id:null};return}
+ if(e.pointerType==='touch')return;
  if(e.button!==0||e.target.closest('.tab-card'))return;
  e.preventDefault();const p=point(e);drawing={points:[p],closed:false,additive:e.ctrlKey};if(!drawing.additive)selected.clear();canvas.setPointerCapture(e.pointerId);updateLasso();renderSelection();
 }
@@ -164,48 +166,39 @@ canvas.addEventListener('pointermove',e=>{
  const poly=drawing.points;tabs.forEach(t=>{const center={x:t.x+t.width/2,y:t.y+t.height/2};if(insidePolygon(center,poly))selected.add(t.id);else if(!drawing.additive)selected.delete(t.id)});renderSelection();
 });
 function endGesture(e){
- if(touch){const dx=e.clientX-touch.x,dy=e.clientY-touch.y,id=touch.id;touch=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.25){if(dx<0)post('workspace:home');else post('workspace:previous')}else if(id){post('workspace:activate:'+id)}return}
+ if(workspaceSwipe?.claimed)return;
  if(!drawing)return;drawing.closed=true;updateLasso();const poly=drawing.points;if(poly.length>=3){tabs.forEach(t=>{if(insidePolygon({x:t.x+t.width/2,y:t.y+t.height/2},poly))selected.add(t.id)});renderSelection()}drawing=null;setTimeout(()=>{lassoPath.setAttribute('d','')},140);updateToolbar()
 }
-// Touch Events avoid the pointer-capture cancellation that WebView2 can trigger during native panning.
-let nativeTouchStart=null,nativeTouchHandled=false,nativeTouchSeen=false;
-document.addEventListener('touchstart',e=>{
- if(e.touches.length!==1||e.target.closest('button,input,#context,.close')){nativeTouchStart=null;return}
- nativeTouchSeen=true;const p=e.touches[0];nativeTouchStart={x:p.clientX,y:p.clientY};nativeTouchHandled=false;
-},{capture:true,passive:true});
-document.addEventListener('touchmove',e=>{
- if(!nativeTouchStart||e.touches.length!==1)return;
- const p=e.touches[0],dx=p.clientX-nativeTouchStart.x,dy=p.clientY-nativeTouchStart.y;
- if(Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy)*1.2){e.preventDefault();nativeTouchHandled=true}
-},{capture:true,passive:false});
-document.addEventListener('touchend',e=>{
- if(!nativeTouchStart)return;
- const p=e.changedTouches[0],dx=p.clientX-nativeTouchStart.x,dy=p.clientY-nativeTouchStart.y;
- if(nativeTouchHandled&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.2)post(dx<0?'workspace:home':'workspace:previous');
- nativeTouchStart=null;nativeTouchHandled=false;nativeTouchSeen=false;
-},{capture:true,passive:true});
-document.addEventListener('touchcancel',()=>{nativeTouchStart=null;nativeTouchHandled=false;nativeTouchSeen=false},{capture:true,passive:true});
-// Pointer fallback for pen and touch devices which do not emit Touch Events.
+// A deliberate held-pointer swipe on the empty workspace canvas returns to the start page.
+let workspaceSwipe=null;
 document.addEventListener('pointerdown',e=>{
- if(e.pointerType!=='touch'||e.target.closest('button,input,#context,.close'))return;
- navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+ if(e.button!==0||e.target.closest('button,input,#context,.close,.tab-card,.group-caption'))return;
+ workspaceSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,claimed:false};
+ try{document.documentElement.setPointerCapture(e.pointerId)}catch{}
+},true);
+document.addEventListener('pointermove',e=>{
+ if(!workspaceSwipe||e.pointerId!==workspaceSwipe.id)return;
+ const dx=e.clientX-workspaceSwipe.x,dy=e.clientY-workspaceSwipe.y;
+ if(!workspaceSwipe.claimed&&Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy)*1.18){
+  workspaceSwipe.claimed=true;
+  drawing=null;
+  lassoPath.setAttribute('d','');
+ }
+ if(workspaceSwipe.claimed&&e.cancelable)e.preventDefault();
 },true);
 document.addEventListener('pointerup',e=>{
- if(!navigationSwipe||e.pointerId!==navigationSwipe.id)return;
- const dx=e.clientX-navigationSwipe.x,dy=e.clientY-navigationSwipe.y;
- if(!nativeTouchSeen&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.25)post(dx<0?'workspace:home':'workspace:previous');
- navigationSwipe=null;
+ if(!workspaceSwipe||e.pointerId!==workspaceSwipe.id)return;
+ const dx=e.clientX-workspaceSwipe.x,dy=e.clientY-workspaceSwipe.y,claimed=workspaceSwipe.claimed;
+ workspaceSwipe=null;
+ if(claimed&&dx>65&&Math.abs(dx)>Math.abs(dy)*1.18)post('workspace:home');
 },true);
-document.addEventListener('pointercancel',()=>navigationSwipe=null,true);
-let workspaceWheelX=0,workspaceWheelReset=0;
+document.addEventListener('pointercancel',()=>{workspaceSwipe=null;drawing=null;lassoPath.setAttribute('d','')},true);
 document.addEventListener('wheel',e=>{
  if(Math.abs(e.deltaX)<=Math.abs(e.deltaY)*1.15)return;
- workspaceWheelX+=e.deltaX;clearTimeout(workspaceWheelReset);
- workspaceWheelReset=setTimeout(()=>workspaceWheelX=0,180);
- if(Math.abs(workspaceWheelX)>62){post(workspaceWheelX>0?'workspace:home':'workspace:previous');workspaceWheelX=0;}
+ if(e.deltaX>62)post('workspace:home');
 },{passive:true});
 
-canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{touch=null;drawing=null;lassoPath.setAttribute('d','')});
+canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{drawing=null;lassoPath.setAttribute('d','')});
 function openMenu(x,y){menu.style.display='block';const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.min(x,innerWidth-w-10)+'px';menu.style.top=Math.min(y,innerHeight-h-10)+'px'}
 function closeMenu(){menu.style.display='none'}
 canvas.addEventListener('contextmenu',e=>{e.preventDefault();const card=e.target.closest('.tab-card');if(card&&!selected.has(card.dataset.id)){selected.clear();selected.add(card.dataset.id);renderSelection()}menuTarget=card?.dataset.id||null;openMenu(e.clientX,e.clientY)});

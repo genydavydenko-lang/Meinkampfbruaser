@@ -10,20 +10,80 @@ internal sealed class PasswordManagerForm : Form
     private readonly ComboBox _source = new();
     private readonly Label _status = new();
     private readonly string _theme;
+    private readonly bool _embedded;
+    private readonly FlowLayoutPanel _embeddedList = new()
+    {
+        Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoScroll = true,
+        Padding = new Padding(0, 4, 4, 4),
+        BackColor = Color.Transparent
+    };
 
-    public PasswordManagerForm(string theme)
+    public PasswordManagerForm(string theme, bool embedded = false)
     {
         _theme = theme;
+        _embedded = embedded;
         Text = "Пароли — PacketStauzer";
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = embedded ? FormBorderStyle.None : FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(820, 560);
+        ClientSize = embedded ? new Size(340, 540) : new Size(820, 560);
         Font = new Font("Segoe UI", 9.5f);
-        BuildUi();
+        if (_embedded) BuildEmbeddedUi();
+        else BuildUi();
         RefreshRows();
+    }
+
+    private void BuildEmbeddedUi()
+    {
+        var palette = GlassTheme.Get(_theme);
+        BackColor = palette.Surface;
+        ForeColor = palette.Text;
+        Padding = new Padding(10);
+
+        var header = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = Color.Transparent };
+        header.Controls.Add(new Label
+        {
+            Text = "Сохранённые аккаунты",
+            AutoSize = true,
+            Location = new Point(2, 0),
+            Font = new Font("Segoe UI Semibold", 13f),
+            ForeColor = palette.Text,
+            BackColor = Color.Transparent
+        });
+
+        var columns = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 30,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = Color.Transparent,
+            Padding = new Padding(8, 0, 8, 0)
+        };
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 27));
+        foreach (var caption in new[] { "САЙТ", "ЛОГИН", "ИСТОЧНИК" })
+            columns.Controls.Add(new Label
+            {
+                Text = caption,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                ForeColor = palette.Muted,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI Semibold", 7.5f)
+            });
+
+        var host = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Padding = Padding.Empty };
+        host.Controls.Add(_embeddedList);
+        Controls.Add(host);
+        Controls.Add(columns);
+        Controls.Add(header);
     }
 
     private void BuildUi()
@@ -203,8 +263,90 @@ internal sealed class PasswordManagerForm : Form
 
     private void RefreshRows()
     {
+        var saved = _vault.Snapshot();
+        if (_embedded)
+        {
+            var palette = GlassTheme.Get(_theme);
+            _embeddedList.SuspendLayout();
+            _embeddedList.Controls.Clear();
+            if (saved.Count == 0)
+            {
+                _embeddedList.Controls.Add(new Label
+                {
+                    Text = "Сохранённых паролей пока нет",
+                    Width = Math.Max(240, _embeddedList.ClientSize.Width - 12),
+                    Height = 72,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    ForeColor = palette.Muted,
+                    BackColor = Color.Transparent,
+                    Font = new Font("Segoe UI", 9f)
+                });
+            }
+            else
+            {
+                foreach (var item in saved)
+                {
+                    var card = new Panel
+                    {
+                        Width = Math.Max(250, _embeddedList.ClientSize.Width - 12),
+                        Height = 58,
+                        BackColor = Color.FromArgb(188, palette.Glass),
+                        Margin = new Padding(0, 0, 0, 7),
+                        Padding = new Padding(8, 4, 8, 4)
+                    };
+                    var row = new TableLayoutPanel
+                    {
+                        Dock = DockStyle.Fill,
+                        ColumnCount = 3,
+                        RowCount = 1,
+                        BackColor = Color.Transparent,
+                        Margin = Padding.Empty,
+                        Padding = Padding.Empty
+                    };
+                    row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+                    row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+                    row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 27));
+                    row.Controls.Add(new Label
+                    {
+                        Text = item.Site,
+                        Dock = DockStyle.Fill,
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = true,
+                        ForeColor = palette.Text,
+                        BackColor = Color.Transparent,
+                        Font = new Font("Segoe UI Semibold", 8.5f)
+                    }, 0, 0);
+                    row.Controls.Add(new Label
+                    {
+                        Text = item.Username,
+                        Dock = DockStyle.Fill,
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = true,
+                        ForeColor = palette.Text,
+                        BackColor = Color.Transparent,
+                        Font = new Font("Segoe UI", 8.2f)
+                    }, 1, 0);
+                    row.Controls.Add(new Label
+                    {
+                        Text = item.SourceBrowser,
+                        Dock = DockStyle.Fill,
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = true,
+                        ForeColor = palette.Muted,
+                        BackColor = Color.Transparent,
+                        Font = new Font("Segoe UI", 7.5f)
+                    }, 2, 0);
+                    card.Controls.Add(row);
+                    _embeddedList.Controls.Add(card);
+                }
+            }
+            _embeddedList.ResumeLayout(true);
+            _status.Text = string.Empty;
+            return;
+        }
+
         _grid.Rows.Clear();
-        foreach (var item in _vault.Snapshot())
+        foreach (var item in saved)
             _grid.Rows.Add(item.Site, item.Username, item.SourceBrowser, item.Id);
         _status.Text = $"Сохранено записей: {_grid.Rows.Count}";
     }

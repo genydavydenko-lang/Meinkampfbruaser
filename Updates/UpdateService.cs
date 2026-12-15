@@ -30,50 +30,56 @@ internal static class UpdateService
 
     public static async Task<UpdateCheckResult> CheckAsync(BrowserSettings settings, CancellationToken cancellationToken = default)
     {
-        var token = ReadToken(settings);
-        if (string.IsNullOrWhiteSpace(token))
-            return new UpdateCheckResult(null, "Для проверки обновлений частного GitHub-репозитория добавьте токен с правом Contents: Read в настройках браузера.");
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases?per_page=50");
-        request.Headers.UserAgent.ParseAdd("PacketStauzer-Updater/1.0");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repository + "/releases?per_page=50");
+        request.Headers.UserAgent.ParseAdd("PacketStauzer-Updater/1.1");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // The repository is public. A token is optional and is only useful for a higher API rate limit.
+        var token = ReadToken(settings);
+        if (!string.IsNullOrWhiteSpace(token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
         using var response = await Client.SendAsync(request, cancellationToken);
-        if (response.StatusCode == HttpStatusCode.NotFound || response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden)
-            return new UpdateCheckResult(null, "GitHub не разрешил доступ к релизам. Проверьте токен и его право Contents: Read.");
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return new UpdateCheckResult(null, "Публичный репозиторий или список релизов GitHub не найден.");
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            return new UpdateCheckResult(null, "GitHub временно ограничил запросы к API. Повторите проверку позже или добавьте необязательный токен в настройках.");
         response.EnsureSuccessStatusCode();
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        BrowserUpdate? latest = null;
-        Version current = Version.TryParse(AppInfo.Version, out var parsedCurrent) ? parsedCurrent : new Version(0, 0);
+        BrowserUpdate? latestPublished = null;
+        var current = Version.TryParse(AppInfo.Version, out var parsedCurrent) ? parsedCurrent : new Version(0, 0);
+
         foreach (var release in json.RootElement.EnumerateArray())
         {
             if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean()) continue;
-            if (!release.TryGetProperty("assets", out var assets)) continue;
+            if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) continue;
+
             foreach (var asset in assets.EnumerateArray())
             {
                 var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
                 if (!name.StartsWith("browser-win-x64-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
                 var versionText = name["browser-win-x64-".Length..^4];
-                if (!Version.TryParse(versionText, out var candidate) || candidate <= current) continue;
+                if (!Version.TryParse(versionText, out var candidate)) continue;
                 var url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
                 if (string.IsNullOrWhiteSpace(url)) continue;
                 var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
                 var tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? string.Empty : string.Empty;
-                if (latest is null || candidate > Version.Parse(latest.Version))
-                    latest = new BrowserUpdate(candidate.ToString(), url, digest, tag);
+                if (latestPublished is null || candidate > Version.Parse(latestPublished.Version))
+                    latestPublished = new BrowserUpdate(candidate.ToString(), url, digest, tag);
             }
         }
-        return new UpdateCheckResult(latest, latest is null ? "Установлена последняя версия." : null);
-    }
 
+        if (latestPublished is null)
+            return new UpdateCheckResult(null, "В публичных релизах пока нет ZIP-пакета для Windows x64.");
+        if (Version.Parse(latestPublished.Version) <= current)
+            return new UpdateCheckResult(null, $"Установлена версия {current}. Последний опубликованный релиз: {latestPublished.Version}. Новее опубликованного релиза нет.");
+        return new UpdateCheckResult(latestPublished, null);
+    }
     public static async Task DownloadAndInstallAsync(BrowserSettings settings, BrowserUpdate update, CancellationToken cancellationToken = default)
     {
-        var token = ReadToken(settings);
-        if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("Не найден токен GitHub. Добавьте его в настройках обновлений.");
         using var request = new HttpRequestMessage(HttpMethod.Get, update.DownloadUrl);
-        request.Headers.UserAgent.ParseAdd("PacketStauzer-Updater/1.0");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.UserAgent.ParseAdd("PacketStauzer-Updater/1.1");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
         using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();

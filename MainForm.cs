@@ -145,22 +145,34 @@ public bool IsHighlighted { get; set; }
             {
                 var hash = GroupName.Aggregate(17, (value, character) => unchecked(value * 31 + character));
                 var groupColor = Color.FromArgb(235, 90 + Math.Abs(hash % 120), 90 + Math.Abs((hash / 7) % 120), 120 + Math.Abs((hash / 13) % 110));
-                using var groupPen = new Pen(WithAlpha(groupColor, alpha), 1.5f);
-                g.DrawLine(groupPen, 5, 1.5f, Width - 5, 1.5f);
-                g.DrawLine(groupPen, 5, Height - 1.5f, Width - 5, Height - 1.5f);
-                if (GroupFirst) g.DrawLine(groupPen, 1.5f, 8, 1.5f, Height - 8);
-                if (GroupLast) g.DrawLine(groupPen, Width - 1.5f, 8, Width - 1.5f, Height - 8);
+                using var wash = new SolidBrush(WithAlpha(Color.FromArgb(32, groupColor), alpha));
+                g.FillRectangle(wash, GroupFirst ? 8 : 4, 1, Math.Max(0, Width - (GroupFirst ? 8 : 4) - (GroupLast ? 8 : 4)), 4);
+                using var groupPen = new Pen(WithAlpha(groupColor, alpha), 2f);
+                g.DrawLine(groupPen, GroupFirst ? 10 : 4, 2, GroupLast ? Width - 10 : Width - 4, 2);
+                g.DrawLine(groupPen, GroupFirst ? 10 : 4, Height - 2, GroupLast ? Width - 10 : Width - 4, Height - 2);
+                if (GroupFirst)
+                {
+                    g.DrawLine(groupPen, 2, 10, 2, Height - 10);
+                    g.DrawLine(groupPen, 2, 10, 10, 2);
+                    g.DrawLine(groupPen, 2, Height - 10, 10, Height - 2);
+                }
+                if (GroupLast)
+                {
+                    g.DrawLine(groupPen, Width - 2, 10, Width - 2, Height - 10);
+                    g.DrawLine(groupPen, Width - 10, 2, Width - 2, 10);
+                    g.DrawLine(groupPen, Width - 10, Height - 2, Width - 2, Height - 10);
+                }
             }
 
             if (Width < 14 || alpha < 20) return;
 
             var textLeft = 10;
-            if (Image is not null)
+            if (Image is not null && Width >= 116)
             {
                 g.DrawImage(Image, new Rectangle(10, (Height - 16) / 2, 16, 16));
                 textLeft = 32;
             }
-            var textRight = ShowCloseIcon && CloseIcon is not null ? Width - 30 : Width - 10;
+            var textRight = ShowCloseIcon ? Width - 30 : Width - 10;
             var textBounds = new Rectangle(textLeft, 0, Math.Max(0, textRight - textLeft), Height);
             TextRenderer.DrawText(g, Text, Font, textBounds, Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
@@ -172,8 +184,17 @@ public bool IsHighlighted { get; set; }
                 using var groupBrush = new SolidBrush(WithAlpha(groupColor, alpha));
                 g.FillEllipse(groupBrush, new RectangleF(6, Height - 8, 5, 5));
             }
-            if (ShowCloseIcon && CloseIcon is not null)
-                g.DrawImage(CloseIcon, new Rectangle(Width - 24, (Height - 16) / 2, 16, 16));
+            if (ShowCloseIcon)
+            {
+                if (CloseIcon is not null)
+                    g.DrawImage(CloseIcon, new Rectangle(Width - 24, (Height - 16) / 2, 16, 16));
+                else
+                {
+                    using var closePen = new Pen(WithAlpha(ForeColor, alpha), 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    g.DrawLine(closePen, Width - 21, 10, Width - 11, 20);
+                    g.DrawLine(closePen, Width - 11, 10, Width - 21, 20);
+                }
+            }
         }
 
         private static Color WithAlpha(Color color, int alpha) =>
@@ -227,12 +248,15 @@ public bool IsHighlighted { get; set; }
     private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _sidebarToggle = MakeButton("☰", "Инструменты");
-    private readonly Panel _toolRail = new() { Dock = DockStyle.Left, Width = 50, BackColor = Color.FromArgb(23, 26, 37), Padding = new Padding(3) };
+    private readonly Panel _toolRail = new() { Dock = DockStyle.Left, Width = 48, BackColor = Color.FromArgb(23, 26, 37), Padding = new Padding(2) };
     private readonly FlowLayoutPanel _toolRailButtons = new() { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent };
     private readonly Button _toolChatButton = MakeButton("✦", "ChatGPT");
     private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
     private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
-    private readonly Panel _rightSidebar = new() { Dock = DockStyle.Left, Width = 340, Visible = false, BackColor = Color.FromArgb(24, 27, 38), Padding = Padding.Empty };
+    private readonly Panel _rightSidebar = new() { Dock = DockStyle.None, Width = 0, Visible = false, BackColor = Color.FromArgb(238, 24, 27, 38), Padding = Padding.Empty };
+    private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
+    private int _sidebarPreferredWidth = 340;
+    private int _sidebarSlideTarget;
     private readonly Panel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(29, 32, 45), Padding = new Padding(10, 4, 8, 4) };
     private readonly Panel _sidebarContent = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 27, 38) };
     private readonly WebView2 _assistantSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
@@ -241,6 +265,7 @@ public bool IsHighlighted { get; set; }
     private bool _sidebarResizing;
     private int _sidebarResizeX;
     private bool _assistantSidebarReady;
+    private bool _assistantSidebarEventsAttached;
     private bool _downloadsSidebarReady;
     private PasswordManagerForm? _passwordSidebar;
     private string? _passwordSidebarTheme;
@@ -258,6 +283,7 @@ public bool IsHighlighted { get; set; }
     private readonly Button _home = MakeButton("⌂", "Новая вкладка");
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
+    private readonly Button _sidebarCloseButton = MakeButton("×", "Закрыть панель");
     private readonly Button _downloads = MakeButton("↓", "Загрузки");
     private readonly Button _checkUpdates = MakeButton("↻", "Проверить обновления GitHub");
     private readonly WindowChromeButton _minimize = MakeWindowButton("—", "Свернуть");
@@ -285,6 +311,7 @@ public bool IsHighlighted { get; set; }
     // Drag state: the drag never reorders the list. It only moves a gap between frozen slots,
     // so the neighbours can not compute a new order from their own moving positions.
     private int[] _dragSlots = Array.Empty<int>();
+    private int[] _dragSlotCounts = Array.Empty<int>();
     private int _dragHome;
     private int _dragSlot;
     private int _dragInsert;
@@ -357,6 +384,7 @@ public bool IsHighlighted { get; set; }
         _checkUpdates.Click += async (_, _) => await CheckForUpdatesManuallyAsync();
         _sessionTimer.Tick += (_, _) => { _sessionTimer.Stop(); SaveSession(); };
         _downloadsPopupTimer.Tick += (_, _) => { if (_downloadsPopup.Visible) RefreshDownloadsPopup(); };
+        _sidebarSlideTimer.Tick += (_, _) => AnimateToolSidebar();
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -369,6 +397,7 @@ public bool IsHighlighted { get; set; }
             _sessionTimer.Stop();
             _updateTimer.Stop();
             _downloadsPopupTimer.Stop();
+            _sidebarSlideTimer.Stop();
             foreach (var tab in _tabs) tab.View.Dispose();
             DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
@@ -414,7 +443,7 @@ public bool IsHighlighted { get; set; }
         _tabStrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _tabStrip.DoubleClick += (_, _) => ToggleMaximize();
         _tabStrip.Resize += (_, _) => ScheduleTabLayout();
-        _tabStrip.Paint += (_, e) => DrawTabGroupFrames(e.Graphics);
+        // Group outlines are painted by each tab itself, above its own surface.
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
@@ -424,27 +453,29 @@ public bool IsHighlighted { get; set; }
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
         {
             button.Size = new Size(42, 42);
-            button.Margin = new Padding(0, 4, 0, 4);
+            button.Margin = new Padding(0, 3, 0, 3);
             button.Font = new Font("Segoe UI", 16f);
+            button.BackColor = _toolRail.BackColor;
+            button.ForeColor = Color.FromArgb(230, 232, 242);
             if (button is GlassButton glassButton)
             {
-                glassButton.FillTop = Color.FromArgb(35, 38, 53);
-                glassButton.FillBottom = Color.FromArgb(35, 38, 53);
+                glassButton.IsFlat = true;
+                glassButton.FillTop = _toolRail.BackColor;
+                glassButton.FillBottom = _toolRail.BackColor;
+                glassButton.BorderColor = Color.Transparent;
+                glassButton.HoverTint = button.ForeColor;
             }
-            button.BackColor = Color.FromArgb(35, 38, 53);
-            button.ForeColor = Color.FromArgb(230, 232, 242);
             GlassTheme.ApplyRoundedRegion(button, 12);
         }
         _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton });
         _toolRail.Controls.Add(_toolRailButtons);
 
         var sidebarTitle = new Label { Text = "Инструменты", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f) };
-        var sidebarClose = MakeButton("×", "Закрыть панель");
-        sidebarClose.Size = new Size(30, 30);
-        sidebarClose.Dock = DockStyle.Right;
-        sidebarClose.Click += (_, _) => HideSidebar();
+        _sidebarCloseButton.Size = new Size(30, 30);
+        _sidebarCloseButton.Dock = DockStyle.Right;
+        _sidebarCloseButton.Click += (_, _) => HideSidebar();
         _sidebarHeader.Controls.Add(sidebarTitle);
-        _sidebarHeader.Controls.Add(sidebarClose);
+        _sidebarHeader.Controls.Add(_sidebarCloseButton);
 
         _sidebarContent.Controls.Add(_sidebarHome);
         _sidebarContent.Controls.Add(_assistantSidebarView);
@@ -454,9 +485,27 @@ public bool IsHighlighted { get; set; }
         _rightSidebar.Controls.Add(_sidebarHeader);
         _content.Controls.Add(_rightSidebar);
         _content.Controls.Add(_toolRail);
-        _sidebarGrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { _sidebarResizing = true; _sidebarResizeX = Cursor.Position.X; _sidebarGrip.Capture = true; } };
-        _sidebarGrip.MouseMove += (_, e) => { if (_sidebarResizing) { var dx = Cursor.Position.X - _sidebarResizeX; _sidebarResizeX = Cursor.Position.X; _rightSidebar.Width = Math.Clamp(_rightSidebar.Width + dx, 250, Math.Min(520, Math.Max(250, Width / 2))); } };
+        _content.Resize += (_, _) => LayoutToolSidebar();
+        LayoutToolSidebar();
+        _sidebarGrip.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            _sidebarResizing = true;
+            _sidebarResizeX = Cursor.Position.X;
+            _sidebarGrip.Capture = true;
+        };
+        _sidebarGrip.MouseMove += (_, e) =>
+        {
+            if (!_sidebarResizing) return;
+            var dx = Cursor.Position.X - _sidebarResizeX;
+            _sidebarResizeX = Cursor.Position.X;
+            _rightSidebar.Width = Math.Clamp(_rightSidebar.Width + dx, 270,
+                Math.Min(520, Math.Max(270, _content.ClientSize.Width - _toolRail.Width - 24)));
+            _sidebarPreferredWidth = _rightSidebar.Width;
+            _sidebarSlideTarget = _sidebarPreferredWidth;
+        };
         _sidebarGrip.MouseUp += (_, _) => { _sidebarResizing = false; _sidebarGrip.Capture = false; };
+        _sidebarSlideTimer.Tick += (_, _) => AnimateToolSidebar();
         _toolChatButton.Click += async (_, _) => await ShowAssistantSidebarAsync();
         _toolPasswordsButton.Click += (_, _) => ShowPasswordsSidebar();
         _toolDownloadsButton.Click += async (_, _) => await ShowDownloadsSidebarAsync();
@@ -682,10 +731,19 @@ public bool IsHighlighted { get; set; }
         var savedGroup = _workspaceStore.Load().Tabs.FirstOrDefault(entry => entry.Id == tab.Id)?.Group;
         if (!string.IsNullOrWhiteSpace(savedGroup)) tab.Group = savedGroup;
         tabButton.Tag = tab;
+        var closePressed = false;
         tabButton.MouseDown += (_, e) =>
         {
+            if (e.Button == MouseButtons.Middle) { CloseTab(tab); return; }
             if (e.Button != MouseButtons.Left) return;
             _dragSingleTab = (ModifierKeys & Keys.Control) == Keys.Control;
+            if (tabButton.Width >= 68 && e.X >= tabButton.Width - 30)
+            {
+                closePressed = true;
+                tabButton.Capture = true;
+                StyleTab(tab, true);
+                return;
+            }
             if (IsResizeEdge(tabButton, e.Location))
             {
                 _resizeTab = tab;
@@ -699,6 +757,7 @@ public bool IsHighlighted { get; set; }
         };
         tabButton.MouseMove += (_, e) =>
         {
+            if (closePressed) return;
             if (_resizeTab == tab) { ResizeTab(tab); return; }
             if (_dragTab != tab || e.Button != MouseButtons.Left)
             {
@@ -711,15 +770,23 @@ public bool IsHighlighted { get; set; }
         };
         tabButton.MouseUp += (_, e) =>
         {
+            if (e.Button == MouseButtons.Middle) { CloseTab(tab); return; }
             if (e.Button != MouseButtons.Left) return;
+            if (closePressed)
+            {
+                closePressed = false;
+                tabButton.Capture = false;
+                if (e.X >= tabButton.Width - 30 && e.Y >= 0 && e.Y < tabButton.Height) CloseTab(tab);
+                else SelectTab(tab);
+                return;
+            }
             if (_resizeTab == tab) { _resizeTab = null; ScheduleSessionSave(); return; }
             var wasDragging = _draggingTab && _dragTab == tab;
             _dragTab = null;
             _draggingTab = false;
             if (wasDragging) { EndTabDrag(tab); return; }
             _dragSingleTab = false;
-            if (e.X >= tabButton.Width - 30 && tabButton.Width >= 88) CloseTab(tab);
-            else SelectTab(tab);
+            SelectTab(tab);
         };
         tabButton.MouseEnter += (_, _) => StyleTab(tab, true);
         tabButton.MouseLeave += (_, _) =>
@@ -1175,13 +1242,17 @@ input::placeholder{color:var(--muted)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent);overflow:hidden}.tile .dot img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
+main{animation:hub-enter .24s cubic-bezier(.22,1,.36,1) both}
+#hub-edit{animation:hub-enter .24s cubic-bezier(.22,1,.36,1) both}
+@keyframes hub-enter{from{opacity:.38;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}
 .tile-edit{position:absolute;right:6px;top:6px;width:25px;height:25px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid var(--stroke);border-radius:8px;background:var(--glass2);color:var(--text);cursor:pointer;font:14px Segoe UI;z-index:2}
-body.edit-mode .tile-edit{display:flex}
+.tile-delete{position:absolute;left:6px;bottom:6px;width:25px;height:25px;padding:0;display:none;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,#ff7f8b 45%,var(--stroke));border-radius:8px;background:var(--glass2);color:#ff8792;cursor:pointer;font:16px Segoe UI;z-index:2}
+body.edit-mode .tile-edit,body.edit-mode .tile-delete{display:flex}
 body.edit-mode .tile{border-color:color-mix(in srgb,var(--accent) 60%,var(--stroke));cursor:pointer}
 .tile-add{width:96px;height:96px;border:1px dashed color-mix(in srgb,var(--accent) 65%,var(--stroke));border-radius:22px;background:color-mix(in srgb,var(--accent) 9%,var(--glass));color:var(--accent);font:32px Segoe UI;cursor:pointer;display:grid;place-items:center;transition:.2s}
 .tile-add:hover{background:color-mix(in srgb,var(--accent) 16%,var(--glass));transform:translateY(-3px)}
-#hub-edit{position:fixed;top:16px;right:18px;z-index:8;padding:9px 13px;border:1px solid var(--stroke);border-radius:12px;background:var(--glass2);color:var(--text);font:12px Segoe UI;cursor:pointer;backdrop-filter:blur(18px);box-shadow:0 8px 24px var(--shadow)}
-#hub-edit:hover{border-color:var(--accent)}
+#hub-edit{position:fixed;top:16px;right:18px;z-index:8;width:42px;height:42px;padding:0;border:1px solid var(--stroke);border-radius:14px;background:var(--glass2);color:var(--text);font:18px Segoe UI;cursor:pointer;backdrop-filter:blur(18px);box-shadow:0 8px 24px var(--shadow);display:grid;place-items:center}
+#hub-edit:hover{border-color:var(--accent);transform:translateY(-1px)}
 .tile-overlay[hidden]{display:none}
 .tile-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px;background:rgba(8,10,16,.55);backdrop-filter:blur(12px)}
 .tile-dialog{width:min(520px,94vw);max-height:min(760px,92vh);overflow:auto;border:1px solid var(--stroke);border-radius:22px;padding:22px;background:var(--glass2);color:var(--text);box-shadow:0 28px 90px var(--shadow);text-align:left}
@@ -1219,7 +1290,7 @@ body.edit-mode .tiles{min-height:112px}
   </div>
   <div class="tiles" id="tiles"></div>
  </main>
- <button id="hub-edit" type="button" title="Настроить быстрый доступ">✎　Редактировать плитки</button>
+ <button id="hub-edit" type="button" title="Редактировать плитки" aria-label="Редактировать плитки">✎</button>
  <div class="tile-overlay" id="tile-overlay" hidden>
    <section class="tile-dialog" role="dialog" aria-modal="true" aria-labelledby="tile-dialog-title">
      <h2 id="tile-dialog-title">Новая плитка</h2>
@@ -1609,7 +1680,15 @@ function makeTile(item, index) {
   a.addEventListener('pointerdown', e => begin(e, a)); a.addEventListener('pointermove', move); a.addEventListener('pointerup', end); a.addEventListener('pointercancel', end);
   if (editMode) {
     const gear = document.createElement('button'); gear.type = 'button'; gear.className = 'tile-edit'; gear.textContent = '⚙'; gear.title = 'Изменить плитку';
-    gear.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openTileEditor(index); }); a.append(gear);
+    gear.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openTileEditor(index); });
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'tile-delete'; remove.textContent = '×'; remove.title = 'Удалить плитку';
+    remove.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      links.splice(index, 1);
+      renderTiles();
+      window.chrome?.webview?.postMessage('quicklinks:save:' + JSON.stringify(links));
+    });
+    a.append(gear, remove);
   }
   return a;
 }
@@ -1620,7 +1699,9 @@ function renderTiles() {
     const add = document.createElement('button'); add.type = 'button'; add.className = 'tile-add'; add.textContent = '+'; add.title = 'Добавить плитку';
     add.addEventListener('click', () => openTileEditor(-1)); grid.append(add);
   }
-  document.getElementById('hub-edit').textContent = editMode ? 'Готово' : '✎　Редактировать плитки';
+  document.getElementById('hub-edit').textContent = editMode ? '✓' : '✎';
+  document.getElementById('hub-edit').title = editMode ? 'Готово' : 'Редактировать плитки';
+  document.getElementById('hub-edit').setAttribute('aria-label', editMode ? 'Готово' : 'Редактировать плитки');
   document.body.classList.toggle('edit-mode', editMode);
 }
 function setImagePreview(dataUri) {
@@ -1682,30 +1763,34 @@ document.getElementById('search-form').addEventListener('submit', e => {
   const q = document.getElementById('q').value.trim();
   if (q && window.chrome && chrome.webview) chrome.webview.postMessage('search:' + q);
 });
-// Touch Events: horizontal gestures are claimed before WebView2 routes them to native panning.
-let touchStart = null, touchHandled = false, wheelX = 0, wheelReset = 0;
-document.addEventListener('touchstart', e => {
-  if (e.touches.length !== 1 || e.target.closest('input,textarea,select,button,.tile')) { touchStart = null; return; }
-  const p = e.touches[0]; touchStart = { x: p.clientX, y: p.clientY }; touchHandled = false;
-}, { capture: true, passive: true });
-document.addEventListener('touchmove', e => {
-  if (!touchStart || e.touches.length !== 1) return;
-  const p = e.touches[0], dx = p.clientX - touchStart.x, dy = p.clientY - touchStart.y;
-  if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy) * 1.18) { e.preventDefault(); touchHandled = true; }
-}, { capture: true, passive: false });
-document.addEventListener('touchend', e => {
-  if (!touchStart) return;
-  const p = e.changedTouches[0], dx = p.clientX - touchStart.x, dy = p.clientY - touchStart.y;
-  if (touchHandled && Math.abs(dx) > 62 && Math.abs(dx) > Math.abs(dy) * 1.18) window.chrome?.webview?.postMessage('workspace:open');
-  touchStart = null; touchHandled = false;
-}, { capture: true, passive: true });
-document.addEventListener('touchcancel', () => { touchStart = null; touchHandled = false; }, { capture: true, passive: true });
-document.addEventListener('wheel', e => {
-  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.08 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
-  if (!delta) return;
-  wheelX += delta; clearTimeout(wheelReset); wheelReset = setTimeout(() => wheelX = 0, 180);
-  if (Math.abs(wheelX) > 58) { window.chrome?.webview?.postMessage('workspace:open'); wheelX = 0; }
-}, { passive: true });
+// A swipe here is a held mouse/touch pointer dragged horizontally.
+let hubSwipe=null, wheelX=0, wheelReset=0;
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.target.closest('input,textarea,select,button,.tile,.tile-overlay'))return;
+  hubSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,claimed:false};
+  try{document.documentElement.setPointerCapture(e.pointerId)}catch{}
+},{capture:true});
+document.addEventListener('pointermove',e=>{
+  if(!hubSwipe||e.pointerId!==hubSwipe.id)return;
+  const dx=e.clientX-hubSwipe.x,dy=e.clientY-hubSwipe.y;
+  if(!hubSwipe.claimed&&Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy)*1.18)hubSwipe.claimed=true;
+  if(hubSwipe.claimed&&e.cancelable)e.preventDefault();
+},{capture:true,passive:false});
+document.addEventListener('pointerup',e=>{
+  if(!hubSwipe||e.pointerId!==hubSwipe.id)return;
+  const dx=e.clientX-hubSwipe.x,dy=e.clientY-hubSwipe.y,claimed=hubSwipe.claimed;
+  hubSwipe=null;
+  if(claimed&&dx<-65&&Math.abs(dx)>Math.abs(dy)*1.18)
+    window.chrome?.webview?.postMessage('workspace:open');
+},{capture:true});
+document.addEventListener('pointercancel',()=>hubSwipe=null,{capture:true});
+document.addEventListener('wheel',e=>{
+  const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)*1.08?e.deltaX:(e.shiftKey?e.deltaY:0);
+  if(!delta)return;
+  wheelX+=delta;clearTimeout(wheelReset);
+  wheelReset=setTimeout(()=>wheelX=0,180);
+  if(wheelX<-58){window.chrome?.webview?.postMessage('workspace:open');wheelX=0}
+},{passive:true});
 
 function begin(e, tile) {
   if (e.button !== 0) return;
@@ -1861,31 +1946,11 @@ function remember() {
     private void UpdateTabLabel(BrowserTab tab)
     {
         var title = string.IsNullOrWhiteSpace(tab.Title) ? "Новая вкладка" : tab.Title.Trim();
-        var width = tab.Button.Width;
-        var hasIcon = tab.Button.Image is not null;
         var hovered = !_draggingTab && tab.Button.ClientRectangle.Contains(tab.Button.PointToClient(Cursor.Position));
-        var showClose = width >= 88 && hovered;
-        var prefix = hasIcon ? string.Empty : "🌐 ";
-        var reserved = (hasIcon ? 32 : 12) + (showClose ? 28 : 8) + prefix.Length * 7;
-        var capacity = Math.Max(0, (width - reserved) / 7);
-
-        string label;
-        if (capacity < 5)
-        {
-            label = string.Empty;
-        }
-        else if (width < 132)
-        {
-            var firstWord = title.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? title;
-            label = firstWord.Length > capacity ? firstWord[..Math.Max(1, capacity - 1)] + "…" : firstWord;
-        }
-        else
-        {
-            label = title.Length > capacity ? title[..Math.Max(1, capacity - 1)] + "…" : title;
-        }
-
-        tab.Button.ShowCloseIcon = showClose;
-        tab.Button.Text = label.Length > 0 ? prefix + label : hasIcon ? string.Empty : "🌐";
+        tab.Button.ShowCloseIcon = tab.Button.Width >= 68 && hovered;
+        // Keep the actual page title in the control. Its owner-drawn painter handles ellipsis;
+        // replacing it with an empty string here made titles disappear during width animation.
+        tab.Button.Text = title;
         tab.Button.AccessibleName = title;
         tab.Button.Invalidate();
     }
@@ -1910,17 +1975,44 @@ function remember() {
     /// <summary>Keep tabs belonging to the same named group adjacent in the top strip.</summary>
     private void ReorderTabsByGroup()
     {
-        var ordered = _tabs
-            .Select((tab, index) => new { Tab = tab, Index = index, Group = string.IsNullOrWhiteSpace(tab.Group) ? "Без группы" : tab.Group })
-            .GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(group => group.Min(item => item.Index))
-            .SelectMany(group => group.OrderBy(item => item.Index).Select(item => item.Tab))
-            .ToList();
+        var ordered = new List<BrowserTab>(_tabs.Count);
+        var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tab in _tabs)
+        {
+            var name = tab.Group?.Trim() ?? string.Empty;
+            if (name.Length == 0 || name.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+            {
+                ordered.Add(tab);
+                continue;
+            }
+
+            if (emitted.Add(name))
+                ordered.AddRange(_tabs.Where(item => string.Equals(item.Group?.Trim(), name, StringComparison.OrdinalIgnoreCase)));
+        }
 
         if (_tabs.SequenceEqual(ordered)) return;
         _tabs.Clear();
         _tabs.AddRange(ordered);
         LayoutTabs();
+    }
+
+    private static List<List<BrowserTab>> BuildTabBlocks(IReadOnlyList<BrowserTab> tabs)
+    {
+        var blocks = new List<List<BrowserTab>>();
+        var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tab in tabs)
+        {
+            var name = tab.Group?.Trim() ?? string.Empty;
+            if (name.Length == 0 || name.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+            {
+                blocks.Add(new List<BrowserTab> { tab });
+                continue;
+            }
+
+            if (emitted.Add(name))
+                blocks.Add(tabs.Where(item => string.Equals(item.Group?.Trim(), name, StringComparison.OrdinalIgnoreCase)).ToList());
+        }
+        return blocks;
     }
 
     /// <summary>Computes the slot of every tab. A dragged tab follows the pointer and leaves one gap.</summary>
@@ -2100,15 +2192,20 @@ function remember() {
         {
             var firstGroupIndex = _tabs.FindIndex(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
             _dragInsertBase = _tabs.Take(firstGroupIndex).Count(item => !_draggedTabs.Contains(item));
-            _dragSlots = remaining.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase))
-                .Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+            var groupMembers = remaining.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase)).ToList();
+            _dragSlots = groupMembers.Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+            _dragSlotCounts = Enumerable.Range(1, _dragSlots.Length).ToArray();
         }
         else
         {
             _dragInsertBase = 0;
-            _dragSlots = remaining.Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+            var blocks = BuildTabBlocks(remaining);
+            _dragSlots = blocks.Select(block =>
+                (block.First().Button.TargetLeft + block.Last().Button.TargetLeft + block.Last().Button.TargetWidth) / 2).ToArray();
+            var inserted = 0;
+            _dragSlotCounts = blocks.Select(block => { inserted += block.Count; return inserted; }).ToArray();
         }
-        _dragInsert = _dragInsertBase + _dragSlots.Count(midpoint => midpoint < groupLeft);
+        UpdateDragInsert(groupLeft + _draggedBlockWidth / 2);
         UpdateTabTargets();
         foreach (var member in _draggedTabs) member.Button.TargetTop = TabTop - 4;
         _tabStrip.Invalidate();
@@ -2138,9 +2235,12 @@ function remember() {
     private void UpdateDragInsert(int cursorX)
     {
         var insert = 0;
-        foreach (var midpoint in _dragSlots)
-            if (cursorX > midpoint + DragSwapMargin) insert++;
-        _dragInsert = _dragInsertBase + Math.Clamp(insert, 0, _dragSlots.Length);
+        for (var index = 0; index < _dragSlots.Length; index++)
+        {
+            if (cursorX <= _dragSlots[index] + DragSwapMargin) break;
+            insert = _dragSlotCounts.Length > index ? _dragSlotCounts[index] : index + 1;
+        }
+        _dragInsert = _dragInsertBase + Math.Clamp(insert, 0, _tabs.Count - _draggedTabs.Count);
     }
 
     private void EndTabDrag(BrowserTab tab)
@@ -2188,6 +2288,7 @@ function remember() {
         _draggedOffsets.Clear();
         _draggedBlockWidth = 0;
         _dragSlots = Array.Empty<int>();
+        _dragSlotCounts = Array.Empty<int>();
         _tabStrip.Invalidate();
         LayoutTabs();
         ScheduleSessionSave();
@@ -2235,7 +2336,7 @@ function remember() {
 
     private async Task CheckForUpdatesAsync()
     {
-        if (IsDisposed || string.IsNullOrWhiteSpace(UpdateService.ReadToken(_settings))) return;
+        if (IsDisposed) return;
         try
         {
             var result = await UpdateService.CheckAsync(_settings);
@@ -2250,13 +2351,6 @@ function remember() {
 
     private async Task CheckForUpdatesManuallyAsync()
     {
-        if (string.IsNullOrWhiteSpace(UpdateService.ReadToken(_settings)))
-        {
-            MessageBox.Show(this, "Сначала добавьте GitHub-токен в Настройки → Обновления.",
-                "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            OpenSettings();
-            return;
-        }
         _checkUpdates.Enabled = false;
         try
         {
@@ -2371,26 +2465,19 @@ function remember() {
         _address.ForeColor = palette.Text;
         _content.BackColor = palette.Page;
         _toolRail.BackColor = palette.Chrome;
-        _rightSidebar.BackColor = palette.Surface;
-        _sidebarHeader.BackColor = palette.Chrome;
-        _sidebarContent.BackColor = palette.Surface;
+        _rightSidebar.BackColor = Color.FromArgb(238, palette.Surface);
+        _sidebarHeader.BackColor = Color.FromArgb(232, palette.Chrome);
+        _sidebarContent.BackColor = Color.FromArgb(222, palette.Surface);
         _sidebarGrip.BackColor = palette.Border;
         _sidebarHome.ForeColor = palette.Muted;
-        _assistantSidebarView.DefaultBackgroundColor = palette.Surface;
-        _downloadsSidebarView.DefaultBackgroundColor = palette.Surface;
-        foreach (var toolButton in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
-        {
-            toolButton.BackColor = palette.Glass;
-            toolButton.ForeColor = palette.Text;
-            if (toolButton is GlassButton toolGlass)
-            {
-                toolGlass.FillTop = palette.Glass;
-                toolGlass.FillBottom = palette.Glass;
-                toolGlass.BorderColor = palette.Border;
-                toolGlass.HoverTint = palette.Text;
-                toolGlass.Invalidate();
-            }
-        }
+        _assistantSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
+        _downloadsSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
+        foreach (var button in new[] { _sidebarToggle, _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _closeAll })
+            ApplyFlatIconButton(button, button.Parent?.BackColor ?? barColor, palette.Text);
+        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
+            ApplyFlatIconButton(button, _toolRail.BackColor, palette.Text);
+        ApplyFlatIconButton(_sidebarCloseButton, _sidebarHeader.BackColor, palette.Text);
+        ApplyFlatIconButton(_downloadsPopupClose, _downloadsPopup.BackColor, palette.Text);
         if (_downloadsPopup.Visible)
         {
             _downloadsPopupFingerprint = "\0";
@@ -2491,11 +2578,27 @@ function remember() {
             }
         }
 
+        LayoutToolSidebar();
         _topBar.Invalidate();
         _addressBar.Invalidate();
         _addressFrame.Invalidate();
         _content.Invalidate();
         LayoutTabs(animate: false);
+    }
+
+    private static void ApplyFlatIconButton(Button button, Color surface, Color text)
+    {
+        button.BackColor = surface;
+        button.ForeColor = text;
+        if (button is GlassButton glass)
+        {
+            glass.IsFlat = true;
+            glass.FillTop = surface;
+            glass.FillBottom = surface;
+            glass.BorderColor = Color.Transparent;
+            glass.HoverTint = text;
+            glass.Invalidate();
+        }
     }
 
     private void ApplyButtonIcon(Button button, string assetName, string fallback)
@@ -2912,41 +3015,81 @@ function remember() {
         return button;
     }
 
+    private void LayoutToolSidebar()
+    {
+        if (_rightSidebar.IsDisposed || _content.IsDisposed) return;
+        _rightSidebar.Location = new Point(_toolRail.Width + 7, 8);
+        _rightSidebar.Height = Math.Max(0, _content.ClientSize.Height - 16);
+        _rightSidebar.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
+    }
+
+    private void OpenToolSidebar()
+    {
+        LayoutToolSidebar();
+        _rightSidebar.Visible = true;
+        _rightSidebar.BringToFront();
+        _toolRail.BringToFront();
+        _sidebarSlideTarget = Math.Clamp(_sidebarPreferredWidth, 270,
+            Math.Min(520, Math.Max(270, _content.ClientSize.Width - _toolRail.Width - 24)));
+        _sidebarSlideTimer.Start();
+    }
+
+    private void AnimateToolSidebar()
+    {
+        if (_rightSidebar.IsDisposed) { _sidebarSlideTimer.Stop(); return; }
+        var target = _sidebarSlideTarget;
+        var current = _rightSidebar.Width;
+        if (current == target)
+        {
+            _sidebarSlideTimer.Stop();
+            if (target == 0) _rightSidebar.Visible = false;
+            return;
+        }
+
+        var distance = target - current;
+        var step = Math.Max(18, (int)Math.Ceiling(Math.Abs(distance) * .28));
+        var next = Math.Abs(distance) <= step ? target : current + Math.Sign(distance) * step;
+        _rightSidebar.Width = Math.Max(0, next);
+        _toolRail.BringToFront();
+        if (next == target)
+        {
+            _sidebarSlideTimer.Stop();
+            if (target == 0) _rightSidebar.Visible = false;
+        }
+    }
+
     private void ShowSidebarHome()
     {
-        _rightSidebar.Visible = true;
         _sidebarHome.Visible = true;
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
-        _rightSidebar.BringToFront();
-        _toolRail.BringToFront();
+        OpenToolSidebar();
     }
 
     private void ShowToolPanel(Control selected)
     {
         _downloadsPopup.Visible = false;
         _downloadsPopupTimer.Stop();
-        _rightSidebar.Visible = true;
         _sidebarHome.Visible = false;
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
         selected.Visible = true;
         selected.BringToFront();
+        OpenToolSidebar();
         _sidebarHeader.BringToFront();
         _sidebarGrip.BringToFront();
-        _rightSidebar.BringToFront();
         _toolRail.BringToFront();
     }
 
     private void HideSidebar()
     {
-        _rightSidebar.Visible = false;
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
-        _toolRail.BringToFront();
+        _sidebarSlideTarget = 0;
+        if (_rightSidebar.Visible) _sidebarSlideTimer.Start();
     }
 
     private async Task ShowAssistantSidebarAsync()
@@ -2956,13 +3099,34 @@ function remember() {
         try
         {
             await _assistantSidebarView.EnsureCoreWebView2Async(await GetEnvironmentAsync(_settings));
-            _assistantSidebarView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
-            _assistantSidebarView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-            _assistantSidebarView.CoreWebView2.Navigate("https://chatgpt.com/");
-            _assistantSidebarReady = true;
+            var core = _assistantSidebarView.CoreWebView2;
+            core.Settings.AreDefaultContextMenusEnabled = true;
+            core.Settings.IsStatusBarEnabled = false;
+            if (!_assistantSidebarEventsAttached)
+            {
+                core.ServerCertificateErrorDetected += (_, e) =>
+                    e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+                core.NavigationCompleted += (_, e) =>
+                {
+                    _assistantSidebarReady = e.IsSuccess;
+                    if (!e.IsSuccess && !IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            if (!IsDisposed)
+                                MessageBox.Show(this,
+                                    $"ChatGPT не загрузился через HTTPS. Ошибка WebView2: {DescribeWebError(e.WebErrorStatus)} Проверьте DoH и сертификат соединения.",
+                                    "ChatGPT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }));
+                    }
+                };
+                _assistantSidebarEventsAttached = true;
+            }
+            core.Navigate("https://chatgpt.com/");
         }
         catch (Exception ex)
         {
+            _assistantSidebarReady = false;
             _assistantSidebarView.Visible = false;
             _sidebarHome.Visible = true;
             MessageBox.Show(this, "Не удалось открыть ChatGPT: " + ex.Message,
@@ -2979,7 +3143,7 @@ function remember() {
                 _sidebarContent.Controls.Remove(_passwordSidebar);
                 _passwordSidebar.Dispose();
             }
-            _passwordSidebar = new PasswordManagerForm(_settings.Theme)
+            _passwordSidebar = new PasswordManagerForm(_settings.Theme, embedded: true)
             {
                 TopLevel = false,
                 FormBorderStyle = FormBorderStyle.None,
@@ -3345,7 +3509,7 @@ function remember() {
         if (index < 0) return;
         var wasActive = _active == tab;
         _tabs.Remove(tab);
-        if (_dragTab == tab || _draggedTabs.Contains(tab)) { _dragTab = null; _draggingTab = false; _tabDetached = false; _dragSlots = Array.Empty<int>(); _draggedTabs.Clear(); _draggedOffsets.Clear(); }
+        if (_dragTab == tab || _draggedTabs.Contains(tab)) { _dragTab = null; _draggingTab = false; _tabDetached = false; _dragSlots = Array.Empty<int>(); _dragSlotCounts = Array.Empty<int>(); _draggedTabs.Clear(); _draggedOffsets.Clear(); }
         if (_resizeTab == tab) _resizeTab = null;
         _content.Controls.Remove(tab.View);
         tab.View.Dispose();
@@ -3391,6 +3555,10 @@ function remember() {
         _tabs.Clear();
         _dragTab = null;
         _resizeTab = null;
+        _dragSlots = Array.Empty<int>();
+        _dragSlotCounts = Array.Empty<int>();
+        _draggedTabs.Clear();
+        _draggedOffsets.Clear();
         _draggingTab = false;
         _tabDetached = false;
         _active = null;
