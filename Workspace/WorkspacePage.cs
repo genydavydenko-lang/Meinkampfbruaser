@@ -31,8 +31,8 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 body{animation:workspace-enter .14s ease-out both}
 @keyframes workspace-enter{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--glass) 92%,white 8%),var(--glass));backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;z-index:1;transition:border-color .12s,box-shadow .12s}
-.group-frame{position:absolute;border:1.5px solid color-mix(in srgb,var(--accent) 72%,transparent);border-radius:18px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 6%,transparent),color-mix(in srgb,var(--panel) 12%,transparent));pointer-events:none;z-index:0;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 10%,transparent);transition:opacity .12s}
-.group-frame .group-caption{position:absolute;left:15px;top:-13px;padding:4px 12px;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--stroke));border-radius:10px;background:var(--panel);color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 4px 14px var(--shadow)}
+.group-frame{position:absolute;border:1.5px solid color-mix(in srgb,var(--accent) 72%,transparent);border-radius:16px;background:color-mix(in srgb,var(--accent) 5%,transparent);pointer-events:none;z-index:0;transition:opacity .12s}
+.group-frame .group-caption{position:absolute;left:12px;top:3px;padding:3px 10px;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--stroke));border-radius:9px;background:var(--panel);color:var(--accent);font-size:10px;line-height:1.2;font-weight:750;letter-spacing:.05em;text-transform:uppercase;max-width:min(240px,calc(100% - 24px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 4px 14px var(--shadow)}
 .tab-card:hover{border-color:color-mix(in srgb,var(--accent) 65%,var(--stroke))}.tab-card.selected{border:2px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent),0 14px 34px var(--shadow)}
 .tab-card.active-tab:after{content:"АКТИВНАЯ";position:absolute;right:11px;top:10px;font-size:9px;letter-spacing:.08em;color:var(--accent);font-weight:750;background:var(--panel);padding:4px 7px;border-radius:7px}
 .tab-card.dragging{z-index:20;cursor:grabbing;transform:scale(1.012);box-shadow:0 20px 46px var(--shadow);border-color:var(--accent)}
@@ -64,7 +64,7 @@ body{animation:workspace-enter .14s ease-out both}
 </style></head>
 <body data-theme="__THEME__" data-ps-page="workspace">
 <header>
- <div><h1>Рабочее пространство</h1><div class="sub">Стрелка влево возвращает на главную. Обводи вкладки, чтобы выделить.</div></div>
+ <div><h1>Первичный бульон</h1><div class="sub">Рабочее пространство. Стрелка влево возвращает на главную, обводи вкладки, чтобы выделить.</div></div>
  <div class="spacer"></div>
  <input id="filter" type="search" placeholder="Найти вкладку…" autocomplete="off">
  <button id="minimal" type="button" title="Единый минималистичный стиль">Минимализм</button>
@@ -75,6 +75,9 @@ body{animation:workspace-enter .14s ease-out both}
 <div id="context">
  <button data-action="group">✚　Сгруппировать выбранные</button>
  <button data-action="ungroup">↗　Убрать из группы</button>
+ <button data-action="rename-group">✎　Переименовать группу</button>
+ <button data-action="ungroup-group">⇱　Распустить группу</button>
+ <button data-action="close-group" class="danger">×　Закрыть группу</button>
  <button data-action="select-all">▧　Выбрать все</button>
  <button data-action="clear">Очистить выделение</button>
  <button data-action="close-selected" class="danger">×　Закрыть выбранные</button>
@@ -93,8 +96,8 @@ let tabs=__TABS__;
 const canvas=document.getElementById('canvas'),board=document.getElementById('board'),lasso=document.getElementById('lasso'),lassoPath=document.getElementById('lassoPath'),menu=document.getElementById('context');
 const nameDialog=document.getElementById('name-dialog'),nameForm=document.getElementById('name-form'),nameInput=document.getElementById('name-input');
 const selected=new Set();
-let drawing=null,drag=null,resizeDrag=null,groupDrag=null,menuTarget=null,pendingGroupIds=[],pendingTabs=null;
-const MIN_W=190,MAX_W=420,MIN_H=150,MAX_H=320,CAPTION_OFFSET=18,GROUP_PAD=14;
+let drawing=null,drag=null,resizeDrag=null,groupDrag=null,menuTarget=null,pendingGroupIds=[],pendingMode='create',pendingRename='',pendingTabs=null;
+const MIN_W=190,MAX_W=420,MIN_H=150,MAX_H=320,CAPTION_OFFSET=30,GROUP_PAD=14;
 const byId=id=>tabs.find(t=>t.id===id);
 const normGroup=name=>{const value=String(name??'').trim();return value&&value.toLocaleLowerCase()!=='без группы'?value:'Без группы'};
 const isRealGroup=name=>normGroup(name)!=='Без группы';
@@ -116,8 +119,18 @@ function boundsOf(items){
  if(!items.length)return null;
  const minX=Math.min(...items.map(t=>t.x)),minY=Math.min(...items.map(t=>t.y));
  const maxX=Math.max(...items.map(t=>t.x+t.width)),maxY=Math.max(...items.map(t=>t.y+t.height));
- const x=Math.max(0,minX-GROUP_PAD),y=Math.max(0,minY-CAPTION_OFFSET);
- return{x,y,right:maxX+GROUP_PAD,bottom:maxY+GROUP_PAD,width:Math.max(0,maxX+GROUP_PAD-x),height:Math.max(0,maxY+GROUP_PAD-y)};
+   const x=Math.max(0,minX-GROUP_PAD),y=Math.max(0,minY-CAPTION_OFFSET);
+  return{x,y,right:maxX+GROUP_PAD,bottom:maxY+GROUP_PAD,width:Math.max(0,maxX+GROUP_PAD-x),height:Math.max(0,maxY+GROUP_PAD-y),minY};
+}
+function positionGroupFrame(frame,items){
+ const b=boundsOf(items),caption=frame.querySelector('.group-caption');
+ frame.style.left=b.x+'px';frame.style.top=b.y+'px';frame.style.width=b.width+'px';
+ // The caption has its own row above the cards. Near the top edge it moves below them instead of overlapping.
+ const topSpace=b.minY-b.y;
+ let captionTop=3,height=b.height;
+ if(topSpace<27){captionTop=b.height+4;height=b.height+30}
+ frame.style.height=height+'px';
+ if(caption)caption.style.top=captionTop+'px';
 }
 function insideRect(point,rect,pad){return point.x>=rect.x-pad&&point.x<=rect.right+pad&&point.y>=rect.y-pad&&point.y<=rect.bottom+pad}
 function makeCard(tab){
@@ -164,12 +177,17 @@ function renderGroupLabels(){
  tabs.filter(matches).forEach(t=>{const name=normGroup(t.group);if(!isRealGroup(name))return;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(t)});
  for(const [name,items] of groups){
   if(items.length<2)continue;
-  const b=boundsOf(items),frame=document.createElement('div');
+  const frame=document.createElement('div');
   frame.className='group-frame';frame.dataset.group=name;
-  frame.style.left=b.x+'px';frame.style.top=b.y+'px';frame.style.width=b.width+'px';frame.style.height=b.height+'px';
-  const caption=document.createElement('div');caption.className='group-caption';caption.textContent=name+' · '+items.length;caption.title='Перетащить всю группу';
+  const caption=document.createElement('div');caption.className='group-caption';caption.textContent=name+' · '+items.length;caption.title='Двойной клик — переименовать, перетаскивание — переместить группу';
   caption.addEventListener('pointerdown',e=>startGroupDrag(e,name));
-  frame.append(caption);layer.append(frame);
+  caption.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();openNameDialog(items.map(t=>t.id),'rename',name)});
+  caption.addEventListener('contextmenu',e=>{
+   e.preventDefault();e.stopPropagation();
+   items.forEach(t=>selected.add(t.id));renderSelection();
+   menuTarget=items[0]?.id||null;openMenu(e.clientX,e.clientY);
+  });
+  frame.append(caption);layer.append(frame);positionGroupFrame(frame,items);
  }
 }
 function syncGroupFrames(){
@@ -178,8 +196,7 @@ function syncGroupFrames(){
   const name=frame.dataset.group||'';
   const items=tabs.filter(t=>normGroup(t.group).toLocaleLowerCase()===name.toLocaleLowerCase()&&matches(t));
   if(items.length<2){frame.remove();return}
-  const b=boundsOf(items);
-  frame.style.left=b.x+'px';frame.style.top=b.y+'px';frame.style.width=b.width+'px';frame.style.height=b.height+'px';
+  positionGroupFrame(frame,items);
  });
 }
 function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
@@ -318,20 +335,25 @@ canvas.addEventListener('pointermove',e=>{
 function openMenu(x,y){menu.style.display='block';const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.min(x,innerWidth-w-10)+'px';menu.style.top=Math.min(y,innerHeight-h-10)+'px'}
 function closeMenu(){menu.style.display='none'}
 canvas.addEventListener('contextmenu',e=>{e.preventDefault();const card=e.target.closest('.tab-card');if(card&&!selected.has(card.dataset.id)){selected.clear();selected.add(card.dataset.id);renderSelection()}menuTarget=card?.dataset.id||null;openMenu(e.clientX,e.clientY)});
-document.getElementById('actions').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();openMenu(r.left,r.bottom+6)});
+document.getElementById('actions').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();menuTarget=null;openMenu(r.left,r.bottom+6)});
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&e.target.id!=='actions')closeMenu()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();closeNameDialog()}});
-function openNameDialog(ids){
- pendingGroupIds=ids.slice();
- nameInput.value='';
+function openNameDialog(ids,mode='create',current=''){
+ pendingGroupIds=ids.slice();pendingMode=mode;pendingRename=current||'';
+ const heading=nameDialog.querySelector('h2');if(heading)heading.textContent=mode==='rename'?'Переименовать группу':'Название группы';
+ nameInput.value=mode==='rename'?current:'';
  nameDialog.hidden=false;
  requestAnimationFrame(()=>{nameInput.focus();nameInput.select()});
 }
-function closeNameDialog(){nameDialog.hidden=true;pendingGroupIds=[]}
+function closeNameDialog(){nameDialog.hidden=true;pendingGroupIds=[];pendingMode='create';pendingRename=''}
 function applyGroup(name){
  const group=normGroup(name).slice(0,60);
  const targets=pendingGroupIds.map(byId).filter(Boolean);
  if(!targets.length)return;
+ if(pendingMode==='rename'){
+  targets.forEach(t=>{t.group=group});
+  render();saveLayout();notify(group==='Без группы'?'Группа распущена':'Группа переименована в «'+group+'»');return;
+ }
  const startX=Math.max(24,Math.min(...targets.map(t=>t.x)));
  const startY=Math.max(44,Math.min(...targets.map(t=>t.y)));
  targets.forEach((t,i)=>{t.group=group;t.x=Math.round(startX+(i%3)*276);t.y=Math.round(startY+Math.floor(i/3)*244)});
@@ -342,11 +364,27 @@ document.getElementById('name-cancel').addEventListener('click',closeNameDialog)
 menu.addEventListener('click',e=>{
  const action=e.target.closest('button')?.dataset.action;if(!action)return;
  closeMenu();const ids=[...selected].filter(id=>byId(id));
+ // The group action looks at the right-clicked card first, then at one common selected group.
+ const targetTab=menuTarget?byId(menuTarget):null;
+ let groupName=targetTab&&isRealGroup(targetTab.group)?normGroup(targetTab.group):null;
+ if(!groupName){
+  const names=new Set(ids.map(id=>byId(id)).filter(t=>t&&isRealGroup(t.group)).map(t=>normGroup(t.group)));
+  if(names.size===1)groupName=[...names][0];
+ }
  if(action==='group'){
   if(!ids.length){notify('Сначала выдели вкладки');return}
-  openNameDialog(ids);
+  openNameDialog(ids,'create');
  } else if(action==='ungroup'){
   ids.forEach(id=>{const t=byId(id);if(t)t.group='Без группы'});render();saveLayout();
+ } else if(action==='rename-group'){
+  if(!groupName){notify('Выбери вкладку в группе');return}
+  openNameDialog(groupMembers(groupName).map(t=>t.id),'rename',groupName);
+ } else if(action==='ungroup-group'){
+  if(!groupName){notify('Выбери вкладку в группе');return}
+  groupMembers(groupName).forEach(t=>{t.group='Без группы'});render();saveLayout();notify('Группа распущена');
+ } else if(action==='close-group'){
+  if(!groupName){notify('Выбери вкладку в группе');return}
+  const members=groupMembers(groupName).map(t=>t.id);if(members.length)post('workspace:close-selected:'+JSON.stringify(members));
  } else if(action==='select-all'){
   tabs.forEach(t=>selected.add(t.id));renderSelection();
  } else if(action==='clear'){

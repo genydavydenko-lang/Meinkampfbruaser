@@ -267,11 +267,12 @@ internal sealed class SettingsForm : Form
     private void BuildAppearancePage(Control root)
     {
         AddHeader(root, "Внешний вид", "Светлая, тёмная, системная темы и тема по цвету открытой страницы.");
-        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 226);
+        var card = MakeCard(Math.Max(700, root.ClientSize.Width), 226);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
-        AddCaption(card, "Цветовая схема", "Изменяет оформление браузера и стартовой страницы.", 24, 25);
+        // The description stops before the preview column, so text never runs under the model.
+        AddCaption(card, "Цветовая схема", "Изменяет оформление браузера и стартовой страницы.", 24, 25, 320);
         StyleInput(_theme);
         _theme.SetBounds(24, 102, 280, 40);
         card.Controls.Add(_theme);
@@ -289,7 +290,7 @@ internal sealed class SettingsForm : Form
         {
             Text = "ПРЕДПРОСМОТР",
             AutoSize = true,
-            Location = new Point(376, 26),
+            Location = new Point(384, 26),
             Font = new Font("Segoe UI Semibold", 8.5f),
             ForeColor = palette.Muted,
             BackColor = Color.Transparent
@@ -298,7 +299,7 @@ internal sealed class SettingsForm : Form
         _preview = new ThemePreview
         {
             Theme = _settings.Theme,
-            Location = new Point(370, 46),
+            Location = new Point(384, 46),
             Size = new Size(292, 152)
         };
         card.Controls.Add(_preview);
@@ -609,7 +610,8 @@ internal sealed class SettingsForm : Form
         var info = new Label
         {
             Text = "При желании можно указать Fine-grained token с Contents: Read, чтобы повысить лимит запросов. Поле можно оставить пустым. Токен сохраняется с защитой Windows DPAPI и не нужен для скачивания публичных релизов.",
-            Location = new Point(250, 320), Size = new Size(390, 72), BackColor = Color.Transparent,
+            Location = new Point(250, 320), Size = new Size(Math.Max(240, card.Width - 274), 72), BackColor = Color.Transparent,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             ForeColor = GlassTheme.Get(_settings.Theme).Muted
         };
         card.Controls.Add(info);
@@ -642,7 +644,7 @@ internal sealed class SettingsForm : Form
         parent.Controls.Add(sub);
     }
 
-    private void AddCaption(Control parent, string title, string description, int x, int y)
+    private void AddCaption(Control parent, string title, string description, int x, int y, int maxWidth = 0)
     {
         var heading = new Label
         {
@@ -658,7 +660,7 @@ internal sealed class SettingsForm : Form
             Text = description,
             AutoSize = false,
             Location = new Point(x, y + 28),
-            Size = new Size(Math.Max(220, parent.ClientSize.Width - x - 24), 38),
+            Size = new Size(maxWidth > 0 ? maxWidth : Math.Max(220, parent.ClientSize.Width - x - 24), 38),
             Font = new Font("Segoe UI", 8.8f),
             ForeColor = GlassTheme.Get(_settings.Theme).Muted,
             AutoEllipsis = true,
@@ -708,8 +710,8 @@ internal sealed class SettingsForm : Form
             Size = new Size(width, height),
             BackColor = palette.Surface,
             OutsideColor = palette.Window,
-            FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .22f),
-            FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .16f),
+            FillTop = palette.Surface,
+            FillBottom = palette.Surface,
             BorderColor = palette.Border,
             Radius = UiRadius.Card,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
@@ -814,12 +816,15 @@ internal sealed class SettingsForm : Form
             Cursor = Cursors.Hand,
             CornerRadius = 11,
             TabStop = false,
+            // Primary action is one solid accent plate; every other action stays transparent with an outline.
+            IsFlat = !primary,
+            Tag = primary ? "primary" : "secondary",
             ForeColor = primary ? Color.White : palette.Text,
             FillTop = primary ? palette.Accent : palette.Surface,
             FillBottom = primary ? palette.Accent : palette.Surface,
             BorderColor = primary ? Color.Transparent : palette.Border,
-            HoverTint = primary ? Color.White : palette.Text,
-            BackColor = palette.Window
+            HoverTint = primary ? Color.White : palette.Accent,
+            BackColor = primary ? palette.Window : palette.Chrome
         };
     }
 
@@ -902,11 +907,13 @@ internal sealed class SettingsForm : Form
         if (button is not GlassButton glass) return;
         glass.BackColor = primary ? palette.Window : palette.Chrome;
         glass.ForeColor = primary ? Color.White : palette.Text;
-        // Solid fill: no intrusive gradient on settings actions.
+        // Solid fill for the primary action; the rest stay transparent with a quiet outline.
+        glass.IsFlat = !primary;
+        glass.Tag = primary ? "primary" : "secondary";
         glass.FillTop = primary ? palette.Accent : palette.Surface;
         glass.FillBottom = primary ? palette.Accent : palette.Surface;
         glass.BorderColor = primary ? Color.Transparent : palette.Border;
-        glass.HoverTint = primary ? Color.White : palette.Text;
+        glass.HoverTint = primary ? Color.White : palette.Accent;
         glass.Invalidate();
     }
 
@@ -916,8 +923,8 @@ internal sealed class SettingsForm : Form
         {
             card.BackColor = palette.Surface;
             card.OutsideColor = palette.Window;
-            card.FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .22f);
-            card.FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .16f);
+            card.FillTop = palette.Surface;
+            card.FillBottom = palette.Surface;
             card.BorderColor = palette.Border;
             card.Invalidate();
         }
@@ -934,16 +941,17 @@ internal sealed class SettingsForm : Form
         }
         else if (control is GlassButton button)
         {
-            button.BackColor = palette.Surface;
-            button.ForeColor = palette.Text;
-            button.IsFlat = false;
-            button.FillTop = palette.Surface;
-            button.FillBottom = palette.Surface;
-            button.BorderColor = palette.Border;
-            button.HoverTint = palette.Text;
-            button.FlatAppearance.BorderColor = palette.Surface;
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.MouseDownBackColor = palette.Hover;
+            var primary = Equals(button.Tag, "primary");
+            button.BackColor = button.Parent?.BackColor ?? palette.Surface;
+            button.ForeColor = primary ? Color.White : palette.Text;
+            button.IsFlat = !primary;
+            button.FillTop = primary ? palette.Accent : palette.Surface;
+            button.FillBottom = primary ? palette.Accent : palette.Surface;
+            button.BorderColor = primary ? Color.Transparent : palette.Border;
+            button.HoverTint = primary ? Color.White : palette.Accent;
+            button.FlatAppearance.BorderColor = button.BackColor;
+            button.FlatAppearance.MouseOverBackColor = button.BackColor;
+            button.FlatAppearance.MouseDownBackColor = button.BackColor;
             button.Invalidate();
         }
         else if (control is ThemedComboBox combo)
@@ -1339,10 +1347,16 @@ internal sealed class GlassCard : Panel
         e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
         using var path = CreatePath(bounds, Radius);
-        using var brush = new LinearGradientBrush(bounds, FillTop, FillBottom, LinearGradientMode.Vertical);
-        e.Graphics.FillPath(brush, path);
-        using var gloss = new Pen(Color.FromArgb(34, 255, 255, 255));
-        e.Graphics.DrawLine(gloss, 22, 1.5f, Math.Max(22, Width - 22), 1.5f);
+        if (FillTop == FillBottom)
+        {
+            using var brush = new SolidBrush(FillTop);
+            e.Graphics.FillPath(brush, path);
+        }
+        else
+        {
+            using var brush = new LinearGradientBrush(bounds, FillTop, FillBottom, LinearGradientMode.Vertical);
+            e.Graphics.FillPath(brush, path);
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)

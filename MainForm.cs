@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Browser.Downloads;
@@ -62,6 +63,16 @@ public bool IsHighlighted { get; set; }
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string GroupName { get; set; } = "Без группы";
+        /// <summary>True when this tab is part of a named group and paints the group plate.</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool Grouped { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool ActiveTab { get; set; }
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Color GroupFillColor { get; set; } = Color.FromArgb(27, 29, 40);
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool GroupFirst { get; set; }
@@ -105,7 +116,9 @@ public bool IsHighlighted { get; set; }
             g.CompositingQuality = CompositingQuality.HighQuality;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.Clear(Parent?.BackColor ?? BackColor);
+            // A grouped tab sits on one continuous group plate. Clearing to the plate colour keeps
+            // the rounded tab corners seamless instead of punching the strip colour through the group.
+            g.Clear(Grouped ? GroupFillColor : Parent?.BackColor ?? BackColor);
 
             var alpha = (int)Math.Round(Math.Clamp(Alpha, 0f, 1f) * 255);
             if (alpha <= 0) return;
@@ -136,6 +149,12 @@ public bool IsHighlighted { get; set; }
                 : UiGeometry.Rounded(bounds, radius, radius, 0, 0);
             using (var brush = new SolidBrush(WithAlpha(IsHighlighted || Lifted ? HoverColor : FillColor, alpha)))
                 g.FillPath(brush, path);
+            if (Grouped && ActiveTab && !Lifted && !Detached && Width > 24)
+            {
+                // A short accent line marks the active tab inside the group without a second outline.
+                using var accentPen = new Pen(WithAlpha(AccentColor, alpha), 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLine(accentPen, radius + 2f, 3f, Width - radius - 2f, 3f);
+            }
             if (Detached)
             {
                 using var accent = new Pen(WithAlpha(AccentColor, alpha), 1.6f);
@@ -220,11 +239,14 @@ public bool IsHighlighted { get; set; }
         public string? FallbackHttpUrl { get; set; }
     }
 
-    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(25, 27, 33) };
+    private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 52, BackColor = Color.FromArgb(25, 27, 33) };
     // The strip places its own children, so every tab can glide to a new place.
     private readonly BufferedPanel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
-    private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 26, 36) };
+    private readonly BufferedPanel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 26, 36) };
+    // The tools panel gets its own docked column between the rail and the page. The page
+    // shrinks to the remaining width, so the tools never cover web content.
+    private readonly BufferedPanel _sidebarHost = new() { Dock = DockStyle.Left, Width = 0, Visible = false, BackColor = Color.FromArgb(24, 26, 36), Padding = new Padding(0, 6, 6, 8) };
     private readonly BrowserStage _browserHost = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 26, 36), SurfaceColor = Color.FromArgb(17, 19, 27) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 230, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
@@ -248,11 +270,15 @@ public bool IsHighlighted { get; set; }
     private readonly Button _toolChatButton = MakeButton("✦", "ChatGPT");
     private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
     private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
-    private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.None, Width = 0, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(18, 20, 28), Radius = UiRadius.Panel, ClipRounded = true, Padding = Padding.Empty };
-    private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
-    private int _sidebarPreferredWidth = 340;
+    private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.Fill, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(43, 42, 59), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(24, 26, 36), Radius = UiRadius.Panel, ClipRounded = true, Padding = Padding.Empty };
+    private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 10 };
+    private int _sidebarPreferredWidth = 240;
+    private const int SidebarMinWidth = 200;
+    private const int SidebarMaxWidth = 420;
+    private const int SidebarCompactWidth = 240;
     private int _sidebarSlideTarget;
-    private readonly SidebarHeaderPanel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 46, BackColor = Color.FromArgb(43, 42, 59), LineColor = Color.FromArgb(78, 77, 101), Padding = new Padding(10, 4, 8, 4) };
+    private readonly SidebarHeaderPanel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(43, 42, 59), LineColor = Color.FromArgb(78, 77, 101), Padding = new Padding(10, 4, 8, 4) };
+    private readonly Label _sidebarTitleLabel = new() { Text = "Инструменты", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f), AutoEllipsis = true };
     private readonly Panel _sidebarContent = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly WebView2 _assistantSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
     private readonly WebView2 _downloadsSidebarView = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(24, 27, 38) };
@@ -289,7 +315,8 @@ public bool IsHighlighted { get; set; }
     private readonly List<BrowserTab> _tabs = new();
     private readonly System.Windows.Forms.Timer _sessionTimer = new() { Interval = 1200 };
     private readonly System.Windows.Forms.Timer _tabAnimTimer = new() { Interval = 16 };
-    private readonly System.Windows.Forms.Timer _pageChromeTimer = new() { Interval = 1800 };
+    private readonly Font _groupLabelFont = new("Segoe UI Semibold", 8f);
+    private readonly System.Windows.Forms.Timer _pageChromeTimer = new() { Interval = 700 };
     private readonly SecurityBadge _security = new() { Dock = DockStyle.Left, Width = 28, Margin = new Padding(2, 0, 2, 0), TabStop = false, Cursor = Cursors.Hand };
     private readonly ToolTip _securityTip = new();
     private readonly HashSet<string> _allowedCertificateHosts = new(StringComparer.OrdinalIgnoreCase);
@@ -298,8 +325,10 @@ public bool IsHighlighted { get; set; }
     private const int TabMinWidth = 40;
     private const int TabResizeMin = 72;
     private const int TabResizeMax = 320;
-    private const int TabTop = 4;
-    private const int TabHeight = 40;
+    // One compact caption row sits above the tabs inside the same strip, so a group name never
+    // touches tab titles and the top edge stays free for window resizing.
+    private const int TabTop = 16;
+    private const int TabHeight = 36;
     private const int TabGap = UiRadius.TabGap;
     private const int TabStripInset = 5;
     private BrowserTab? _dragTab;
@@ -338,6 +367,8 @@ public bool IsHighlighted { get; set; }
     private readonly System.Windows.Forms.Timer _adaptiveAnimTimer = new() { Interval = 15 };
     private Color _adaptiveFrom;
     private Color _adaptiveTo;
+    private Color _adaptivePainted;
+    private string? _adaptiveIconTheme;
     private float _adaptiveProgress = 1f;
     private const int WmNcHitTest = 0x84;
     private const int WmNcCalcSize = 0x83;
@@ -345,6 +376,9 @@ public bool IsHighlighted { get; set; }
     private const int WmNcActivate = 0x86;
     private const int WmGetMinMaxInfo = 0x24;
     private const int HtCaption = 2;
+    private const int HtClient = 1;
+    private const int HtMaxButton = 9;
+    private bool _applyingWindowPadding;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
 
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
@@ -358,7 +392,10 @@ public bool IsHighlighted { get; set; }
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 520);
         Size = new Size(1280, 800);
-        _sidebarPreferredWidth = Math.Clamp(_settings.SidebarWidth, 270, 520);
+        // The outer padding is the native resize band. Child controls stay inside it, so every
+        // edge and corner reaches the form's own hit test instead of a WebView2 child window.
+        Padding = new Padding(5);
+        _sidebarPreferredWidth = Math.Clamp(_settings.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
         KeyPreview = true;
         BuildChrome();
         _updateBanner.Controls.Add(_updateBannerText);
@@ -432,7 +469,7 @@ public bool IsHighlighted { get; set; }
     {
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
-            button.Size = new Size(46, 44);
+            button.Size = new Size(46, _topBar.Height);
             button.Margin = Padding.Empty;
         }
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
@@ -454,6 +491,8 @@ public bool IsHighlighted { get; set; }
         _tabStrip.Paint += (_, e) => DrawTabGroupFrames(e.Graphics);
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
+        _topBar.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
+        _topBar.DoubleClick += (_, _) => ToggleMaximize();
 
         _nav.Width = 186;
         _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
@@ -478,11 +517,10 @@ public bool IsHighlighted { get; set; }
         _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton });
         _toolRail.Controls.Add(_toolRailButtons);
 
-        var sidebarTitle = new Label { Text = "Инструменты", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f) };
         _sidebarCloseButton.Size = new Size(30, 30);
         _sidebarCloseButton.Dock = DockStyle.Right;
         _sidebarCloseButton.Click += (_, _) => HideSidebar();
-        _sidebarHeader.Controls.Add(sidebarTitle);
+        _sidebarHeader.Controls.Add(_sidebarTitleLabel);
         _sidebarHeader.Controls.Add(_sidebarCloseButton);
 
         _sidebarContent.Controls.Add(_sidebarHome);
@@ -498,11 +536,11 @@ public bool IsHighlighted { get; set; }
         _rightSidebar.Controls.Add(_sidebarContent);
         _rightSidebar.Controls.Add(_sidebarGrip);
         _rightSidebar.Controls.Add(_sidebarHeader);
+        _sidebarHost.Controls.Add(_rightSidebar);
         _content.Controls.Add(_browserHost);
-        _content.Controls.Add(_rightSidebar);
+        _content.Controls.Add(_sidebarHost);
         _content.Controls.Add(_toolRail);
         _content.Resize += (_, _) => LayoutToolSidebar();
-        LayoutToolSidebar();
         _sidebarGrip.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
@@ -515,19 +553,18 @@ public bool IsHighlighted { get; set; }
             if (!_sidebarResizing) return;
             var dx = Cursor.Position.X - _sidebarResizeX;
             _sidebarResizeX = Cursor.Position.X;
-            _rightSidebar.Width = Math.Clamp(_rightSidebar.Width + dx, 270,
-                Math.Min(520, Math.Max(270, _content.ClientSize.Width - _toolRail.Width - 24)));
-            _sidebarPreferredWidth = _rightSidebar.Width;
+            _sidebarHost.Width = Math.Clamp(_sidebarHost.Width + dx, SidebarMinWidth,
+                Math.Min(SidebarMaxWidth, Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - 120)));
+            _sidebarPreferredWidth = _sidebarHost.Width;
             _sidebarSlideTarget = _sidebarPreferredWidth;
         };
         _sidebarGrip.MouseUp += (_, _) =>
         {
             _sidebarResizing = false;
             _sidebarGrip.Capture = false;
-            _settings.SidebarWidth = Math.Clamp(_sidebarPreferredWidth, 270, 520);
+            _settings.SidebarWidth = Math.Clamp(_sidebarPreferredWidth, SidebarMinWidth, SidebarMaxWidth);
             try { _settings.Save(); } catch { }
         };
-        _sidebarSlideTimer.Tick += (_, _) => AnimateToolSidebar();
         _toolChatButton.Click += async (_, _) => await ShowAssistantSidebarAsync();
         _toolPasswordsButton.Click += (_, _) => ShowPasswordsSidebar();
         _toolDownloadsButton.Click += async (_, _) => await ShowDownloadsSidebarAsync();
@@ -635,35 +672,62 @@ public bool IsHighlighted { get; set; }
             return;
         }
 
-        if (m.Msg == WmNcHitTest)
+                if (m.Msg == WmNcHitTest)
         {
-            base.WndProc(ref m);
             var packedPoint = m.LParam.ToInt32();
             var screenPoint = new Point(unchecked((short)(packedPoint & 0xFFFF)), unchecked((short)((packedPoint >> 16) & 0xFFFF)));
-            // Check tabs before honoring HTTOP: native resize hit-testing used to steal the top pixels.
-            var pointerOverTab = WindowState != FormWindowState.Maximized && _tabs.Any(tab =>
+            base.WndProc(ref m);
+
+            // Every tab and the whole caption row above it stay client area, in every window state.
+            // Only the outer resize band, outside all child controls, becomes a native size border.
+            var pointerOverTabArea = _tabs.Any(tab =>
                 !tab.Button.IsDisposed && tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint));
-            if (pointerOverTab)
+            if (pointerOverTabArea)
             {
-                m.Result = (IntPtr)1; // HTCLIENT; do not pass through to HTTOP resizing.
+                m.Result = (IntPtr)HtClient;
                 return;
             }
-            if ((int)m.Result == 1 && WindowState != FormWindowState.Maximized)
+
+            var grip = ResizeBorder;
+            if (grip > 0 && WindowState != FormWindowState.Maximized)
             {
                 var p = PointToClient(screenPoint);
-                const int grip = 8;
-                if (p.X <= grip && p.Y <= grip) m.Result = (IntPtr)HtTopLeft;
-                else if (p.X >= Width - grip && p.Y <= grip) m.Result = (IntPtr)HtTopRight;
-                else if (p.X <= grip && p.Y >= Height - grip) m.Result = (IntPtr)HtBottomLeft;
-                else if (p.X >= Width - grip && p.Y >= Height - grip) m.Result = (IntPtr)HtBottomRight;
-                else if (p.X <= grip) m.Result = (IntPtr)HtLeft;
-                else if (p.X >= Width - grip) m.Result = (IntPtr)HtRight;
-                else if (p.Y <= grip) m.Result = (IntPtr)HtTop;
-                else if (p.Y >= Height - grip) m.Result = (IntPtr)HtBottom;
+                var left = p.X <= grip;
+                var right = p.X >= ClientSize.Width - grip;
+                var top = p.Y <= grip;
+                var bottom = p.Y >= ClientSize.Height - grip;
+                if (left && top) m.Result = (IntPtr)HtTopLeft;
+                else if (right && top) m.Result = (IntPtr)HtTopRight;
+                else if (left && bottom) m.Result = (IntPtr)HtBottomLeft;
+                else if (right && bottom) m.Result = (IntPtr)HtBottomRight;
+                else if (left) m.Result = (IntPtr)HtLeft;
+                else if (right) m.Result = (IntPtr)HtRight;
+                else if (top) m.Result = (IntPtr)HtTop;
+                else if (bottom) m.Result = (IntPtr)HtBottom;
             }
             return;
         }
         base.WndProc(ref m);
+    }
+
+    /// <summary>Outer band that hits the form itself for native edge and corner resizing.</summary>
+    private int ResizeBorder =>
+        WindowState == FormWindowState.Maximized ? 0 : Math.Max(5, (int)Math.Round(5 * DeviceDpi / 96.0));
+
+    /// <summary>The border exists in the normal state only; a maximized window fills the work area.</summary>
+    private void ApplyWindowPadding()
+    {
+        if (_applyingWindowPadding || IsDisposed) return;
+        var border = ResizeBorder;
+        if (Padding.All == border) return;
+        _applyingWindowPadding = true;
+        try
+        {
+            SuspendLayout();
+            Padding = new Padding(border);
+            ResumeLayout(true);
+        }
+        finally { _applyingWindowPadding = false; }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -719,6 +783,7 @@ public bool IsHighlighted { get; set; }
     {
         base.OnResize(e);
         SyncWindowChrome();
+        ApplyWindowPadding();
         ScheduleTabLayout();
     }
 
@@ -884,6 +949,9 @@ public bool IsHighlighted { get; set; }
                 catch { }
             };
             core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
+            // Adaptive chrome also follows early DOM readiness and single-page history changes.
+            core.DOMContentLoaded += (_, _) => { if (_active == tab) _ = UpdatePageChromeAsync(); };
+            core.HistoryChanged += (_, _) => { if (_active == tab) _ = UpdatePageChromeAsync(); };
             if (downloads)
             {
                 tab.IsDownloads = true;
@@ -908,12 +976,26 @@ public bool IsHighlighted { get; set; }
 
     private void ShowStartPage(BrowserTab tab, CoreWebView2 core)
     {
+        // Leaving the workspace always clears its loaded flag: the next entry must build a fresh document.
         tab.WorkspaceLoaded = false;
         tab.IsWorkspace = false;
         tab.IsDownloads = false;
+        tab.IsHistory = false;
         tab.IsStartPage = true;
         if (_active == tab) UpdateViewVisibility(tab);
         core.NavigateToString(BuildStartPageHtml());
+        if (_active == tab) FocusActiveViewSoon(tab);
+    }
+
+    /// <summary>Moves keyboard focus into the active page after it is shown, so the arrow router works at once.</summary>
+    private void FocusActiveViewSoon(BrowserTab tab)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        BeginInvoke(new Action(() =>
+        {
+            if (IsDisposed || tab.View.IsDisposed || _active != tab) return;
+            try { tab.View.Focus(); } catch { /* focus is best effort */ }
+        }));
     }
 
     /// <summary>Only the active tab is visible, except in the workspace where every page stays
@@ -931,6 +1013,7 @@ public bool IsHighlighted { get; set; }
     {
         tab.IsHistory = true;
         tab.IsWorkspace = false;
+        tab.WorkspaceLoaded = false;
         tab.IsStartPage = false;
         tab.IsDownloads = false;
         tab.Url = string.Empty;
@@ -948,18 +1031,11 @@ public bool IsHighlighted { get; set; }
         _ = CreateTabAsync(null, false, null, true);
     }
 
-    private void ShowWorkspacePage(BrowserTab tab, CoreWebView2 core)
+    private List<WorkspaceTabView> CollectWorkspaceTabs(BrowserTab workspaceTab)
     {
-        _lastNonWorkspaceTabId = _tabs.LastOrDefault(item => item != tab && !item.IsWorkspace)?.Id ?? _lastNonWorkspaceTabId;
-        tab.IsWorkspace = true;
-        tab.IsStartPage = false;
-        tab.IsDownloads = false;
-        tab.Url = string.Empty;
-        tab.Title = "Рабочее пространство";
-        var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
         var saved = _workspaceStore.Load();
-        var workspaceTabs = _tabs
-            .Where(item => item != tab && !item.IsWorkspace && !item.View.IsDisposed)
+        return _tabs
+            .Where(item => item != workspaceTab && !item.IsWorkspace && !item.View.IsDisposed)
             .Select((item, index) =>
             {
                 var layout = saved.Tabs.FirstOrDefault(entry => entry.Id == item.Id);
@@ -978,15 +1054,49 @@ public bool IsHighlighted { get; set; }
                     Active = item == _active
                 };
             }).ToList();
-        var payload = JsonSerializer.Serialize(workspaceTabs, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+    }
+
+    private void ShowWorkspacePage(BrowserTab tab, CoreWebView2 core)
+    {
+        _lastNonWorkspaceTabId = _tabs.LastOrDefault(item => item != tab && !item.IsWorkspace)?.Id ?? _lastNonWorkspaceTabId;
+        tab.IsWorkspace = true;
+        tab.IsStartPage = false;
+        tab.IsDownloads = false;
+        tab.IsHistory = false;
+        tab.Url = string.Empty;
+        tab.Title = "Первичный бульон";
+        var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
+        var workspaceTabs = CollectWorkspaceTabs(tab);
         if (_active == tab) UpdateViewVisibility(tab);
         if (tab.WorkspaceLoaded)
         {
-            _ = core.ExecuteScriptAsync("window.updateTabs(" + payload + ")");
+            var payload = JsonSerializer.Serialize(workspaceTabs, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            _ = core.ExecuteScriptAsync("window.updateTabs && window.updateTabs(" + payload + ")");
             _ = CaptureWorkspacePreviewsAsync(tab, core, workspaceTabs);
         }
         else
-            core.NavigateToString(WorkspacePage.Build(theme, workspaceTabs));
+        {
+            // Previews are refreshed after load. The document string itself stays small, far below
+            // the 2 MB NavigateToString limit even with many open tabs and large screenshots.
+            var initial = workspaceTabs.Select(item => new WorkspaceTabView
+            {
+                Id = item.Id, Title = item.Title, Url = item.Url, X = item.X, Y = item.Y,
+                Width = item.Width, Height = item.Height, Group = item.Group, Active = item.Active,
+                Preview = null, Icon = item.Icon
+            }).ToList();
+            tab.WorkspaceLoaded = false;
+            try
+            {
+                core.NavigateToString(WorkspacePage.Build(theme, initial));
+            }
+            catch (ArgumentException)
+            {
+                // A very large favicon set must never block the workspace either.
+                foreach (var item in initial) item.Icon = null;
+                core.NavigateToString(WorkspacePage.Build(theme, initial));
+            }
+            if (_active == tab) FocusActiveViewSoon(tab);
+        }
         UpdateTabLabel(tab);
         if (_active == tab) SetAddress(string.Empty);
         ScheduleSessionSave();
@@ -994,7 +1104,7 @@ public bool IsHighlighted { get; set; }
 
     private async Task CaptureWorkspacePreviewsAsync(BrowserTab workspaceTab, CoreWebView2 workspaceCore, IReadOnlyList<WorkspaceTabView> workspaceTabs)
     {
-        using var limit = new SemaphoreSlim(3, 3);
+        using var limit = new SemaphoreSlim(3, 4);
         var captures = workspaceTabs.Select(async item =>
         {
             var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
@@ -1011,7 +1121,8 @@ public bool IsHighlighted { get; set; }
                     await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
                 }
                 if (stream.Length == 0 || workspaceTab.View.IsDisposed || workspaceCore != workspaceTab.View.CoreWebView2) return;
-                var preview = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+                var preview = CompressPreview(stream);
+                if (preview is null) return;
                 sourceTab.WorkspacePreview = preview;
                 var idJson = JsonSerializer.Serialize(item.Id);
                 var previewJson = JsonSerializer.Serialize(preview);
@@ -1021,6 +1132,36 @@ public bool IsHighlighted { get; set; }
             finally { limit.Release(); }
         });
         await Task.WhenAll(captures);
+    }
+
+    /// <summary>Small JPEG previews keep the message to the workspace fast and small.</summary>
+    private static string? CompressPreview(MemoryStream source)
+    {
+        try
+        {
+            source.Position = 0;
+            using var original = new Bitmap(source);
+            var width = Math.Min(420, Math.Max(1, original.Width));
+            var height = Math.Max(1, (int)Math.Round(original.Height * (width / (double)original.Width)));
+            using var small = new Bitmap(width, height);
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(original, 0, 0, width, height);
+            }
+            using var output = new MemoryStream();
+            var codec = ImageCodecInfo.GetImageEncoders().FirstOrDefault(item => item.FormatID == ImageFormat.Jpeg.Guid);
+            if (codec is not null)
+            {
+                using var parameters = new EncoderParameters(1);
+                parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 62L);
+                small.Save(output, codec, parameters);
+            }
+            else small.Save(output, ImageFormat.Jpeg);
+            return "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray());
+        }
+        catch { return null; }
     }
 
     private string BuildStartPageHtml()
@@ -1948,32 +2089,60 @@ function remember() {
         _ = UpdatePageChromeAsync();
         if (tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
             ShowWorkspacePage(tab, workspaceCore);
+        else
+            FocusActiveViewSoon(tab);
     }
+
+    private static bool IsRealGroup(string? group)
+    {
+        var name = group?.Trim() ?? string.Empty;
+        return name.Length > 0 && !name.Equals("Без группы", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Accent that stays readable on the current toolbar, in normal and adaptive themes.</summary>
+    private Color CurrentTabAccent(GlassPalette palette, Color toolbar, bool adaptive)
+    {
+        if (!adaptive) return palette.Accent;
+        var accent = GlassButton.Blend(toolbar, palette.Accent, .55f);
+        if (ContrastRatio(accent, toolbar) < 2.6 || ContrastRatio(accent, _tabStrip.BackColor) < 2.4)
+            accent = GlassButton.Blend(toolbar, ReadableText(_adaptivePainted), .62f);
+        return accent;
+    }
+
+    private Color CurrentTabText(GlassPalette palette, bool adaptive) =>
+        adaptive ? ReadableText(_adaptivePainted) : palette.Text;
 
     private void StyleTab(BrowserTab tab, bool highlighted)
     {
         highlighted = highlighted || tab == _active;
         var palette = GlassTheme.Get(_settings.Theme);
-        var adaptive = _lastAdaptiveChromeColor;
-        var pageDark = adaptive is { } page && page.R * .2126 + page.G * .7152 + page.B * .0722 < 138;
-        var adaptiveText = pageDark ? Color.FromArgb(244, 244, 249) : Color.FromArgb(35, 39, 51);
+        var adaptive = _lastAdaptiveChromeColor is not null;
         var toolbar = _addressBar.BackColor;
         var active = tab == _active;
+        var accent = CurrentTabAccent(palette, toolbar, adaptive);
+        var text = CurrentTabText(palette, adaptive);
+        var grouped = IsRealGroup(tab.Group);
+        var darkStrip = RelativeLuminance(_tabStrip.BackColor) < 0.42;
+        var groupSurface = GlassButton.Blend(_tabStrip.BackColor, accent, darkStrip ? .20f : .14f);
+
         tab.Button.IsHighlighted = highlighted || active;
-        // The active tab takes the toolbar colour and joins it below. Idle tabs stay transparent
-        // until hovered. A single group contour is painted by the strip, never per tab.
-        tab.Button.FillColor = active ? toolbar : Color.FromArgb(0, toolbar);
+        tab.Button.ActiveTab = active;
+        // The active tab takes the toolbar colour and joins it below. Grouped idle tabs share one
+        // solid group plate; ungrouped idle tabs stay transparent until hovered.
+        tab.Button.Grouped = grouped;
+        tab.Button.GroupFillColor = groupSurface;
+        tab.Button.FillColor = active ? toolbar : grouped ? groupSurface : Color.FromArgb(0, toolbar);
         tab.Button.HoverColor = active
             ? toolbar
-            : adaptive is { } hoverPage
-                ? GlassButton.Blend(toolbar, adaptiveText, .14f)
-                : GlassButton.Blend(palette.Chrome, palette.Text, .10f);
+            : grouped
+                ? GlassButton.Blend(groupSurface, text, .09f)
+                : GlassButton.Blend(toolbar, text, .12f);
         tab.Button.OutlineColor = Color.Transparent;
-        tab.Button.AccentColor = palette.Accent;
+        tab.Button.AccentColor = accent;
         tab.Button.GroupName = tab.Group;
         // The window erase colour stays the strip colour: a moving tab can never show a dark corner.
         tab.Button.BackColor = _tabStrip.BackColor;
-        tab.Button.ForeColor = palette.Text;
+        tab.Button.ForeColor = text;
         tab.Button.Invalidate();
         _tabStrip.Invalidate();
         UpdateTabLabel(tab);
@@ -2437,39 +2606,52 @@ function remember() {
     {
         if (_tabStrip.IsDisposed) return;
         var palette = GlassTheme.Get(_settings.Theme);
-        var adaptive = _lastAdaptiveChromeColor;
-        var accent = adaptive is { } page ? GlassButton.Blend(page, palette.Accent, .55f) : palette.Accent;
-        var groups = _tabs.Where(item => !string.IsNullOrWhiteSpace(item.Group) &&
-                !item.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase) &&
+        var adaptive = _lastAdaptiveChromeColor is not null;
+        var toolbar = _addressBar.BackColor;
+        var accent = CurrentTabAccent(palette, toolbar, adaptive);
+        var darkStrip = RelativeLuminance(_tabStrip.BackColor) < 0.42;
+        var groupSurface = GlassButton.Blend(_tabStrip.BackColor, accent, darkStrip ? .20f : .14f);
+        var groups = _tabs.Where(item => IsRealGroup(item.Group) &&
                 !item.Button.IsDisposed && item.Button.Width > 0)
-            .GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase);
+            .GroupBy(item => item.Group.Trim(), StringComparer.OrdinalIgnoreCase);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         var stripBottom = _tabStrip.ClientSize.Height;
         foreach (var group in groups)
         {
             var visible = group.OrderBy(item => item.Button.TargetLeft).ToList();
-            if (visible.Count < 2) continue;
-            // One continuous contour wraps the whole group. Its top corners follow the tab radius
-            // and its sides run down to the toolbar, so it never closes under tabs with a broken line.
+            if (visible.Count == 0) continue;
+            // One rounded plate wraps the whole group. Tabs paint the same solid colour inside,
+            // so gaps and corners show no seams and there are no per-tab rectangular outlines.
             var gap = UiRadius.TabGap;
             var left = Math.Max(1, visible.Min(item => Math.Min(item.Button.Left, item.Button.TargetLeft)) - gap);
             var right = Math.Min(_tabStrip.ClientSize.Width - 1, visible.Max(item => Math.Max(item.Button.Right, item.Button.TargetLeft + item.Button.TargetWidth)) + gap);
-            var top = Math.Max(1, Math.Min(TabTop - 3, visible.Min(item => item.Button.Top) - 2));
-            if (right - left < 16 || stripBottom - top < 16) continue;
+            var top = TabTop - 3;
+            if (right - left < 24 || stripBottom - top < 16) continue;
             var radius = (float)UiRadius.Group;
             var bounds = new RectangleF(left + .5f, top + .5f, right - left - 1, stripBottom - top - 1);
-            using (var washPath = UiGeometry.Rounded(bounds, radius, radius, 0, 0))
-            using (var wash = new SolidBrush(Color.FromArgb(20, accent)))
-                graphics.FillPath(wash, washPath);
+            using (var plate = UiGeometry.Rounded(bounds, radius, radius, 0, 0))
+            using (var wash = new SolidBrush(groupSurface))
+                graphics.FillPath(wash, plate);
+            // An open contour: top corners and two sides end at the toolbar, never a closed box.
             using var contour = new GraphicsPath();
             contour.StartFigure();
             contour.AddLine(bounds.Left, bounds.Bottom, bounds.Left, bounds.Top + radius);
             contour.AddArc(bounds.Left, bounds.Top, radius * 2, radius * 2, 180, 90);
             contour.AddArc(bounds.Right - radius * 2, bounds.Top, radius * 2, radius * 2, 270, 90);
             contour.AddLine(bounds.Right, bounds.Top + radius, bounds.Right, bounds.Bottom);
-            using var pen = new Pen(Color.FromArgb(150, accent), 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var pen = new Pen(Color.FromArgb(160, accent), 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawPath(pen, contour);
+
+            // The group name lives in its own caption row above the tabs, never over tab titles.
+            var captionWidth = (int)Math.Floor((double)(right - left - 6));
+            if (captionWidth > 10)
+            {
+                var caption = new Rectangle((int)Math.Ceiling((double)(left + 3)), 0, captionWidth, TabTop - 3);
+                TextRenderer.DrawText(graphics, group.Key, _groupLabelFont, caption, accent,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            }
         }
     }
 
@@ -2503,11 +2685,21 @@ function remember() {
         {
             _adaptiveAnimTimer.Stop();
             _lastAdaptiveChromeColor = null;
+            _adaptiveIconTheme = null;
         }
         _updateBanner.BackColor = palette.Glass;
         _updateBannerText.ForeColor = palette.Text;
         _updateInstall.BackColor = palette.Accent;
         _updateInstall.ForeColor = Color.White;
+        if (_updateInstall is GlassButton updateInstallButton)
+        {
+            updateInstallButton.IsFlat = false;
+            updateInstallButton.FillTop = palette.Accent;
+            updateInstallButton.FillBottom = palette.Accent;
+            updateInstallButton.BorderColor = Color.Transparent;
+            updateInstallButton.HoverTint = Color.White;
+            updateInstallButton.Invalidate();
+        }
         var kind = GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light;
 
         _topBar.BackColor = palette.Chrome;
@@ -2531,6 +2723,8 @@ function remember() {
         _browserHost.Invalidate(true);
         _toolRail.BackColor = barColor;
         _toolRail.Invalidate();
+        _sidebarHost.BackColor = barColor;
+        _sidebarHost.Invalidate();
         _rightSidebar.BackColor = palette.Surface;
         _rightSidebar.FillTop = palette.Surface;
         _rightSidebar.FillBottom = palette.Surface;
@@ -2543,7 +2737,15 @@ function remember() {
         _sidebarContent.BackColor = Color.Transparent;
         _sidebarGrip.BackColor = palette.Border;
         _sidebarHome.ForeColor = palette.Muted;
-        if (_sidebarHeader.Controls.OfType<Label>().FirstOrDefault() is { } titleLabel) titleLabel.ForeColor = palette.Text;
+        _sidebarTitleLabel.ForeColor = palette.Text;
+        _downloadsPopup.BackColor = palette.Surface;
+        _downloadsPopup.FillTop = palette.Surface;
+        _downloadsPopup.FillBottom = palette.Surface;
+        _downloadsPopup.BorderColor = palette.Border;
+        _downloadsPopup.OutsideColor = barColor;
+        _downloadsPopupTitle.ForeColor = palette.Text;
+        _downloadsPopupList.BackColor = Color.Transparent;
+        _downloadsPopup.Invalidate();
         _assistantSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
         _downloadsSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
         foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _closeAll })
@@ -2721,8 +2923,17 @@ function remember() {
   return parse(getComputedStyle(document.body).backgroundColor) ||
          parse(getComputedStyle(document.documentElement).backgroundColor);
  };
- // The page declares its own colour when it can; this is the cheapest and most accurate source.
- const meta = document.querySelector('meta[name="theme-color"]');
+ // A page with transparent html/body still has a visible canvas: white by default, or dark with color-scheme.
+ const canvasFallback = () => {
+  const scheme = (getComputedStyle(document.documentElement).colorScheme || '') + ' ' + (getComputedStyle(document.body).colorScheme || '');
+  return /dark/i.test(scheme) ? [18, 18, 18] : [255, 255, 255];
+ };
+ // The page declares its own colour when it can; respect the media query of each meta tag.
+ let meta = null;
+ for (const candidate of document.querySelectorAll('meta[name="theme-color"]')) {
+  const media = candidate.getAttribute('media');
+  if (!media || !window.matchMedia || window.matchMedia(media).matches) { meta = candidate; break; }
+ }
  if (meta) {
   const value = String(meta.getAttribute('content') || '').trim();
   let rgb = null;
@@ -2736,7 +2947,7 @@ function remember() {
  const points = [[8,8],[Math.min(60,w-1),18],[Math.round(w*.5),14],
                  [Math.round(w*.5),Math.min(54,h-1)],[Math.min(24,w-1),Math.min(90,h-1)]];
  const colors = points.map(p=>sample(p[0],p[1])).filter(Boolean);
- if (!colors.length) return null;
+ if (!colors.length) return canvasFallback();
  const buckets = new Map();
  for (const c of colors) {
   const key = c.map(v=>Math.round(v/24)).join(',');
@@ -2750,6 +2961,8 @@ function remember() {
 })()
 """;
             var result = await core.ExecuteScriptAsync(script);
+            // A tab switch or a new navigation may finish while the script is running; never paint stale colours.
+            if (_active != tab || tab.View.IsDisposed || tab.View.CoreWebView2 != core) return;
             if (string.IsNullOrWhiteSpace(result) || result == "null") return;
             var rgb = JsonSerializer.Deserialize<int[]>(result);
             if (rgb is not { Length: 3 }) return;
@@ -2773,6 +2986,8 @@ function remember() {
     {
         if (_lastAdaptiveChromeColor is null)
         {
+            _lastAdaptiveChromeColor = pageColor;
+            _adaptivePainted = pageColor;
             _adaptiveProgress = 1f;
             PaintAdaptiveChrome(pageColor);
             return;
@@ -2780,8 +2995,9 @@ function remember() {
         if (Math.Abs(_lastAdaptiveChromeColor.Value.R - pageColor.R) +
             Math.Abs(_lastAdaptiveChromeColor.Value.G - pageColor.G) +
             Math.Abs(_lastAdaptiveChromeColor.Value.B - pageColor.B) < 6) return;
-        _adaptiveFrom = _lastAdaptiveChromeColor.Value;
+        _adaptiveFrom = _adaptivePainted;
         _adaptiveTo = pageColor;
+        _lastAdaptiveChromeColor = pageColor;
         _adaptiveProgress = 0f;
         _adaptiveAnimTimer.Stop();
         _adaptiveAnimTimer.Start();
@@ -2796,21 +3012,81 @@ function remember() {
         if (_adaptiveProgress >= 1f) _adaptiveAnimTimer.Stop();
     }
 
+    private static double LinearChannel(int value)
+    {
+        var c = value / 255.0;
+        return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    private static double RelativeLuminance(Color color) =>
+        0.2126 * LinearChannel(color.R) + 0.7152 * LinearChannel(color.G) + 0.0722 * LinearChannel(color.B);
+
+    /// <summary>WCAG contrast ratio. The text and icon colour is chosen by this, not by copying the page colour.</summary>
+    private static double ContrastRatio(Color a, Color b)
+    {
+        var la = RelativeLuminance(a);
+        var lb = RelativeLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    private static Color ReadableText(Color background)
+    {
+        var light = Color.FromArgb(244, 244, 249);
+        var dark = Color.FromArgb(35, 39, 51);
+        return ContrastRatio(light, background) >= ContrastRatio(dark, background) ? light : dark;
+    }
+
     private void PaintAdaptiveChrome(Color pageColor)
     {
-        _lastAdaptiveChromeColor = pageColor;
+        _adaptivePainted = pageColor;
         var palette = GlassTheme.Get(_settings.Theme);
-        var luminance = pageColor.R * .2126 + pageColor.G * .7152 + pageColor.B * .0722;
-        var dark = luminance < 138;
-        var text = dark ? Color.FromArgb(244, 244, 249) : Color.FromArgb(35, 39, 51);
-        var muted = dark ? Color.FromArgb(179, 183, 197) : Color.FromArgb(95, 103, 120);
+        var text = ReadableText(pageColor);
+        var dark = RelativeLuminance(text) > 0.5;
+        var muted = GlassButton.Blend(pageColor, text, .72f);
         var chrome = GlassButton.Blend(pageColor, dark ? Color.Black : Color.White, .055f);
         var toolbar = GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .035f : .045f);
-        BackColor = chrome;
         var input = GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .085f : .055f);
         var surface = GlassButton.Blend(pageColor, dark ? Color.White : Color.Black, dark ? .075f : .035f);
-        var border = GlassButton.Blend(pageColor, text, .22f);
+        var border = GlassButton.Blend(toolbar, text, .24f);
+        // Accent must stay visible on the new surface; if the page colour cancels it, use the text colour.
+        var accent = GlassButton.Blend(toolbar, palette.Accent, .55f);
+        if (ContrastRatio(accent, toolbar) < 2.6 || ContrastRatio(accent, surface) < 2.6)
+            accent = GlassButton.Blend(toolbar, text, .62f);
+        var onAccent = ReadableText(accent);
+        BackColor = chrome;
 
+        // Bitmap icons are recoloured for the new background instead of keeping the system variant.
+        var iconTheme = dark ? "Тёмная" : "Светлая";
+        if (_adaptiveIconTheme != iconTheme)
+        {
+            _adaptiveIconTheme = iconTheme;
+            ApplyButtonIcon(_back, "nav-back", "‹", iconTheme);
+            ApplyButtonIcon(_forward, "nav-forward", "›", iconTheme);
+            ApplyButtonIcon(_reload, "nav-reload", "⟳", iconTheme);
+            ApplyButtonIcon(_home, "nav-home", "⌂", iconTheme);
+            ApplyButtonIcon(_downloads, "action-downloads", "↓", iconTheme);
+            ApplyButtonIcon(_checkUpdates, "action-update", "↻", iconTheme);
+            ApplyButtonIcon(_settingsButton, "action-settings", "⚙", iconTheme);
+            ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××", iconTheme);
+            ApplyButtonIcon(_minimize, "window-minimize", "—", iconTheme);
+            ApplyButtonIcon(_maximize, WindowState == FormWindowState.Maximized ? "window-restore" : "window-maximize", "□", iconTheme);
+            ApplyButtonIcon(_closeWindow, "window-close", "×", iconTheme);
+            foreach (var item in _tabs) item.Button.CloseIcon = IconAssets.Get("tab-close", iconTheme, 16);
+        }
+
+        _updateBanner.BackColor = surface;
+        _updateBannerText.ForeColor = text;
+        _updateInstall.BackColor = accent;
+        _updateInstall.ForeColor = onAccent;
+        if (_updateInstall is GlassButton installButton)
+        {
+            installButton.IsFlat = false;
+            installButton.FillTop = accent;
+            installButton.FillBottom = accent;
+            installButton.BorderColor = Color.Transparent;
+            installButton.HoverTint = onAccent;
+            installButton.Invalidate();
+        }
         _topBar.BackColor = chrome;
         _tabStrip.BackColor = chrome;
         _tabActions.BackColor = chrome;
@@ -2820,6 +3096,7 @@ function remember() {
         _navRight.BackColor = toolbar;
         _toolbarReserve.BackColor = toolbar;
         _content.BackColor = toolbar;
+        _sidebarHost.BackColor = toolbar;
         _browserHost.BackColor = toolbar;
         _browserHost.SurfaceColor = pageColor;
         _browserHost.Invalidate(true);
@@ -2837,19 +3114,31 @@ function remember() {
         _sidebarContent.BackColor = Color.Transparent;
         _sidebarGrip.BackColor = border;
         _sidebarHome.ForeColor = muted;
-        if (_sidebarHeader.Controls.OfType<Label>().FirstOrDefault() is { } titleLabel) titleLabel.ForeColor = text;
+        _sidebarTitleLabel.ForeColor = text;
+        _downloadsPopup.BackColor = surface;
+        _downloadsPopup.FillTop = surface;
+        _downloadsPopup.FillBottom = surface;
+        _downloadsPopup.BorderColor = border;
+        _downloadsPopup.OutsideColor = toolbar;
+        _downloadsPopup.Invalidate();
+        _downloadsPopupTitle.ForeColor = text;
+        _downloadsPopupList.BackColor = Color.Transparent;
         _addressFrame.BackColor = input;
         _addressFrame.FillColor = input;
         _addressFrame.BorderColor = border;
-        _addressFrame.AccentColor = palette.Accent;
+        _addressFrame.AccentColor = accent;
+        _addressFrame.Invalidate();
         _address.ForeColor = text;
         _address.BackColor = input;
+        _address.Invalidate();
         _security.BackColor = input;
         _security.MutedColor = muted;
+        _security.SecureColor = dark ? Color.FromArgb(125, 220, 160) : Color.FromArgb(22, 128, 68);
+        _security.ErrorColor = dark ? Color.FromArgb(255, 150, 140) : Color.FromArgb(184, 52, 42);
         _security.Invalidate();
 
         foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton,
-                     _downloads, _checkUpdates, _closeAll, _sidebarCloseButton, _downloadsPopupClose })
+                     _downloads, _checkUpdates, _closeAll, _sidebarCloseButton, _downloadsPopupClose, _downloadsPopupAll })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? toolbar, text);
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
             ApplyFlatIconButton(button, toolbar, text);
@@ -2857,33 +3146,36 @@ function remember() {
         {
             button.BackColor = chrome;
             button.ForeColor = text;
-            button.FillTop = toolbar;
+            button.IsFlat = true;
+            button.FillTop = chrome;
             button.FillBottom = chrome;
+            button.BorderColor = Color.Transparent;
             button.HoverTint = text;
             button.Invalidate();
         }
+        _toolRailButtons.BackColor = Color.Transparent;
         foreach (var tab in _tabs)
         {
             tab.View.DefaultBackgroundColor = pageColor;
             StyleTab(tab, tab == _active);
             tab.Button.ForeColor = text;
-            // The active tab uses the toolbar colour, so it joins the bar below without a seam.
-            var activeTab = tab == _active;
-            tab.Button.IsHighlighted = activeTab;
-            tab.Button.FillColor = activeTab ? toolbar : Color.FromArgb(0, toolbar);
-            tab.Button.HoverColor = activeTab ? toolbar : GlassButton.Blend(toolbar, text, .14f);
-            tab.Button.OutlineColor = Color.Transparent;
+            tab.Button.BackColor = chrome;
             tab.Button.Invalidate();
         }
         _newTab.BackColor = chrome;
         _newTab.ForeColor = text;
+        _newTab.IsFlat = true;
         _newTab.FillTop = chrome;
-        _newTab.FillBottom = toolbar;
+        _newTab.FillBottom = chrome;
+        _newTab.BorderColor = Color.Transparent;
+        _newTab.HoverTint = text;
         _newTab.Invalidate();
+        _closeWindow.HoverTint = Color.FromArgb(196, 43, 28);
         _topBar.Invalidate();
         _addressBar.Invalidate();
         _content.Invalidate();
         _tabStrip.Invalidate();
+        _sidebarHost.Invalidate();
     }
 
     private static void ApplyFlatIconButton(Button button, Color surface, Color text)
@@ -2901,9 +3193,10 @@ function remember() {
         }
     }
 
-    private void ApplyButtonIcon(Button button, string assetName, string fallback)
+    private void ApplyButtonIcon(Button button, string assetName, string fallback, string? themeOverride = null)
     {
-        button.Image = IconAssets.Get(assetName, _settings.Theme, 20);
+        var image = IconAssets.Get(assetName, themeOverride ?? _settings.Theme, 20);
+        if (!ReferenceEquals(button.Image, image)) button.Image = image;
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.TextImageRelation = TextImageRelation.Overlay;
         button.Text = button.Image is null ? fallback : string.Empty;
@@ -3006,7 +3299,7 @@ function remember() {
             Uri.TryCreate(tab.Url, UriKind.Absolute, out var historyUri) &&
             (historyUri.Scheme == Uri.UriSchemeHttp || historyUri.Scheme == Uri.UriSchemeHttps))
             _historyStore.Add(tab.Url, tab.Title);
-        if (tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
+        if (e.IsSuccess && tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
         {
             tab.WorkspaceLoaded = true;
             ShowWorkspacePage(tab, workspaceCore);
@@ -3101,6 +3394,28 @@ function remember() {
         else if (e.Control && e.KeyCode == Keys.J) { OpenDownloads(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.H) { OpenHistory(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.Oemcomma) { OpenSettings(); e.SuppressKeyPress = true; }
+        else if (!e.Control && !e.Alt && !e.Shift && !IsTextEntryFocused())
+        {
+            // Fallback for focus that sits on browser chrome instead of the page. The page router
+            // handles the same keys inside WebView2; these two paths never run for one key press.
+            if (e.KeyCode == Keys.Right && _active is { } startTab && startTab.IsStartPage && startTab.View.CoreWebView2 is { } startCore)
+            {
+                e.SuppressKeyPress = true;
+                OpenWorkspaceFor(startTab, startCore);
+            }
+            else if (e.KeyCode == Keys.Left && _active is { } workspaceTab && workspaceTab.IsWorkspace && workspaceTab.View.CoreWebView2 is { } workspaceCore)
+            {
+                e.SuppressKeyPress = true;
+                ReturnFromWorkspace(workspaceTab, workspaceCore);
+            }
+        }
+    }
+
+    private bool IsTextEntryFocused()
+    {
+        if (!_address.Focused) return false;
+        // An empty address bar has nothing to edit, so the arrow can navigate. Any typed text owns it.
+        return _address.TextLength > 0;
     }
 
     private void NavigateAddress(string input)
@@ -3149,7 +3464,10 @@ function remember() {
     /// <summary>Internal pages loaded with NavigateToString send their search here. No custom scheme is used.</summary>
     private void OnWebMessageReceived(BrowserTab tab, CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (!string.IsNullOrEmpty(e.Source) && !e.Source.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
+        // Internal pages are loaded with NavigateToString: their source is about:blank or a data:text/html URL.
+        if (!string.IsNullOrEmpty(e.Source) &&
+            !e.Source.StartsWith("about:", StringComparison.OrdinalIgnoreCase) &&
+            !e.Source.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase)) return;
 
         string message;
         try
@@ -3188,18 +3506,12 @@ function remember() {
 
         if (message == "workspace:open")
         {
-            // Repeated key presses must not reload an already open workspace.
-            if (!tab.IsWorkspace) ShowWorkspacePage(tab, core);
+            OpenWorkspaceFor(tab, core);
             return;
         }
         if (message == "workspace:home")
         {
-            if (!tab.IsWorkspace) return;
-            ShowStartPage(tab, core);
-            tab.Title = "Новая вкладка";
-            UpdateTabLabel(tab);
-            if (_active == tab) SetAddress(string.Empty);
-            ScheduleSessionSave();
+            ReturnFromWorkspace(tab, core);
             return;
         }
         const string workspaceActivatePrefix = "workspace:activate:";
@@ -3322,46 +3634,50 @@ function remember() {
 
     private void LayoutToolSidebar()
     {
-        if (_rightSidebar.IsDisposed || _content.IsDisposed) return;
-        // The tools content panel opens next to the left tool rail, as a floating rounded card.
-        _rightSidebar.Dock = DockStyle.None;
-        _rightSidebar.Location = new Point(_toolRail.Width + 8, 8);
-        _rightSidebar.Height = Math.Max(0, _content.ClientSize.Height - 16);
-        _rightSidebar.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
+        if (_sidebarHost.IsDisposed || _content.IsDisposed) return;
+        // Dock.Left already keeps the host full height. Only clamp the width to the free room.
+        var limit = Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - 120);
+        if (_sidebarHost.Width > limit) _sidebarHost.Width = Math.Min(SidebarMaxWidth, limit);
+    }
+
+    private int ClampSidebarWidth(int width)
+    {
+        var limit = Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - 120);
+        return Math.Clamp(width, SidebarMinWidth, Math.Min(SidebarMaxWidth, limit));
     }
 
     private void OpenToolSidebar()
     {
-        LayoutToolSidebar();
+        var target = ClampSidebarWidth(_sidebarPreferredWidth);
+        // Reopening the same tool must not restart the animation or repaint the panel.
+        if (_sidebarHost.Visible && _rightSidebar.Visible && _sidebarSlideTarget == target && _sidebarHost.Width == target) return;
+        _sidebarHost.Visible = true;
         _rightSidebar.Visible = true;
-        _rightSidebar.BringToFront();
-        _toolRail.BringToFront();
-        _sidebarSlideTarget = Math.Clamp(_sidebarPreferredWidth, 270,
-            Math.Min(520, Math.Max(270, _content.ClientSize.Width - _toolRail.Width - 24)));
+        _sidebarSlideTarget = target;
+        if (_sidebarHost.Width <= 0) _sidebarHost.Width = 1;
         _sidebarSlideTimer.Start();
     }
 
     private void AnimateToolSidebar()
     {
-        if (_rightSidebar.IsDisposed) { _sidebarSlideTimer.Stop(); return; }
+        if (_sidebarHost.IsDisposed || _rightSidebar.IsDisposed) { _sidebarSlideTimer.Stop(); return; }
         var target = _sidebarSlideTarget;
-        var current = _rightSidebar.Width;
+        var current = _sidebarHost.Width;
         if (current == target)
         {
             _sidebarSlideTimer.Stop();
-            if (target == 0) _rightSidebar.Visible = false;
+            if (target == 0) { _rightSidebar.Visible = false; _sidebarHost.Visible = false; _content.PerformLayout(); }
             return;
         }
 
         var distance = target - current;
-        var step = Math.Max(18, (int)Math.Ceiling(Math.Abs(distance) * .28));
+        var step = Math.Max(22, (int)Math.Ceiling(Math.Abs(distance) * .36));
         var next = Math.Abs(distance) <= step ? target : current + Math.Sign(distance) * step;
-        _rightSidebar.Width = Math.Max(0, next);
-        _toolRail.BringToFront();
+        _sidebarHost.Width = Math.Max(0, next);
         if (next == target)
         {
             _sidebarSlideTimer.Stop();
-            if (target == 0) _rightSidebar.Visible = false;
+            if (target == 0) { _rightSidebar.Visible = false; _sidebarHost.Visible = false; _content.PerformLayout(); }
         }
     }
 
@@ -3387,7 +3703,6 @@ function remember() {
         OpenToolSidebar();
         _sidebarHeader.BringToFront();
         _sidebarGrip.BringToFront();
-        _toolRail.BringToFront();
     }
 
     private void HideSidebar()
@@ -3396,7 +3711,7 @@ function remember() {
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
         _sidebarSlideTarget = 0;
-        if (_rightSidebar.Visible) _sidebarSlideTimer.Start();
+        if (_sidebarHost.Visible) _sidebarSlideTimer.Start();
     }
 
     private async Task ShowAssistantSidebarAsync()
@@ -3790,12 +4105,33 @@ function remember() {
         return host.Contains('.') || host.StartsWith("localhost", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Single entry point for entering the workspace, used by the page router and the form keys.</summary>
+    private void OpenWorkspaceFor(BrowserTab tab, CoreWebView2 core)
+    {
+        if (tab.IsWorkspace && tab.WorkspaceLoaded) return;
+        if (tab.View.IsDisposed) return;
+        try { ShowWorkspacePage(tab, core); }
+        catch (Exception ex) { tab.WorkspaceLoaded = false; System.Diagnostics.Debug.WriteLine("workspace open failed: " + ex.Message); }
+    }
+
+    /// <summary>Single entry point for returning to the start page from the workspace.</summary>
+    private void ReturnFromWorkspace(BrowserTab tab, CoreWebView2 core)
+    {
+        if (!tab.IsWorkspace) return;
+        ShowStartPage(tab, core);
+        tab.Title = "Новая вкладка";
+        UpdateTabLabel(tab);
+        if (_active == tab) SetAddress(string.Empty);
+        ScheduleSessionSave();
+    }
+
     private void GoHome()
     {
         if (_active?.View.CoreWebView2 is { } core)
         {
             _active.Url = string.Empty;
             _active.IsDownloads = false;
+            _active.WorkspaceLoaded = false;
             _active.Title = "Новая вкладка";
             ShowStartPage(_active, core);
             UpdateTabLabel(_active);

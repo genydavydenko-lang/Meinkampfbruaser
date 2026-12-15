@@ -275,7 +275,7 @@ internal sealed class PasswordManagerForm : Form
                 _embeddedList.Controls.Add(new Label
                 {
                     Text = "Сохранённых паролей пока нет",
-                    Width = Math.Max(240, _embeddedList.ClientSize.Width - 12),
+                    Width = Math.Max(168, _embeddedList.ClientSize.Width - 12),
                     Height = 72,
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = palette.Muted,
@@ -289,7 +289,7 @@ internal sealed class PasswordManagerForm : Form
                 {
                     var card = new Panel
                     {
-                        Width = Math.Max(250, _embeddedList.ClientSize.Width - 12),
+                        Width = Math.Max(178, _embeddedList.ClientSize.Width - 12),
                         Height = 58,
                         BackColor = Color.FromArgb(188, palette.Glass),
                         Margin = new Padding(0, 0, 0, 7),
