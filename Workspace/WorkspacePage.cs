@@ -140,24 +140,23 @@ function endGesture(e){
 }
 // Edge swipe right-to-left returns to the start page; left-to-right switches to the previous tab.
 document.addEventListener('pointerdown',e=>{
- if(e.target.closest('button,input,.tab-card,#context'))return;
+ if(e.target.closest('button,input,textarea,#context'))return;
  if(e.pointerType==='mouse'&&e.button!==0)return;
- const edge=e.clientX>=innerWidth-30?'right':e.clientX<=30?'left':null;
- if(!edge)return;
- navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,edge};
- e.preventDefault();
- e.stopPropagation();
+ const edge=e.clientX>=innerWidth-42?'right':e.clientX<=42?'left':null;
+ // Touch swipes work across the board. Mouse gestures remain edge-started so card dragging
+ // and marquee selection are not hijacked.
+ if(!edge&&e.pointerType!=='touch')return;
+ navigationSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,edge:edge||'touch'};
+ if(edge){e.preventDefault();e.stopPropagation();}
 },true);
 document.addEventListener('pointerup',e=>{
  if(!navigationSwipe||navigationSwipe.id!==e.pointerId)return;
- const dx=e.clientX-navigationSwipe.x,dy=e.clientY-navigationSwipe.y,edge=navigationSwipe.edge;
+ const dx=e.clientX-navigationSwipe.x,dy=e.clientY-navigationSwipe.y;
  if(Math.abs(dx)>76&&Math.abs(dx)>Math.abs(dy)*1.25){
-  if(edge==='right'&&dx<0)post('workspace:home');
-  else if(edge==='left'&&dx>0)post('workspace:previous');
+  if(dx>0)post('workspace:previous');
+  else post('workspace:home');
  }
  navigationSwipe=null;
- e.preventDefault();
- e.stopPropagation();
 },true);
 document.addEventListener('pointercancel',()=>navigationSwipe=null,true);
 canvas.addEventListener('pointerup',endGesture);canvas.addEventListener('pointercancel',()=>{touch=null;drawing=null;lassoPath.setAttribute('d','')});

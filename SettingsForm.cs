@@ -52,7 +52,7 @@ internal sealed class SettingsForm : Form
     private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
     private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
 
-    public SettingsForm(BrowserSettings settings, Action? themePreview = null)
+    public SettingsForm(BrowserSettings settings, Action? themePreview = null, string initialPage = AppearancePage)
     {
         _settings = settings;
         _originalTheme = settings.Theme;
@@ -130,7 +130,7 @@ internal sealed class SettingsForm : Form
         _save.Click += (_, _) => SaveSettings();
         _cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
-        ShowPage(AppearancePage);
+        ShowPage(initialPage);
         ApplyPalette();
         UpdateDohState();
         FormClosing += (_, _) =>

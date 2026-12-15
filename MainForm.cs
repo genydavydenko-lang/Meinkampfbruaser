@@ -193,9 +193,16 @@ public bool IsHighlighted { get; set; }
     private readonly BufferedPanel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
+    private readonly SplitContainer _mainSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterWidth = 5, FixedPanel = FixedPanel.Panel1 };
+    private readonly Panel _aiSidebar = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(22, 24, 32) };
+    private readonly Panel _aiSidebarHeader = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(30, 33, 44) };
+    private readonly Label _aiSidebarTitle = new() { Text = "ChatGPT", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0), ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10f) };
+    private readonly FlowLayoutPanel _aiSidebarActions = new() { Dock = DockStyle.Right, Width = 142, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(2, 4, 2, 0), BackColor = Color.Transparent };
+    private readonly WebView2 _aiView = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(22, 24, 32) };
+    private bool _aiViewInitialized;
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
-    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 186, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
-    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
+    private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 232, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
+    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 88, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
     private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
     private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
@@ -216,6 +223,11 @@ public bool IsHighlighted { get; set; }
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
     private readonly Button _downloads = MakeButton("↓", "Загрузки");
+    private readonly Button _checkUpdates = MakeButton("↻", "Проверить обновления вручную");
+    private readonly Button _aiButton = MakeButton("✧", "Боковая панель ChatGPT");
+    private readonly Button _aiClose = MakeButton("×", "Закрыть боковую панель");
+    private readonly Button _aiPasswords = MakeButton("⌘", "Ключи и пароли");
+    private readonly Button _aiDownloads = MakeButton("↓", "Загрузки");
     private readonly WindowChromeButton _minimize = MakeWindowButton("—", "Свернуть");
     private readonly WindowChromeButton _maximize = MakeWindowButton("□", "Развернуть");
     private readonly WindowChromeButton _closeWindow = MakeWindowButton("×", "Закрыть окно");
@@ -232,8 +244,8 @@ public bool IsHighlighted { get; set; }
     private const int TabMinWidth = 40;
     private const int TabResizeMin = 72;
     private const int TabResizeMax = 320;
-    private const int TabTop = 4;
-    private const int TabHeight = 34;
+    private const int TabTop = 0;
+    private const int TabHeight = 42;
     private const int TabGap = 3;
     private const int TabStripInset = 5;
     private BrowserTab? _dragTab;
@@ -241,6 +253,7 @@ public bool IsHighlighted { get; set; }
     // Drag state: the drag never reorders the list. It only moves a gap between frozen slots,
     // so the neighbours can not compute a new order from their own moving positions.
     private int[] _dragSlots = Array.Empty<int>();
+    private int[] _dragSlotIndices = Array.Empty<int>();
     private int _dragHome;
     private int _dragSlot;
     private int _dragInsert;
@@ -293,7 +306,19 @@ public bool IsHighlighted { get; set; }
         _updateInstall.Width = 118;
         _updateInstall.Click += async (_, _) => await InstallPendingUpdateAsync();
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
-        Controls.Add(_content);
+        _aiView.Dock = DockStyle.Fill;
+        _aiSidebar.Controls.Add(_aiView);
+        _aiSidebar.Controls.Add(_aiSidebarHeader);
+        _aiSidebarHeader.Controls.Add(_aiSidebarTitle);
+        _aiSidebarActions.Controls.AddRange(new Control[] { _aiPasswords, _aiDownloads, _aiClose });
+        _aiSidebarHeader.Controls.Add(_aiSidebarActions);
+        _mainSplit.Panel1MinSize = 250;
+        _mainSplit.Panel2MinSize = 500;
+        _mainSplit.SplitterDistance = 340;
+        _mainSplit.Panel1.Controls.Add(_aiSidebar);
+        _mainSplit.Panel2.Controls.Add(_content);
+        _mainSplit.Panel1Collapsed = true;
+        Controls.Add(_mainSplit);
         Controls.Add(_updateBanner);
         Controls.Add(_addressBar);
         Controls.Add(_topBar);
@@ -310,6 +335,11 @@ public bool IsHighlighted { get; set; }
         _home.Click += (_, _) => GoHome();
         _settingsButton.Click += (_, _) => OpenSettings();
         _downloads.Click += (_, _) => OpenDownloads();
+        _checkUpdates.Click += async (_, _) => await CheckForUpdatesManuallyAsync();
+        _aiButton.Click += async (_, _) => await ToggleAiSidebarAsync();
+        _aiClose.Click += (_, _) => _mainSplit.Panel1Collapsed = true;
+        _aiPasswords.Click += (_, _) => OpenSettings("security");
+        _aiDownloads.Click += (_, _) => OpenDownloads();
         _sessionTimer.Tick += (_, _) => { _sessionTimer.Stop(); SaveSession(); };
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
@@ -323,6 +353,7 @@ public bool IsHighlighted { get; set; }
             _sessionTimer.Stop();
             _updateTimer.Stop();
             foreach (var tab in _tabs) tab.View.Dispose();
+            _aiView.Dispose();
             DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
         };
@@ -371,8 +402,8 @@ public bool IsHighlighted { get; set; }
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
-        _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
-        _navRight.Controls.AddRange(new Control[] { _downloads });
+        _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton, _aiButton });
+        _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
 
         _reload.Size = new Size(26, 26);
         if (_reload is GlassButton reloadButton) reloadButton.CornerRadius = 8;
@@ -395,7 +426,7 @@ public bool IsHighlighted { get; set; }
         _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
         _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
 
-        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _settingsButton })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _checkUpdates, _settingsButton, _aiButton, _aiClose, _aiPasswords, _aiDownloads })
             GlassTheme.ApplyRoundedRegion(button, 12);
 
         _newTab.Click += async (_, _) => await CreateTabAsync();
@@ -478,14 +509,20 @@ public bool IsHighlighted { get; set; }
         if (m.Msg == WmNcHitTest)
         {
             base.WndProc(ref m);
-            if ((int)m.Result == 1 && WindowState != FormWindowState.Maximized)
+            if (WindowState != FormWindowState.Maximized)
             {
-                var screenPoint = new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF);
-                if (_tabs.Any(tab => !tab.Button.IsDisposed && tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint)))
+                // Signed screen coordinates are required on multi-monitor layouts. Tabs take
+                // priority over the native top resize border, including pixel zero.
+                var packed = m.LParam.ToInt64();
+                var screenPoint = new Point(unchecked((short)(packed & 0xFFFF)),
+                    unchecked((short)((packed >> 16) & 0xFFFF)));
+                if (_tabs.Any(tab => !tab.Button.IsDisposed &&
+                    tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint)))
                 {
-                    m.Result = (IntPtr)1;
+                    m.Result = (IntPtr)1; // HTCLIENT: the tab owns the entire top strip.
                     return;
                 }
+
                 var p = PointToClient(screenPoint);
                 const int grip = 8;
                 if (p.X <= grip && p.Y <= grip) m.Result = (IntPtr)HtTopLeft;
@@ -580,7 +617,7 @@ public bool IsHighlighted { get; set; }
     private async Task CreateTabAsync(string? address = null, bool downloads = false, string? tabId = null, bool history = false)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
-        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
+        var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = TabHeight, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand, Tag = null };
         tabButton.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
@@ -904,6 +941,10 @@ public bool IsHighlighted { get; set; }
 :root{color-scheme:light dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:pan-y}
+body{user-select:none;-webkit-user-select:none}
+input,textarea{user-select:text;-webkit-user-select:text}
+img{-webkit-user-drag:none;user-select:none;pointer-events:none}
+.ambient,.fluid{display:none!important}
 /* Fixed rows and no viewport units: the page keeps its place when a tab is shown again. */
 body{--glow-strength:.62;--wake-strength:.5;display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
 body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.52);--glass2:rgba(52,56,74,.64);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.44);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.66);--glow-b:rgba(94,146,255,.5);--glow-c:rgba(230,148,255,.34);--ripple:rgba(196,176,255,.62);--ripple-2:rgba(150,204,255,.5);--orb-a:rgba(140,124,219,.30);--orb-b:rgba(106,166,201,.24);--orb-c:rgba(184,160,237,.20);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
@@ -968,7 +1009,7 @@ let drag = null, startX = 0, startY = 0, active = false, moved = false;
 //     the soft body, the trace the pointer leaves, and the wave fronts that cross the page.
 const canvas = document.getElementById('fluid');
 const ctx = canvas.getContext('2d', { alpha: true });
-const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const reduced = true; // Disable the pointer-following organic blob that looked like an unwanted oval.
 let W = 1, H = 1, dpr = 1;
 
 function parseColor(value) {
@@ -1610,6 +1651,7 @@ function remember() {
         }
 
         if (StepAddButton()) moving = true;
+        if (moving) _tabStrip.Invalidate();
         if (!moving) _tabAnimTimer.Stop();
     }
 
@@ -1721,15 +1763,37 @@ function remember() {
         {
             var firstGroupIndex = _tabs.FindIndex(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
             _dragInsertBase = _tabs.Take(firstGroupIndex).Count(item => !_draggedTabs.Contains(item));
-            _dragSlots = remaining.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase))
-                .Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+            var groupRemaining = remaining.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase)).ToList();
+            _dragSlots = groupRemaining.Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+            _dragSlotIndices = Enumerable.Range(1, _dragSlots.Length).ToArray();
         }
         else
         {
             _dragInsertBase = 0;
-            _dragSlots = remaining.Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+            var orderedGroups = remaining
+                .GroupBy(item => string.IsNullOrWhiteSpace(item.Group) ? "Без группы" : item.Group,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var slots = new List<int>();
+            var indices = new List<int>();
+            var cumulative = 0;
+            for (var i = 0; i < orderedGroups.Count - 1; i++)
+            {
+                var current = orderedGroups[i].ToList();
+                var next = orderedGroups[i + 1].ToList();
+                var right = current.Max(item => item.Button.TargetLeft + item.Button.TargetWidth);
+                var left = next.Min(item => item.Button.TargetLeft);
+                slots.Add((right + left) / 2);
+                cumulative += current.Count;
+                indices.Add(cumulative);
+            }
+            _dragSlots = slots.ToArray();
+            _dragSlotIndices = indices.ToArray();
         }
-        _dragInsert = _dragInsertBase + _dragSlots.Count(midpoint => midpoint < groupLeft);
+        var initialSlot = -1;
+        for (var i = 0; i < _dragSlots.Length; i++)
+            if (_dragSlots[i] < groupLeft) initialSlot = i;
+        _dragInsert = _dragInsertBase + (initialSlot >= 0 ? _dragSlotIndices[initialSlot] : 0);
         UpdateTabTargets();
         foreach (var member in _draggedTabs) member.Button.TargetTop = TabTop - 4;
         _tabStrip.Invalidate();
@@ -1758,10 +1822,11 @@ function remember() {
 
     private void UpdateDragInsert(int cursorX)
     {
-        var insert = 0;
-        foreach (var midpoint in _dragSlots)
-            if (cursorX > midpoint + DragSwapMargin) insert++;
-        _dragInsert = _dragInsertBase + Math.Clamp(insert, 0, _dragSlots.Length);
+        var slot = -1;
+        for (var i = 0; i < _dragSlots.Length; i++)
+            if (cursorX > _dragSlots[i] + DragSwapMargin) slot = i;
+        var index = slot >= 0 && slot < _dragSlotIndices.Length ? _dragSlotIndices[slot] : 0;
+        _dragInsert = _dragInsertBase + index;
     }
 
     private void EndTabDrag(BrowserTab tab)
@@ -1809,6 +1874,7 @@ function remember() {
         _draggedOffsets.Clear();
         _draggedBlockWidth = 0;
         _dragSlots = Array.Empty<int>();
+        _dragSlotIndices = Array.Empty<int>();
         _tabStrip.Invalidate();
         LayoutTabs();
         ScheduleSessionSave();
@@ -1869,6 +1935,70 @@ function remember() {
         catch { /* A temporary GitHub outage must not interrupt browsing. */ }
     }
 
+    private async Task CheckForUpdatesManuallyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UpdateService.ReadToken(_settings)))
+        {
+            MessageBox.Show(this, "Сначала сохраните GitHub-токен в Настройки → Обновления.",
+                "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            OpenSettings("updates");
+            return;
+        }
+
+        _checkUpdates.Enabled = false;
+        try
+        {
+            var result = await UpdateService.CheckAsync(_settings);
+            if (result.Update is null)
+            {
+                MessageBox.Show(this, result.Message ?? "Установлена последняя версия.",
+                    "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            _pendingUpdate = result.Update;
+            _updateBannerText.Text = $"Доступно обновление PacketStauzer {result.Update.Version}";
+            _updateBanner.Visible = true;
+            _updateBanner.Invalidate();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось проверить GitHub: " + ex.Message,
+                "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally { _checkUpdates.Enabled = true; }
+    }
+
+    private async Task ToggleAiSidebarAsync()
+    {
+        if (!_mainSplit.Panel1Collapsed)
+        {
+            _mainSplit.Panel1Collapsed = true;
+            return;
+        }
+
+        _mainSplit.Panel1Collapsed = false;
+        _mainSplit.SplitterDistance = Math.Clamp(340, _mainSplit.Panel1MinSize,
+            Math.Max(_mainSplit.Panel1MinSize, _mainSplit.Width - _mainSplit.Panel2MinSize - _mainSplit.SplitterWidth));
+
+        if (_aiViewInitialized) return;
+        try
+        {
+            var environment = await GetEnvironmentAsync(_settings);
+            await _aiView.EnsureCoreWebView2Async(environment);
+            _aiView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            _aiView.CoreWebView2.Settings.IsZoomControlEnabled = true;
+            _aiView.CoreWebView2.Navigate("https://chatgpt.com/");
+            _aiViewInitialized = true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось открыть боковую панель ChatGPT: " + ex.Message,
+                "ChatGPT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _mainSplit.Panel1Collapsed = true;
+        }
+    }
+
     private async Task InstallPendingUpdateAsync()
     {
         if (_pendingUpdate is null) return;
@@ -1903,8 +2033,8 @@ function remember() {
             if (visible.Count < 2) continue;
             var left = visible.Min(item => item.Button.Left) - 3;
             var right = visible.Max(item => item.Button.Right) + 3;
-            var top = visible.Min(item => item.Button.Top) - 2;
-            var bottom = visible.Max(item => item.Button.Bottom) + 2;
+            var top = Math.Max(1, visible.Min(item => item.Button.Top) - 2);
+            var bottom = Math.Min(_tabStrip.ClientSize.Height - 1, visible.Max(item => item.Button.Bottom) + 2);
             var bounds = new RectangleF(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
             using var path = AddressField.Rounded(bounds, 12);
             using var pen = new Pen(Color.FromArgb(150, palette.Accent), 1.4f);
@@ -1912,12 +2042,12 @@ function remember() {
         }
     }
 
-    private void OpenSettings()
+    private void OpenSettings(string initialPage = "appearance")
     {
         var oldDohEnabled = _settings.DohEnabled;
         var oldDohProvider = _settings.DohProvider;
         var oldCustomDohUrl = _settings.CustomDohUrl;
-        using var dialog = new SettingsForm(_settings, ApplyTheme);
+        using var dialog = new SettingsForm(_settings, ApplyTheme, initialPage);
         var result = dialog.ShowDialog(this);
         ApplyTheme();
 
@@ -1973,12 +2103,14 @@ function remember() {
         ApplyButtonIcon(_reload, "nav-reload", "⟳");
         ApplyButtonIcon(_home, "nav-home", "⌂");
         ApplyButtonIcon(_downloads, "action-downloads", "↓");
+        ApplyButtonIcon(_checkUpdates, "action-update", "↻");
+        ApplyButtonIcon(_aiButton, "action-ai", "✧");
         ApplyButtonIcon(_settingsButton, "action-settings", "⚙");
         ApplyButtonIcon(_newTab, "action-new-tab", "+");
         ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
 
         // One button system: a flat glass plate, no outline, raised only on hover.
-        foreach (var button in new[] { _back, _forward, _reload, _home, _downloads, _settingsButton })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _downloads, _checkUpdates, _settingsButton, _aiButton, _aiClose, _aiPasswords, _aiDownloads })
         {
             button.BackColor = barColor;
             button.ForeColor = palette.Text;
