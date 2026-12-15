@@ -20,7 +20,9 @@ body[data-theme="light"]{--fg:#252b3a;--muted:#747e91;--glass:rgba(255,255,255,.
 header{height:76px;display:flex;align-items:center;gap:12px;padding:0 22px;border-bottom:1px solid var(--stroke);background:var(--glass);backdrop-filter:blur(24px);position:relative;z-index:5}
 h1{font-size:18px;margin:0;font-weight:650;letter-spacing:-.03em}.sub{color:var(--muted);font-size:11px;margin-top:3px}
 button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);background:var(--glass);border-radius:11px;padding:9px 13px;cursor:pointer;transition:.16s}button:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--glass))}button:disabled{opacity:.35;cursor:default}
-#filter{width:min(260px,22vw);height:36px;border:1px solid var(--stroke);border-radius:11px;background:var(--panel);padding:0 12px;outline:none}#filter:focus{border-color:var(--accent)}.spacer{flex:1}
+#filter{width:min(220px,20vw);height:34px;border:1px solid transparent;border-radius:10px;background:rgba(127,127,150,.10);padding:0 12px;outline:none;font-size:12px;transition:.18s}#filter:focus{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:var(--panel)}#minimal{height:34px;padding:0 11px;font-size:11px;border-color:transparent;background:rgba(127,127,150,.10);color:var(--muted)}#minimal.active{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.spacer{flex:1}
+#board::-webkit-scrollbar{width:9px;height:9px}#board::-webkit-scrollbar-track{background:transparent}#board::-webkit-scrollbar-thumb{background:rgba(145,150,175,.28);border:2px solid transparent;background-clip:padding-box;border-radius:20px}#board::-webkit-scrollbar-thumb:hover{background:rgba(165,160,205,.48);border:2px solid transparent;background-clip:padding-box}#board{scrollbar-color:rgba(145,150,175,.35) transparent;scrollbar-width:thin}
+body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 8px 24px var(--shadow)}body.minimal .preview,body.minimal .preview-placeholder{height:104px;filter:saturate(.38) contrast(.94) brightness(.88)}body.minimal .card-meta{height:70px;padding:8px 11px}body.minimal .tab-url{display:none}body.minimal .tab-title{font-size:12px}body.minimal .tab-group{font-size:9px}body.minimal .tab-card.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 10px 24px var(--shadow)}
 #board{position:absolute;inset:77px 0 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 #canvas{position:relative;width:2400px;height:1600px;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
 .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:17px;background:var(--glass);backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;transition:border-color .12s,box-shadow .12s}
@@ -50,7 +52,8 @@ button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);
  <button id="home">← Главная</button>
  <div><h1>Первичный бульон</h1><div class="sub">Обводи вкладки мышью, чтобы выделить. Правая кнопка открывает действия.</div></div>
  <div class="spacer"></div>
- <input id="filter" type="search" placeholder="Поиск по вкладкам и группам" autocomplete="off">
+ <input id="filter" type="search" placeholder="Найти вкладку…" autocomplete="off">
+ <button id="minimal" type="button" title="Единый минималистичный стиль">Минимализм</button>
  <span id="count">0 вкладок</span>
  <button id="actions">Действия ▾</button>
 </header>
@@ -65,9 +68,9 @@ button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);
 </div>
 <div id="toast"></div>
 <script>
-const tabs=__TABS__;
+let tabs=__TABS__;
 const canvas=document.getElementById('canvas'),board=document.getElementById('board'),lasso=document.getElementById('lasso'),lassoPath=document.getElementById('lassoPath'),menu=document.getElementById('context');
-const selected=new Set();let drawing=null,drag=null,touch=null,menuTarget=null;
+const selected=new Set();let drawing=null,drag=null,touch=null,menuTarget=null,inertiaFrame=0;
 const byId=id=>tabs.find(t=>t.id===id);
 function post(message){if(window.chrome?.webview)chrome.webview.postMessage(message)}
 function safeText(value){return String(value??'')}
@@ -103,10 +106,10 @@ function startCard(e,tab,el){
  if(e.pointerType==='touch'){touch={x:e.clientX,y:e.clientY,time:Date.now(),id:tab.id};return}
  if(e.button!==0||e.target.closest('button'))return;
  e.preventDefault();if(!selected.has(tab.id)){selected.clear();selected.add(tab.id);canvas.querySelectorAll('.tab-card').forEach(card=>card.classList.toggle('selected',selected.has(card.dataset.id)))}
- const p=point(e);drag={startX:p.x,startY:p.y,items:[...selected].map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}}),moved:false};el.setPointerCapture(e.pointerId);el.classList.add('dragging');el.onpointermove=moveCard;el.onpointerup=endCard;el.onpointercancel=endCard;
+ const p=point(e);drag={startX:p.x,startY:p.y,items:[...selected].map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}}),moved:false,samples:[{x:e.clientX,y:e.clientY,time:performance.now()}]};el.setPointerCapture(e.pointerId);el.classList.add('dragging');el.onpointermove=moveCard;el.onpointerup=endCard;el.onpointercancel=endCard;
 }
-function moveCard(e){if(!drag)return;const p=point(e),dx=p.x-drag.startX,dy=p.y-drag.startY;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;drag.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,item.x+dx);t.y=Math.max(0,item.y+dy);const el=canvas.querySelector('[data-id="'+item.id+'"]');if(el){el.style.left=t.x+'px';el.style.top=t.y+'px'}});renderGroupLabels()}
-function endCard(e){if(!drag)return;const el=e.currentTarget;el.classList.remove('dragging');el.onpointermove=null;el.onpointerup=null;el.onpointercancel=null;const moved=drag.moved;drag=null;if(moved)saveLayout()}
+function moveCard(e){if(!drag)return;const p=point(e),dx=p.x-drag.startX,dy=p.y-drag.startY;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;drag.samples.push({x:e.clientX,y:e.clientY,time:performance.now()});if(drag.samples.length>4)drag.samples.shift();drag.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,item.x+dx);t.y=Math.max(0,item.y+dy);const el=canvas.querySelector('[data-id="'+item.id+'"]');if(el){el.style.left=t.x+'px';el.style.top=t.y+'px'}});renderGroupLabels()}
+function endCard(e){if(!drag)return;const el=e.currentTarget;el.classList.remove('dragging');el.onpointermove=null;el.onpointerup=null;el.onpointercancel=null;const state=drag;drag=null;if(state.moved){const a=state.samples[Math.max(0,state.samples.length-2)],b=state.samples[state.samples.length-1],dt=Math.max(1,b.time-a.time);let vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt;const speed=Math.hypot(vx,vy);if(speed>.18){cancelAnimationFrame(inertiaFrame);let last=performance.now();const tick=now=>{const delta=Math.min(32,now-last);last=now;state.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,t.x+vx*delta);t.y=Math.max(0,t.y+vy*delta);const card=canvas.querySelector('[data-id="'+item.id+'"]');if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}});renderGroupLabels();vx*=Math.pow(.91,delta/16);vy*=Math.pow(.91,delta/16);if(Math.hypot(vx,vy)>.025)inertiaFrame=requestAnimationFrame(tick);else saveLayout()};inertiaFrame=requestAnimationFrame(tick)}else saveLayout()}}
 function insidePolygon(p,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x))inside=!inside}return inside}
 function updateLasso(){lassoPath.setAttribute('d',drawing?.points.length?('M '+drawing.points.map(p=>p.x+','+p.y).join(' L ')+(drawing.closed?' Z':'')): '')}
 function startLasso(e){
@@ -141,7 +144,9 @@ menu.addEventListener('click',e=>{const action=e.target.closest('button')?.datas
 document.getElementById('filter').addEventListener('input',()=>{canvas.querySelectorAll('.tab-card').forEach(el=>{const t=byId(el.dataset.id);el.style.display=matches(t)?'block':'none'});renderGroupLabels();updateToolbar()});
 document.getElementById('home').addEventListener('click',()=>post('workspace:home'));
 document.getElementById('filter').addEventListener('keydown',e=>{if(e.key==='Escape'){e.currentTarget.value='';e.currentTarget.dispatchEvent(new Event('input'))}});
+window.updateTabs=next=>{const old=new Map(tabs.map(t=>[t.id,t]));tabs=next.map(t=>({...old.get(t.id),...t,preview:old.get(t.id)?.preview||t.preview||null}));const keep=new Set(tabs.map(t=>t.id));for(const id of [...selected])if(!keep.has(id))selected.delete(id);render()};
 window.setPreview=(id,data)=>{const t=byId(id);if(!t||!data)return;t.preview=data;const el=canvas.querySelector('[data-id="'+id+'"]');if(!el)return;const old=el.querySelector('.preview,.preview-placeholder');const img=document.createElement('img');img.className='preview';img.alt='';img.src=data;if(old)old.replaceWith(img);else el.prepend(img)};
+document.getElementById('minimal').addEventListener('click',e=>{document.body.classList.toggle('minimal');e.currentTarget.classList.toggle('active',document.body.classList.contains('minimal'))});
 render();
 </script></body></html>
 """;

@@ -56,6 +56,7 @@ public bool IsHighlighted { get; set; }
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Color AccentColor { get; set; } = Color.FromArgb(180, 160, 255);
+        public string GroupName { get; set; } = "Без группы";
         /// <summary>A width the user dragged for this tab. Zero means the strip decides.</summary>
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -143,6 +144,13 @@ public bool IsHighlighted { get; set; }
             TextRenderer.DrawText(g, Text, Font, textBounds, Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
+            if (!string.IsNullOrWhiteSpace(GroupName) && !GroupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+            {
+                var hash = GroupName.Aggregate(17, (value, character) => unchecked(value * 31 + character));
+                var groupColor = Color.FromArgb(235, 90 + Math.Abs(hash % 120), 90 + Math.Abs((hash / 7) % 120), 120 + Math.Abs((hash / 13) % 110));
+                using var groupBrush = new SolidBrush(WithAlpha(groupColor, alpha));
+                g.FillEllipse(groupBrush, new RectangleF(6, Height - 8, 5, 5));
+            }
             if (ShowCloseIcon && CloseIcon is not null)
                 g.DrawImage(CloseIcon, new Rectangle(Width - 24, (Height - 16) / 2, 16, 16));
         }
@@ -161,6 +169,8 @@ public bool IsHighlighted { get; set; }
         public bool IsStartPage { get; set; }
         public bool IsWorkspace { get; set; }
         public bool IsDownloads { get; set; }
+        public bool WorkspaceLoaded { get; set; }
+        public string Group { get; set; } = "Без группы";
         /// <summary>What the engine says about the connection of the page in this tab.</summary>
         public ConnectionSecurity Security { get; set; } = ConnectionSecurity.Internal;
         public string SecurityNote { get; set; } = string.Empty;
@@ -252,6 +262,7 @@ public bool IsHighlighted { get; set; }
     public MainForm()
     {
         Text = "PacketStauzer";
+        Icon = LoadWindowIcon();
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800, 520);
@@ -289,6 +300,23 @@ public bool IsHighlighted { get; set; }
             DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
         };
+    }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyIcon(IntPtr handle);
+
+    private static Icon? LoadWindowIcon()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "app-logo.png");
+        if (!File.Exists(path)) return null;
+        try
+        {
+            using var source = new Bitmap(path);
+            using var bitmap = new Bitmap(source, new Size(32, 32));
+            var handle = bitmap.GetHicon();
+            try { using var temporary = Icon.FromHandle(handle); return (Icon)temporary.Clone(); }
+            finally { DestroyIcon(handle); }
+        }
+        catch { return null; }
     }
 
     private void BuildChrome()
@@ -648,6 +676,7 @@ public bool IsHighlighted { get; set; }
 
     private void ShowStartPage(BrowserTab tab, CoreWebView2 core)
     {
+        tab.WorkspaceLoaded = false;
         tab.IsWorkspace = false;
         tab.IsStartPage = true;
         core.NavigateToString(BuildStartPageHtml());
@@ -677,12 +706,15 @@ public bool IsHighlighted { get; set; }
                     Y = layout?.Y ?? 34 + (index / 4) * 174,
                     Width = layout?.Width ?? 194,
                     Height = layout?.Height ?? 142,
-                    Group = layout?.Group ?? "Вкладки",
+                    Group = layout?.Group ?? item.Group,
                     Active = item == _active
                 };
             }).ToList();
-        core.NavigateToString(WorkspacePage.Build(theme, workspaceTabs));
-        _ = CaptureWorkspacePreviewsAsync(tab, core, workspaceTabs);
+        var payload = JsonSerializer.Serialize(workspaceTabs, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        if (tab.WorkspaceLoaded)
+            _ = core.ExecuteScriptAsync("window.updateTabs(" + payload + ")");
+        else
+            core.NavigateToString(WorkspacePage.Build(theme, workspaceTabs));
         UpdateTabLabel(tab);
         if (_active == tab) SetAddress(string.Empty);
         ScheduleSessionSave();
@@ -690,26 +722,26 @@ public bool IsHighlighted { get; set; }
 
     private async Task CaptureWorkspacePreviewsAsync(BrowserTab workspaceTab, CoreWebView2 workspaceCore, IReadOnlyList<WorkspaceTabView> workspaceTabs)
     {
-        await Task.Delay(180);
-        foreach (var item in workspaceTabs)
+        using var limit = new SemaphoreSlim(4, 4);
+        var captures = workspaceTabs.Select(async item =>
         {
             var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
-            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed) continue;
+            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed) return;
+            await limit.WaitAsync();
             try
             {
                 using var stream = new MemoryStream();
                 await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
-                if (stream.Length == 0 || workspaceTab.View.IsDisposed || workspaceCore != workspaceTab.View.CoreWebView2) continue;
+                if (stream.Length == 0 || workspaceTab.View.IsDisposed || workspaceCore != workspaceTab.View.CoreWebView2) return;
                 var preview = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
                 var idJson = JsonSerializer.Serialize(item.Id);
                 var previewJson = JsonSerializer.Serialize(preview);
                 await workspaceCore.ExecuteScriptAsync($"window.setPreview({idJson},{previewJson})");
             }
-            catch
-            {
-                // A page may be navigating or protected from capture. Its card keeps the fallback preview.
-            }
-        }
+            catch { /* Navigation and protected surfaces keep their live title fallback. */ }
+            finally { limit.Release(); }
+        });
+        await Task.WhenAll(captures);
     }
 
     private string BuildStartPageHtml()
@@ -1353,10 +1385,13 @@ function remember() {
         _active = tab;
         foreach (var item in _tabs)
         {
-            item.View.Visible = item == tab;
+            // While the workspace is open, keep every WebView2 surface visible to the engine.
+            // This prevents background-tab freezing from reducing live previews to stale icons.
+            item.View.Visible = tab.IsWorkspace || item == tab;
             StyleTab(item, item == tab || item.Button.ClientRectangle.Contains(item.Button.PointToClient(Cursor.Position)));
-            item.View.BringToFrontIfVisible();
         }
+        if (tab.IsWorkspace) tab.View.BringToFront();
+        else tab.View.BringToFrontIfVisible();
         SetAddress(tab.Url);
         UpdateNavigationButtons();
         UpdateSecurityBadge();
@@ -1373,6 +1408,7 @@ function remember() {
         tab.Button.HoverColor = palette.Hover;
         tab.Button.OutlineColor = highlighted ? palette.Border : Color.Transparent;
         tab.Button.AccentColor = palette.Accent;
+        tab.Button.GroupName = tab.Group;
         // The window erase colour stays the strip colour: a moving tab can never show a dark corner.
         tab.Button.BackColor = _tabStrip.BackColor;
         tab.Button.ForeColor = palette.Text;
@@ -1921,6 +1957,12 @@ function remember() {
     {
         if (_active == tab) UpdateNavigationButtons();
         if (tab.IsStartPage) ApplyStartPageTheme(tab);
+        if (tab.IsWorkspace && tab.View.CoreWebView2 is { } workspaceCore)
+        {
+            tab.WorkspaceLoaded = true;
+            ShowWorkspacePage(tab, workspaceCore);
+            _ = CaptureWorkspacePreviewsAsync(tab, workspaceCore, _tabs.Where(item => item != tab && !item.IsWorkspace).Select(item => new WorkspaceTabView { Id = item.Id }).ToList());
+        }
 
         if (!e.IsSuccess)
         {
@@ -2140,6 +2182,13 @@ function remember() {
                     var state = _workspaceStore.Load();
                     state.Tabs = layouts;
                     _workspaceStore.Save(state);
+                    foreach (var layout in layouts)
+                    {
+                        var sourceTab = _tabs.FirstOrDefault(item => item.Id == layout.Id);
+                        if (sourceTab is null) continue;
+                        sourceTab.Group = string.IsNullOrWhiteSpace(layout.Group) ? "Без группы" : layout.Group;
+                        StyleTab(sourceTab, sourceTab == _active);
+                    }
                 }
             }
             catch { }
