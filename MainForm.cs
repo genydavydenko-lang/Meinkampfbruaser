@@ -881,6 +881,7 @@ public bool IsHighlighted { get; set; }
     private static List<QuickLink> LoadQuickLinks()
     {
         var result = new List<QuickLink>();
+        var loadedSettings = false;
         try
         {
             if (File.Exists(QuickLinksPath))
@@ -889,20 +890,28 @@ public bool IsHighlighted { get; set; }
                 try
                 {
                     var entries = JsonSerializer.Deserialize<List<QuickLink>>(json);
-                    if (entries is not null) result.AddRange(entries.Where(item =>
-                        !string.IsNullOrWhiteSpace(item.Title) && Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) &&
-                        uri.Scheme is "http" or "https"));
+                    if (entries is not null)
+                    {
+                        loadedSettings = true;
+                        result.AddRange(entries.Where(item =>
+                            !string.IsNullOrWhiteSpace(item.Title) && Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) &&
+                            uri.Scheme is "http" or "https"));
+                    }
                 }
                 catch
                 {
                     var legacy = JsonSerializer.Deserialize<List<string>>(json);
-                    if (legacy is not null) result.AddRange(legacy.Where(url => !string.IsNullOrWhiteSpace(url)).Select(MakeQuickLink));
+                    if (legacy is not null)
+                    {
+                        loadedSettings = true;
+                        result.AddRange(legacy.Where(url => !string.IsNullOrWhiteSpace(url)).Select(MakeQuickLink));
+                    }
                 }
             }
         }
         catch { /* Corrupt settings fall back to built-in shortcuts. */ }
 
-        if (result.Count == 0)
+        if (!loadedSettings)
             foreach (var (title, url) in DefaultQuickLinks)
                 result.Add(new QuickLink(title, url, title[..1].ToUpperInvariant()));
         return result;
