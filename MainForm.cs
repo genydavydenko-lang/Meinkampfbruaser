@@ -196,7 +196,7 @@ public bool IsHighlighted { get; set; }
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 230, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
-    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 88, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
+    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 96, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
     private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
     private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
