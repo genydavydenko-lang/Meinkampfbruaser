@@ -15,6 +15,7 @@ internal sealed class SettingsForm : Form
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private const string AppearancePage = "appearance";
+    private const string HomePage = "home";
     private const string PrivacyPage = "privacy";
     private const string SecurityPage = "security";
     private const string UpdatesPage = "updates";
@@ -29,6 +30,7 @@ internal sealed class SettingsForm : Form
     private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _version = new() { Dock = DockStyle.Bottom, Height = 44, TextAlign = ContentAlignment.BottomLeft, Font = new Font("Segoe UI", 8.5f) };
     private readonly Button _appearanceNav;
+    private readonly Button _homeNav;
     private readonly Button _privacyNav;
     private readonly Button _securityNav;
     private readonly Button _updatesNav;
@@ -68,19 +70,20 @@ internal sealed class SettingsForm : Form
         DoubleBuffered = true;
 
         _appearanceNav = MakeNavButton("Внешний вид", "◐");
+        _homeNav = MakeNavButton("Главная страница", "⌂");
         _privacyNav = MakeNavButton("Конфиденциальность", "◇");
         _securityNav = MakeNavButton("Пароли и ключи", "⌘");
         _updatesNav = MakeNavButton("Обновления", "↻");
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 250,
+            Height = 300,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
             Padding = new Padding(0, 12, 0, 0)
         };
-        nav.Controls.AddRange(new Control[] { _appearanceNav, _privacyNav, _securityNav, _updatesNav });
+        nav.Controls.AddRange(new Control[] { _appearanceNav, _homeNav, _privacyNav, _securityNav, _updatesNav });
         _sidebar.Controls.Add(nav);
         _sidebar.Controls.Add(_version);
         _sidebar.Controls.Add(_brand);
@@ -124,6 +127,7 @@ internal sealed class SettingsForm : Form
         _check.Click += async (_, _) => await CheckConnectionAsync();
 
         _appearanceNav.Click += (_, _) => ShowPage(AppearancePage);
+        _homeNav.Click += (_, _) => ShowPage(HomePage);
         _privacyNav.Click += (_, _) => ShowPage(PrivacyPage);
         _securityNav.Click += (_, _) => ShowPage(SecurityPage);
         _updatesNav.Click += (_, _) => ShowPage(UpdatesPage);
@@ -173,6 +177,7 @@ internal sealed class SettingsForm : Form
         _pageHost.Controls.Clear();
 
         SetNavState(_appearanceNav, page == AppearancePage);
+        SetNavState(_homeNav, page == HomePage);
         SetNavState(_privacyNav, page == PrivacyPage);
         SetNavState(_securityNav, page == SecurityPage);
         SetNavState(_updatesNav, page == UpdatesPage);
@@ -182,6 +187,9 @@ internal sealed class SettingsForm : Form
 
         switch (page)
         {
+            case HomePage:
+                BuildHomePage(root);
+                break;
             case PrivacyPage:
                 BuildPrivacyPage(root);
                 break;
@@ -238,6 +246,32 @@ internal sealed class SettingsForm : Form
             Size = new Size(292, 152)
         };
         card.Controls.Add(_preview);
+    }
+
+    private void BuildHomePage(Control root)
+    {
+        AddHeader(root, "Главная страница", "Управление плитками быстрого доступа на странице новой вкладки.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 300);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+        AddCaption(card, "Быстрый доступ", "Добавляйте сайты, меняйте названия, адреса и изображения плиток.", 24, 24);
+        var edit = MakeActionButton("Редактировать плитки", true);
+        edit.SetBounds(24, 112, 220, 42);
+        edit.Click += (_, _) =>
+        {
+            using var editor = new QuickLinksEditorForm(_settings.Theme);
+            if (editor.ShowDialog(this) == DialogResult.OK)
+                MessageBox.Show(this, "Плитки сохранены. Изменения появятся в новых вкладках.",
+                    "Главная страница", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        };
+        card.Controls.Add(edit);
+        var note = new Label
+        {
+            Text = "Для сайтов без собственной картинки браузер автоматически подставляет favicon. Можно указать собственный HTTPS-адрес изображения.",
+            Location = new Point(24, 174), Size = new Size(590, 52), BackColor = Color.Transparent,
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted
+        };
+        card.Controls.Add(note);
     }
 
     private void BuildPrivacyPage(Control root)
