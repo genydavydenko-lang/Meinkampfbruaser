@@ -56,6 +56,8 @@ public bool IsHighlighted { get; set; }
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Color AccentColor { get; set; } = Color.FromArgb(180, 160, 255);
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string GroupName { get; set; } = "Без группы";
         /// <summary>A width the user dragged for this tab. Zero means the strip decides.</summary>
         [System.ComponentModel.Browsable(false)]
