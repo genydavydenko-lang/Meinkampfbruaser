@@ -1657,7 +1657,8 @@ function remember() {
         }
 
         if (StepAddButton()) moving = true;
-        if (!moving) _tabAnimTimer.Stop();
+        if (moving) _tabStrip.Invalidate();
+        else _tabAnimTimer.Stop();
     }
 
     private bool StepTab(BrowserTab tab)
@@ -1982,11 +1983,12 @@ function remember() {
         {
             var visible = group.Where(item => !item.Button.IsDisposed && item.Button.Width > 0).ToList();
             if (visible.Count < 2) continue;
-            var left = visible.Min(item => item.Button.Left) - 3;
-            var right = visible.Max(item => item.Button.Right) + 3;
-            var top = visible.Min(item => item.Button.Top) - 2;
-            var bottom = visible.Max(item => item.Button.Bottom) + 2;
-            var bounds = new RectangleF(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
+            var left = Math.Max(1, visible.Min(item => item.Button.Left) - 4);
+            var right = Math.Min(_tabStrip.ClientSize.Width - 1, visible.Max(item => item.Button.Right) + 4);
+            var top = Math.Max(1, visible.Min(item => item.Button.Top) + 1);
+            var bottom = Math.Min(_tabStrip.ClientSize.Height - 1, visible.Max(item => item.Button.Bottom) + 1);
+            if (right <= left || bottom <= top) continue;
+            var bounds = new RectangleF(left + .5f, top + .5f, right - left - 1, bottom - top - 1);
             using var path = AddressField.Rounded(bounds, 12);
             using var pen = new Pen(Color.FromArgb(150, palette.Accent), 1.4f);
             graphics.DrawPath(pen, path);
