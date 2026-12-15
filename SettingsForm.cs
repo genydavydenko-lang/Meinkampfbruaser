@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Net;
+using System.Net.Http;
 using System.ComponentModel;
 using Browser.Theming;
 using Microsoft.Web.WebView2.Core;
@@ -30,7 +32,7 @@ internal sealed class SettingsForm : Form
     private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 222, Padding = new Padding(18, 22, 14, 18) };
     private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(34, 30, 34, 22) };
     private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 78, Padding = new Padding(24, 10, 30, 10) };
-    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = false };
+    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _version = new() { Dock = DockStyle.Bottom, Height = 44, TextAlign = ContentAlignment.BottomLeft, Font = new Font("Segoe UI", 8.5f) };
     private readonly Button _appearanceNav;
@@ -57,7 +59,7 @@ internal sealed class SettingsForm : Form
     private bool _saved;
     private readonly Panel _titleBar = new() { Dock = DockStyle.Top, Height = 42 };
     private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
-    private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
+    private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 12, Font = new Font("Segoe UI", 14f), Margin = new Padding(3), TabStop = false, BorderColor = Color.Transparent };
 
     public SettingsForm(BrowserSettings settings, Action? themePreview = null, HistoryStore? historyStore = null)
     {
@@ -108,7 +110,7 @@ internal sealed class SettingsForm : Form
         Controls.Add(_footer);
         Controls.Add(_sidebar);
 
-        _theme.Items.AddRange(new object[] { "Светлая", "Тёмная", "Системная" });
+        _theme.Items.AddRange(new object[] { "Светлая", "Тёмная", "Системная", "По цвету страницы" });
         _theme.SelectedItem = settings.Theme;
         if (_theme.SelectedIndex < 0) _theme.SelectedItem = "Тёмная";
         _searchEngine.Items.AddRange(new object[] { "Яндекс (yandex.ru)", "Локальный индекс (экспериментальный)" });
@@ -163,7 +165,12 @@ internal sealed class SettingsForm : Form
         Controls.Add(_titleBar);
         _titleBar.BringToFront();
 
-        Shown += (_, _) => { LayoutFooter(); };
+        Shown += (_, _) =>
+        {
+            LayoutFooter();
+            GlassTheme.ApplyBackdrop(this);
+            GlassTheme.SetRoundedCorners(this, true);
+        };
     }
 
     private void DragWindow(object? sender, MouseEventArgs e)
@@ -192,7 +199,7 @@ internal sealed class SettingsForm : Form
         SetNavState(_securityNav, page == SecurityPage);
         SetNavState(_updatesNav, page == UpdatesPage);
 
-        var root = new Panel { Dock = DockStyle.Fill, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
+        var root = new Panel { Dock = DockStyle.Top, Height = Math.Max(640, _pageHost.ClientSize.Height), BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
         _pageHost.Controls.Add(root);
 
         switch (page)
@@ -217,6 +224,10 @@ internal sealed class SettingsForm : Form
                 break;
         }
 
+        var contentBottom = root.Controls.Cast<Control>().Where(control => control.Visible)
+            .Select(control => control.Bottom).DefaultIfEmpty(0).Max();
+        root.Height = Math.Max(_pageHost.ClientSize.Height, contentBottom + 28);
+        _pageHost.AutoScrollMinSize = new Size(0, root.Height);
         _pageHost.ResumeLayout(true);
         ApplyPalette();
     }
@@ -488,19 +499,41 @@ internal sealed class SettingsForm : Form
     private void BuildUpdatesPage(Control root)
     {
         AddHeader(root, "Обновления", "Автоматическая проверка публичных релизов PacketStauzer на GitHub.");
-        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 360);
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 430);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
-        AddCaption(card, "Доступ к GitHub", "Репозиторий публичный. Токен необязателен: он нужен только для повышения лимита запросов к GitHub API.", 24, 24);
-        _updateToken.SetBounds(24, 112, Math.Min(650, card.Width - 48), 40);
+        AddCaption(card, "Состояние браузера", "Версия, канал сборки и расписание автоматической проверки обновлений.", 24, 22);
+        var installed = new Label
+        {
+            Text = $"Установлена версия {AppInfo.Version}",
+            Location = new Point(24, 90),
+            Size = new Size(520, 24),
+            Font = new Font("Segoe UI Semibold", 10f),
+            ForeColor = GlassTheme.Get(_settings.Theme).Text,
+            BackColor = Color.Transparent
+        };
+        var schedule = new Label
+        {
+            Text = "Проверка релизов выполняется при запуске браузера и затем каждый час. Установка начинается только после вашего подтверждения.",
+            Location = new Point(24, 118),
+            Size = new Size(Math.Max(420, card.Width - 48), 30),
+            Font = new Font("Segoe UI", 8.8f),
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted,
+            BackColor = Color.Transparent,
+            AutoEllipsis = true
+        };
+        card.Controls.Add(installed);
+        card.Controls.Add(schedule);
+        AddCaption(card, "Доступ к GitHub", "Токен необязателен для публичных релизов. Он лишь повышает лимит запросов к API.", 24, 150);
+        _updateToken.SetBounds(24, 232, Math.Min(650, card.Width - 48), 40);
         StyleInput(_updateToken);
         card.Controls.Add(_updateToken);
-        _clearUpdateToken.Location = new Point(24, 166);
+        _clearUpdateToken.Location = new Point(24, 280);
         _clearUpdateToken.ForeColor = GlassTheme.Get(_settings.Theme).Text;
         _clearUpdateToken.BackColor = Color.Transparent;
         card.Controls.Add(_clearUpdateToken);
         var check = MakeActionButton("Проверить обновления", false);
-        check.SetBounds(24, 216, 210, 40);
+        check.SetBounds(24, 326, 210, 40);
         check.Click += async (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_updateToken.Text))
@@ -529,7 +562,7 @@ internal sealed class SettingsForm : Form
         var info = new Label
         {
             Text = "При желании можно указать Fine-grained token с Contents: Read, чтобы повысить лимит запросов. Поле можно оставить пустым. Токен сохраняется с защитой Windows DPAPI и не нужен для скачивания публичных релизов.",
-            Location = new Point(24, 274), Size = new Size(590, 70), BackColor = Color.Transparent,
+            Location = new Point(250, 320), Size = new Size(390, 72), BackColor = Color.Transparent,
             ForeColor = GlassTheme.Get(_settings.Theme).Muted
         };
         card.Controls.Add(info);
@@ -549,10 +582,12 @@ internal sealed class SettingsForm : Form
         var sub = new Label
         {
             Text = subtitle,
-            AutoSize = true,
+            AutoSize = false,
             Location = new Point(2, 52),
+            Size = new Size(Math.Max(320, parent.ClientSize.Width - 16), 38),
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = GlassTheme.Get(_settings.Theme).Muted,
+            AutoEllipsis = true,
             BackColor = Color.Transparent,
             Tag = "muted"
         };
@@ -574,10 +609,12 @@ internal sealed class SettingsForm : Form
         var sub = new Label
         {
             Text = description,
-            AutoSize = true,
-            Location = new Point(x, y + 30),
+            AutoSize = false,
+            Location = new Point(x, y + 28),
+            Size = new Size(Math.Max(220, parent.ClientSize.Width - x - 24), 38),
             Font = new Font("Segoe UI", 8.8f),
             ForeColor = GlassTheme.Get(_settings.Theme).Muted,
+            AutoEllipsis = true,
             BackColor = Color.Transparent,
             Tag = "muted"
         };
@@ -600,14 +637,16 @@ internal sealed class SettingsForm : Form
         var sub = new Label
         {
             Text = description,
-            AutoSize = true,
+            AutoSize = false,
             Location = new Point(24, y + 25),
+            Size = new Size(Math.Max(220, parent.ClientSize.Width - 48), 20),
             Font = new Font("Segoe UI", 8.5f),
             ForeColor = palette.Muted,
+            AutoEllipsis = true,
             BackColor = Color.Transparent,
             Tag = "muted"
         };
-        input.SetBounds(24, y + 47, width, 36);
+        input.SetBounds(24, y + 47, Math.Min(width, Math.Max(180, parent.ClientSize.Width - 48)), 36);
         StyleInput(input);
         parent.Controls.Add(heading);
         parent.Controls.Add(sub);
@@ -622,8 +661,8 @@ internal sealed class SettingsForm : Form
             Size = new Size(width, height),
             BackColor = palette.Surface,
             OutsideColor = palette.Window,
-            FillTop = palette.Surface,
-            FillBottom = palette.Surface,
+            FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .22f),
+            FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .16f),
             BorderColor = palette.Border,
             Radius = 18,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
@@ -681,7 +720,9 @@ internal sealed class SettingsForm : Form
             Text = glyph + "   " + text,
             BackColor = GlassTheme.Get(_settings.Theme).Chrome,
             Size = new Size(190, 46),
-            IsFlat = true,
+            IsFlat = false,
+            FillTop = GlassTheme.Get(_settings.Theme).Chrome,
+            FillBottom = GlassTheme.Get(_settings.Theme).Surface,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0),
             Font = new Font("Segoe UI", 9.5f),
@@ -698,11 +739,11 @@ internal sealed class SettingsForm : Form
         var palette = GlassTheme.Get(_settings.Theme);
         if (button is GlassButton glass)
         {
-            glass.IsFlat = !selected;
-            glass.FillTop = selected ? palette.Hover : palette.Chrome;
-            glass.FillBottom = selected ? palette.Hover : palette.Chrome;
-            glass.BorderColor = Color.Transparent;
-            glass.HoverTint = palette.Text;
+            glass.IsFlat = false;
+            glass.FillTop = selected ? GlassButton.Blend(palette.Hover, palette.Accent, .12f) : palette.Chrome;
+            glass.FillBottom = selected ? GlassButton.Blend(palette.Chrome, palette.Accent, .10f) : palette.Surface;
+            glass.BorderColor = selected ? GlassButton.Blend(palette.Border, palette.Accent, .36f) : Color.Transparent;
+            glass.HoverTint = selected ? palette.Accent : palette.Text;
             glass.Invalidate();
         }
         button.ForeColor = selected ? palette.Accent : palette.Text;
@@ -720,8 +761,8 @@ internal sealed class SettingsForm : Form
             CornerRadius = 11,
             TabStop = false,
             ForeColor = primary ? Color.White : palette.Text,
-            FillTop = primary ? palette.Accent : palette.Surface,
-            FillBottom = primary ? palette.Accent : palette.Surface,
+            FillTop = primary ? palette.Accent : GlassButton.Blend(palette.Surface, palette.Glass, .20f),
+            FillBottom = primary ? GlassButton.Blend(palette.Accent, palette.Chrome, .24f) : GlassButton.Blend(palette.Surface, palette.Chrome, .18f),
             BorderColor = primary ? Color.Transparent : palette.Border,
             HoverTint = primary ? Color.White : palette.Text,
             BackColor = palette.Window
@@ -737,13 +778,14 @@ internal sealed class SettingsForm : Form
         _titleBar.BackColor = palette.Chrome;
         _titleLabel.ForeColor = palette.Text;
         _titleClose.BackColor = palette.Chrome;
-        _titleClose.IsFlat = true;
+        _titleClose.IsFlat = false;
         _titleClose.FillTop = palette.Chrome;
-        _titleClose.FillBottom = palette.Chrome;
+        _titleClose.FillBottom = palette.ToolbarEnd;
         _titleClose.ForeColor = palette.Text;
         _titleClose.HoverTint = Color.FromArgb(220, 80, 80);
         _titleClose.BorderColor = Color.Transparent;
         _titleClose.Invalidate();
+        GlassTheme.ApplyRoundedRegion(_titleClose, _titleClose.CornerRadius);
         _main.BackColor = palette.Window;
         _footer.BackColor = palette.Chrome;
         _pageHost.BackColor = palette.Window;
@@ -794,8 +836,8 @@ internal sealed class SettingsForm : Form
         if (button is not GlassButton glass) return;
         glass.BackColor = primary ? palette.Window : palette.Chrome;
         glass.ForeColor = primary ? Color.White : palette.Text;
-        glass.FillTop = primary ? palette.Accent : palette.Surface;
-        glass.FillBottom = primary ? palette.Accent : palette.Surface;
+        glass.FillTop = primary ? palette.Accent : GlassButton.Blend(palette.Surface, palette.Glass, .20f);
+        glass.FillBottom = primary ? GlassButton.Blend(palette.Accent, palette.Chrome, .24f) : GlassButton.Blend(palette.Surface, palette.Chrome, .18f);
         glass.BorderColor = primary ? Color.Transparent : palette.Border;
         glass.HoverTint = primary ? Color.White : palette.Text;
         glass.Invalidate();
@@ -807,8 +849,8 @@ internal sealed class SettingsForm : Form
         {
             card.BackColor = palette.Surface;
             card.OutsideColor = palette.Window;
-            card.FillTop = palette.Surface;
-            card.FillBottom = palette.Surface;
+            card.FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .22f);
+            card.FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .16f);
             card.BorderColor = palette.Border;
             card.Invalidate();
         }
@@ -827,8 +869,9 @@ internal sealed class SettingsForm : Form
         {
             button.BackColor = palette.Surface;
             button.ForeColor = palette.Text;
-            button.FillTop = palette.Surface;
-            button.FillBottom = palette.Surface;
+            button.IsFlat = false;
+            button.FillTop = GlassButton.Blend(palette.Surface, palette.Glass, .16f);
+            button.FillBottom = GlassButton.Blend(palette.Surface, palette.Chrome, .18f);
             button.BorderColor = palette.Border;
             button.HoverTint = palette.Text;
             button.FlatAppearance.BorderColor = palette.Surface;
@@ -887,23 +930,22 @@ internal sealed class SettingsForm : Form
     {
         _check.Enabled = false;
         _checkResult.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
-        _checkResult.Text = "Запускаю тестовый WebView2 с выбранными DNS-настройками…";
+        _checkResult.Text = "Проверяю DNS-ответ выбранного резолвера…";
         WebView2? probe = null;
         string? profileFolder = null;
         try
         {
             var options = new CoreWebView2EnvironmentOptions();
+            string? template = null;
             if (_dohToggle.Checked)
             {
-                var template = BuildDohTemplate();
-                if (string.IsNullOrWhiteSpace(template))
-                    throw new InvalidOperationException("Не задан DoH endpoint.");
+                template = BuildDohTemplate();
+                await VerifyDohEndpointAsync(template);
                 options.AdditionalBrowserArguments =
-                    "--dns-over-https-mode=secure --dns-over-https-templates=" + template;
+                    "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
             }
 
-            // Use an isolated profile so the test uses the unsaved provider selection,
-            // not the already-running browser environment or its cached resolver state.
+            _checkResult.Text = "DNS-ответ получен. Проверяю HTTPS в чистом профиле WebView2…";
             profileFolder = Path.Combine(Path.GetTempPath(), "PacketStauzer-DoHProbe-" + Guid.NewGuid().ToString("N"));
             var environment = await CoreWebView2Environment.CreateAsync(null, profileFolder, options);
             probe = new WebView2
@@ -931,10 +973,7 @@ internal sealed class SettingsForm : Form
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(18));
             CoreWebView2NavigationCompletedEventArgs navigation;
-            try
-            {
-                navigation = await completed.Task.WaitAsync(timeout.Token);
-            }
+            try { navigation = await completed.Task.WaitAsync(timeout.Token); }
             catch (OperationCanceledException)
             {
                 throw new TimeoutException("WebView2 не завершил HTTPS-навигацию за 18 секунд.");
@@ -950,13 +989,13 @@ internal sealed class SettingsForm : Form
 
             _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
             _checkResult.Text = _dohToggle.Checked
-                ? "Тестовый WebView2 открыл HTTPS-страницу в строгом режиме DoH без системного DNS-fallback."
-                : "Тестовый WebView2 открыл HTTPS-страницу через системные DNS-настройки.";
+                ? "Резолвер вернул корректный DNS-ответ, а WebView2 открыл HTTPS в режиме strict DoH. Внешний IP и маршрут не меняются."
+                : "WebView2 открыл HTTPS-страницу через системные DNS-настройки.";
         }
         catch (Exception ex)
         {
             _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-            _checkResult.Text = "Проверка HTTPS/DoH не пройдена: " + ex.Message;
+            _checkResult.Text = "Проверка DNS/HTTPS не пройдена: " + ex.Message;
         }
         finally
         {
@@ -971,6 +1010,50 @@ internal sealed class SettingsForm : Form
             }
             _check.Enabled = _dohToggle.Checked;
         }
+    }
+
+    private async Task VerifyDohEndpointAsync(string template)
+    {
+        var query = new List<byte>
+        {
+            0x50, 0x53, // Query ID
+            0x01, 0x00, // Recursion desired
+            0x00, 0x01, // One question
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        };
+        foreach (var label in "example.com".Split('.'))
+        {
+            query.Add((byte)label.Length);
+            query.AddRange(System.Text.Encoding.ASCII.GetBytes(label));
+        }
+        query.AddRange(new byte[] { 0x00, 0x00, 0x01, 0x00, 0x01 });
+        var packet = query.ToArray();
+        var dnsValue = Convert.ToBase64String(packet).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var usesGet = template.Contains("{?dns}", StringComparison.Ordinal);
+        var requestUri = usesGet ? template.Replace("{?dns}", "?dns=" + dnsValue, StringComparison.Ordinal) : template;
+
+        using var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
+        };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        using var request = new HttpRequestMessage(usesGet ? HttpMethod.Get : HttpMethod.Post, requestUri);
+        request.Headers.Accept.ParseAdd("application/dns-message");
+        if (!usesGet)
+        {
+            request.Content = new ByteArrayContent(packet);
+            request.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/dns-message");
+        }
+
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadAsByteArrayAsync();
+        if (answer.Length < 12 || answer[0] != 0x50 || answer[1] != 0x53 || (answer[2] & 0x80) == 0)
+            throw new InvalidOperationException("Сервер не вернул корректный DNS wire-ответ.");
+        var responseCode = answer[3] & 0x0F;
+        var answerCount = (answer[6] << 8) | answer[7];
+        if (responseCode != 0 || answerCount == 0)
+            throw new InvalidOperationException($"DNS-ответ не содержит успешной записи A (RCODE={responseCode}, ответов={answerCount}).");
     }
 
     private string BuildDohTemplate()

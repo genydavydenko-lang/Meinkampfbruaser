@@ -35,9 +35,9 @@ internal static class DownloadsPage
 <style>
 *{box-sizing:border-box}
 html{color-scheme:__SCHEME__}
-body{margin:0;min-height:100vh;color:__TEXT__;font:14px 'Segoe UI',sans-serif;background:transparent;
-  background-image:radial-gradient(1200px 520px at 50% -12%,color-mix(in srgb,__GLASS_TOP__ 82%,transparent) 0,color-mix(in srgb,__CHROME__ 78%,transparent) 38%,transparent 100%);
-  background-attachment:fixed}
+body{margin:0;min-height:100vh;min-width:0;overflow-x:hidden;color:__TEXT__;font:14px 'Segoe UI',sans-serif;background-color:__BG__;
+  background-image:radial-gradient(960px 420px at 50% -14%,color-mix(in srgb,__GLASS_TOP__ 36%,transparent) 0,color-mix(in srgb,__CHROME__ 28%,transparent) 42%,transparent 100%);
+  background-attachment:scroll;background-repeat:no-repeat}
 header{display:flex;align-items:center;gap:14px;padding:26px 32px 16px}
 h1{font-size:22px;font-weight:600;margin:0;flex:1;letter-spacing:-.01em}
 button{font:inherit;color:inherit;cursor:pointer;border:1px solid __BORDER__;background:__SURFACE__;
@@ -61,12 +61,24 @@ main{padding:0 32px 36px;max-width:1100px}
 .error{margin:0 32px 14px;padding:10px 14px;border:1px solid __ERROR_TEXT__;border-radius:11px;color:__ERROR_TEXT__;background:__ERROR_BG__;display:none}
 .status-done{color:__SUCCESS__}.status-bad{color:__ERROR_TEXT__}
 header{max-width:1080px;margin:0 auto;padding:30px 28px 20px;align-items:flex-start}
+.heading{min-width:0}
+.heading h1{overflow-wrap:anywhere}
+#folder{border-radius:14px}
+button{border-radius:13px}
+.row .actions button{border-radius:12px}
+.error{overflow-wrap:anywhere}
 .heading{flex:1;min-width:0}
 .heading h1{font-size:27px;letter-spacing:-.03em}
 .heading p{margin:7px 0 0;color:__MUTED__;font-size:12px}
 header #folder{border-radius:13px;background:color-mix(in srgb,__SURFACE__ 70%,transparent);backdrop-filter:blur(18px);padding:10px 15px}
 main{max-width:1080px;margin:0 auto;padding:0 28px 42px}
-.row{border-radius:18px;background:color-mix(in srgb,__SURFACE__ 78%,transparent);backdrop-filter:blur(20px) saturate(135%);box-shadow:0 10px 30px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.07);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.row{grid-template-columns:42px minmax(0,1fr) minmax(0,150px);align-items:center;min-width:0;border-radius:20px;background:linear-gradient(145deg,color-mix(in srgb,__SURFACE__ 90%,__GLASS_TOP__ 10%),color-mix(in srgb,__SURFACE__ 82%,__CHROME__ 18%));backdrop-filter:blur(20px) saturate(135%);box-shadow:0 10px 30px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.07);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.info{min-width:0;max-width:100%;overflow:hidden}
+.name{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.url{max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.meta{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.actions{min-width:0;max-width:150px;flex-wrap:wrap;gap:6px;align-content:center}
+.actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .row:hover{transform:translateY(-2px);border-color:color-mix(in srgb,__ACCENT__ 65%,__BORDER__);box-shadow:0 16px 34px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.08)}
 .icon{width:46px;height:46px;border-radius:14px;background:color-mix(in srgb,__SURFACE_ALT__ 82%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
 .actions button{border-radius:10px;background:color-mix(in srgb,__SURFACE_ALT__ 75%,transparent);backdrop-filter:blur(12px);padding:8px 12px;font-size:12px}
@@ -74,7 +86,19 @@ main{max-width:1080px;margin:0 auto;padding:0 28px 42px}
 .empty{border:1px dashed color-mix(in srgb,__BORDER__ 85%,transparent);background:color-mix(in srgb,__SURFACE__ 72%,transparent);backdrop-filter:blur(18px);border-radius:20px;padding:48px 30px}
 .bar{border:0;height:5px;background:color-mix(in srgb,__SURFACE_ALT__ 78%,transparent)}
 .error{border-radius:14px;max-width:1024px;margin:0 auto 14px}
-@media(max-width:720px){header{padding:18px 16px 12px}main{padding:0 16px 24px}.row{grid-template-columns:38px 1fr}.actions{grid-column:1/-1;justify-content:flex-start}} 
+@media(max-width:720px){
+ header{padding:18px 16px 12px;gap:10px;flex-wrap:wrap}
+ header .heading{flex:1 1 180px;min-width:0}
+ header #folder{flex:0 0 auto;padding:8px 10px}
+ main{width:100%;padding:0 16px 24px;min-width:0}
+ .row{grid-template-columns:38px minmax(0,1fr);gap:10px;padding:13px;border-radius:18px}
+ .icon{grid-column:1;grid-row:1;width:38px;height:38px}
+ .info{grid-column:2;grid-row:1;min-width:0}
+ .actions{grid-column:2;grid-row:2;max-width:none;justify-content:flex-start;width:100%;min-width:0}
+ .actions button{flex:0 1 auto;padding:7px 9px;font-size:11px}
+ .url{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .empty{padding:32px 18px}
+} 
 </style></head><body>
 <header><div class="heading"><h1>Загрузки</h1><p>Файлы, которые вы сохраняете из браузера.</p></div><button id="folder" type="button">Папка загрузок</button></header>
 <div class="error" id="error"></div>

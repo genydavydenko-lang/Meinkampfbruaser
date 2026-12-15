@@ -249,20 +249,30 @@ internal class GlassButton : Button
         var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
         using var path = AddressField.Rounded(bounds, radius);
 
-        var plate = FillTop;
-        if (ColorDelta(FillTop, FillBottom) > 10)
-            plate = Blend(FillTop, FillBottom, .5f);
-
         var showPlate = !IsFlat || _hovering || _pressed;
         if (showPlate)
         {
-            var fill = plate;
-            if (!Enabled) fill = Blend(fill, clearColor, .55f);
-            else if (_pressed) fill = Mix(fill, HoverTint.IsEmpty ? Color.Black : HoverTint, .16f);
+            var top = FillTop;
+            var bottom = FillBottom;
+            if (!Enabled)
+            {
+                top = Blend(top, clearColor, .55f);
+                bottom = Blend(bottom, clearColor, .55f);
+            }
+            else if (_pressed)
+            {
+                var tint = HoverTint.IsEmpty ? Color.Black : HoverTint;
+                top = Mix(top, tint, .16f);
+                bottom = Mix(bottom, tint, .16f);
+            }
             else if (_hover > 0.01f)
-                fill = Mix(fill, HoverTint.IsEmpty ? Color.White : HoverTint, .10f * _hover);
-            using (var brush = new SolidBrush(fill))
-                g.FillPath(brush, path);
+            {
+                var tint = HoverTint.IsEmpty ? Color.White : HoverTint;
+                top = Mix(top, tint, .10f * _hover);
+                bottom = Mix(bottom, tint, .10f * _hover);
+            }
+            using var brush = new LinearGradientBrush(bounds, top, bottom, LinearGradientMode.Vertical);
+            g.FillPath(brush, path);
         }
 
         var border = !Enabled ? Blend(BorderColor, clearColor, .45f) : BorderColor;
