@@ -15,6 +15,7 @@ internal sealed class BrowserSettings
     public string DohProvider { get; set; } = "Cloudflare";
     public string CustomDohUrl { get; set; } = "https://dns.google/dns-query{?dns}";
     public string DefaultProtocol { get; set; } = "https";
+    public string GitHubTokenProtected { get; set; } = string.Empty;
 
     public static BrowserSettings Load()
     {

@@ -3,6 +3,8 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Browser.Downloads;
+using Browser.History;
+using Browser.Updates;
 using Browser.Search;
 using Browser.Session;
 using Browser.Theming;
@@ -171,6 +173,7 @@ public bool IsHighlighted { get; set; }
         public bool IsStartPage { get; set; }
         public bool IsWorkspace { get; set; }
         public bool IsDownloads { get; set; }
+        public bool IsHistory { get; set; }
         public bool WorkspaceLoaded { get; set; }
         public string Group { get; set; } = "Без группы";
         public string? WorkspacePreview { get; set; }
@@ -199,6 +202,12 @@ public bool IsHighlighted { get; set; }
     private readonly TabAddButton _newTab = new();
     private readonly BrowserSettings _settings = BrowserSettings.Load();
     private readonly WorkspaceStore _workspaceStore = new();
+    private readonly HistoryStore _historyStore = new();
+    private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 60 * 60 * 1000 };
+    private readonly Panel _updateBanner = new() { Dock = DockStyle.Top, Height = 36, Visible = false, Padding = new Padding(12, 3, 10, 3) };
+    private readonly Label _updateBannerText = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly Button _updateInstall = MakeButton("Установить", "Скачать и установить обновление");
+    private BrowserUpdate? _pendingUpdate;
     private readonly TextBox _address = new() { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(43, 47, 56), ForeColor = Color.White, PlaceholderText = "Введите адрес или поисковый запрос" };
     private readonly Button _back = MakeButton("‹", "Назад");
     private readonly Button _forward = MakeButton("›", "Вперёд");
@@ -242,6 +251,12 @@ public bool IsHighlighted { get; set; }
     private int _addTargetLeft;
     private bool _draggingTab;
     private bool _tabDetached;
+    private readonly List<BrowserTab> _draggedTabs = new();
+    private readonly Dictionary<BrowserTab, int> _draggedOffsets = new();
+    private int _draggedBlockWidth;
+    private int _dragAnchorOffset;
+    private int _dragInsertBase;
+    private bool _dragSingleTab;
     private BrowserTab? _active;
     private string? _lastNonWorkspaceTabId;
     private bool _restoringSession;
@@ -272,7 +287,14 @@ public bool IsHighlighted { get; set; }
         Size = new Size(1280, 800);
         KeyPreview = true;
         BuildChrome();
+        _updateBanner.Controls.Add(_updateBannerText);
+        _updateBanner.Controls.Add(_updateInstall);
+        _updateInstall.Dock = DockStyle.Right;
+        _updateInstall.Width = 118;
+        _updateInstall.Click += async (_, _) => await InstallPendingUpdateAsync();
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
         Controls.Add(_content);
+        Controls.Add(_updateBanner);
         Controls.Add(_addressBar);
         Controls.Add(_topBar);
 
@@ -294,11 +316,12 @@ public bool IsHighlighted { get; set; }
         _minimize.Click += (_, _) => WindowState = FormWindowState.Minimized;
         _maximize.Click += (_, _) => ToggleMaximize();
         _closeWindow.Click += (_, _) => Close();
-        Shown += async (_, _) => { GlassTheme.ApplyBackdrop(this); await RestoreSessionAsync(); };
+        Shown += async (_, _) => { GlassTheme.ApplyBackdrop(this); await RestoreSessionAsync(); await CheckForUpdatesAsync(); _updateTimer.Start(); };
         FormClosing += (_, _) => SaveSession();
         FormClosed += (_, _) =>
         {
             _sessionTimer.Stop();
+            _updateTimer.Stop();
             foreach (var tab in _tabs) tab.View.Dispose();
             DownloadManager.Instance.Save();
             SearchBackend.Instance.Shutdown();
@@ -344,6 +367,7 @@ public bool IsHighlighted { get; set; }
         _tabStrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _tabStrip.DoubleClick += (_, _) => ToggleMaximize();
         _tabStrip.Resize += (_, _) => ScheduleTabLayout();
+        _tabStrip.Paint += (_, e) => DrawTabGroupFrames(e.Graphics);
         _appMark.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
@@ -456,7 +480,13 @@ public bool IsHighlighted { get; set; }
             base.WndProc(ref m);
             if ((int)m.Result == 1 && WindowState != FormWindowState.Maximized)
             {
-                var p = PointToClient(new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF));
+                var screenPoint = new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF);
+                if (_tabs.Any(tab => !tab.Button.IsDisposed && tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint)))
+                {
+                    m.Result = (IntPtr)1;
+                    return;
+                }
+                var p = PointToClient(screenPoint);
                 const int grip = 8;
                 if (p.X <= grip && p.Y <= grip) m.Result = (IntPtr)HtTopLeft;
                 else if (p.X >= Width - grip && p.Y <= grip) m.Result = (IntPtr)HtTopRight;
@@ -547,21 +577,22 @@ public bool IsHighlighted { get; set; }
         SendMessage(Handle, 0xA1, (IntPtr)HtCaption, IntPtr.Zero);
     }
 
-    private async Task CreateTabAsync(string? address = null, bool downloads = false, string? tabId = null)
+    private async Task CreateTabAsync(string? address = null, bool downloads = false, string? tabId = null, bool history = false)
     {
         var view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = GlassTheme.Get(_settings.Theme).Page, Visible = false };
         var tabButton = new BrowserTabButton { Text = "🌐", Width = 176, Height = 34, BackColor = _topBar.BackColor, ForeColor = Color.FromArgb(205, 207, 216), Font = new Font("Segoe UI", 9.5f), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(3, 1, 3, 1), Cursor = Cursors.Hand, Tag = null };
         tabButton.CloseIcon = IconAssets.Get("tab-close", _settings.Theme, 16);
         tabButton.FlatAppearance.BorderSize = 0;
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
-        GlassTheme.ApplyRoundedRegion(tabButton, 12);
-        var tab = new BrowserTab { Id = string.IsNullOrWhiteSpace(tabId) ? Guid.NewGuid().ToString("N") : tabId, View = view, Button = tabButton, Title = downloads ? "Загрузки" : "Новая вкладка" };
+        // Custom painting provides anti-aliased corners; native Region clipping caused dark drag artefacts.
+        var tab = new BrowserTab { Id = string.IsNullOrWhiteSpace(tabId) ? Guid.NewGuid().ToString("N") : tabId, View = view, Button = tabButton, Title = downloads ? "Загрузки" : history ? "История" : "Новая вкладка", IsHistory = history };
         var savedGroup = _workspaceStore.Load().Tabs.FirstOrDefault(entry => entry.Id == tab.Id)?.Group;
         if (!string.IsNullOrWhiteSpace(savedGroup)) tab.Group = savedGroup;
         tabButton.Tag = tab;
         tabButton.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left) return;
+            _dragSingleTab = (ModifierKeys & Keys.Control) == Keys.Control;
             if (IsResizeEdge(tabButton, e.Location))
             {
                 _resizeTab = tab;
@@ -593,6 +624,7 @@ public bool IsHighlighted { get; set; }
             _dragTab = null;
             _draggingTab = false;
             if (wasDragging) { EndTabDrag(tab); return; }
+            _dragSingleTab = false;
             if (e.X >= tabButton.Width - 30 && tabButton.Width >= 88) CloseTab(tab);
             else SelectTab(tab);
         };
@@ -627,9 +659,10 @@ public bool IsHighlighted { get; set; }
             core.NavigationStarting += (_, e) =>
             {
                 var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
-                if (!isInternalPage) { tab.IsDownloads = false; tab.WorkspaceLoaded = false; tab.WorkspacePreview = null; }
+                if (!isInternalPage) { tab.IsDownloads = false; tab.IsHistory = false; tab.WorkspaceLoaded = false; tab.WorkspacePreview = null; }
                 tab.IsWorkspace = isInternalPage && tab.IsWorkspace;
-                tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace;
+                tab.IsHistory = isInternalPage && tab.IsHistory;
+                tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory;
                 tab.Url = isInternalPage ? string.Empty : e.Uri;
                 tab.CertificateHost = null;
                 tab.CertificateUrl = null;
@@ -668,6 +701,8 @@ public bool IsHighlighted { get; set; }
                 var kind = GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light;
                 core.NavigateToString(DownloadsPage.Html(ThemePalette.FromPalette(GlassTheme.Get(_settings.Theme), kind)));
             }
+            else if (history)
+                ShowHistoryPage(tab, core);
             else if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(tab, core);
             else
@@ -686,6 +721,27 @@ public bool IsHighlighted { get; set; }
         tab.IsWorkspace = false;
         tab.IsStartPage = true;
         core.NavigateToString(BuildStartPageHtml());
+    }
+
+    private void ShowHistoryPage(BrowserTab tab, CoreWebView2 core)
+    {
+        tab.IsHistory = true;
+        tab.IsWorkspace = false;
+        tab.IsStartPage = false;
+        tab.IsDownloads = false;
+        tab.Url = string.Empty;
+        tab.Title = "История";
+        core.NavigateToString(HistoryPage.Build(_settings.Theme, _historyStore.Snapshot()));
+        UpdateTabLabel(tab);
+        if (_active == tab) SetAddress(string.Empty);
+        ScheduleSessionSave();
+    }
+
+    private void OpenHistory()
+    {
+        var existing = _tabs.FirstOrDefault(item => item.IsHistory);
+        if (existing is not null) { SelectTab(existing); if (existing.View.CoreWebView2 is { } existingCore) ShowHistoryPage(existing, existingCore); return; }
+        _ = CreateTabAsync(null, false, null, true);
     }
 
     private void ShowWorkspacePage(BrowserTab tab, CoreWebView2 core)
@@ -1374,7 +1430,7 @@ function remember() {
                 resolver.Scheme == Uri.UriSchemeHttps)
             {
                 options.AdditionalBrowserArguments =
-                    "--dns-over-https-mode=secure --dns-over-https-templates=" + template;
+                    "--dns-over-https-mode=automatic --dns-over-https-templates=" + template;
             }
         }
 
@@ -1410,7 +1466,8 @@ function remember() {
         highlighted = highlighted || tab == _active;
         var palette = GlassTheme.Get(_settings.Theme);
         tab.Button.IsHighlighted = highlighted;
-        tab.Button.FillColor = highlighted ? palette.ActiveTab : palette.Glass;
+        // Idle tabs keep labels visible while their glass plate stays hidden until hover or selection.
+        tab.Button.FillColor = highlighted ? palette.ActiveTab : Color.FromArgb(0, palette.Glass);
         tab.Button.HoverColor = palette.Hover;
         tab.Button.OutlineColor = highlighted ? palette.Border : Color.Transparent;
         tab.Button.AccentColor = palette.Accent;
@@ -1509,8 +1566,8 @@ function remember() {
 
         int WidthOf(BrowserTab tab) => tab.Button.WidthOverride > 0 ? tab.Button.WidthOverride : baseWidth;
 
-        var dragging = _draggingTab && _dragTab is not null;
-        var gapWidth = dragging ? WidthOf(_dragTab!) : 0;
+        var dragging = _draggingTab && _draggedTabs.Count > 0;
+        var gapWidth = dragging ? _draggedBlockWidth : 0;
         var showGap = dragging && !_tabDetached;
 
         // The order is never changed here. The dragged tab is taken out of the row and one gap
@@ -1519,7 +1576,7 @@ function remember() {
         var placed = 0;
         foreach (var tab in _tabs)
         {
-            if (dragging && tab == _dragTab) continue;
+            if (dragging && _draggedTabs.Contains(tab)) continue;
             if (showGap && placed == _dragInsert)
             {
                 x += gapWidth + TabGap;
@@ -1640,91 +1697,119 @@ function remember() {
     private void StartTabDrag(BrowserTab tab)
     {
         _draggingTab = true;
-        _dragHome = Math.Max(0, _tabs.IndexOf(tab));
-        _dragSlot = Math.Min(_dragHome, Math.Max(0, _tabs.Count - 1));
-        _dragInsert = _dragHome;
-        // Slot edges are frozen for the whole drag. The neighbours keep one fixed target
-        // while they move, so the pointer can not make them jump back and forth.
-        _dragSlots = _tabs.Select(item => item.Button.TargetLeft + Math.Max(1, item.Button.TargetWidth)).ToArray();
-        tab.Button.Lifted = true;
-        tab.Button.FollowSpeed = .55f;
-        tab.Button.BringToFront();
+        var groupName = tab.Group;
+        var isGrouped = !string.IsNullOrWhiteSpace(groupName) && !groupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase);
+        _draggedTabs.Clear();
+        if (isGrouped && !_dragSingleTab)
+            _draggedTabs.AddRange(_tabs.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase)));
+        else
+            _draggedTabs.Add(tab);
+
+        _draggedOffsets.Clear();
+        var groupLeft = _draggedTabs.Min(item => item.Button.Left);
+        foreach (var member in _draggedTabs)
+        {
+            _draggedOffsets[member] = member.Button.Left - groupLeft;
+            member.Button.Lifted = true;
+            member.Button.FollowSpeed = .55f;
+            member.Button.BringToFront();
+        }
+        _dragAnchorOffset = tab.Button.Left - groupLeft + tab.Button.Width / 2;
+        _draggedBlockWidth = _draggedTabs.Sum(item => Math.Max(1, item.Button.Width)) + TabGap * Math.Max(0, _draggedTabs.Count - 1);
+        var remaining = _tabs.Where(item => !_draggedTabs.Contains(item)).ToList();
+        if (_dragSingleTab && isGrouped)
+        {
+            var firstGroupIndex = _tabs.FindIndex(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+            _dragInsertBase = _tabs.Take(firstGroupIndex).Count(item => !_draggedTabs.Contains(item));
+            _dragSlots = remaining.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase))
+                .Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+        }
+        else
+        {
+            _dragInsertBase = 0;
+            _dragSlots = remaining.Select(item => item.Button.TargetLeft + item.Button.TargetWidth / 2).ToArray();
+        }
+        _dragInsert = _dragInsertBase + _dragSlots.Count(midpoint => midpoint < groupLeft);
         UpdateTabTargets();
-        tab.Button.TargetTop = TabTop - 4;
+        foreach (var member in _draggedTabs) member.Button.TargetTop = TabTop - 4;
+        _tabStrip.Invalidate();
         _tabAnimTimer.Start();
     }
 
-    /// <summary>Carries the tab with the pointer and slides one gap to the insert place.</summary>
     private void DragTabTo(BrowserTab tab)
     {
         var local = _tabStrip.PointToClient(Cursor.Position);
         UpdateDragInsert(local.X);
-
-        // A tab pulled out of the strip is shown as separated. It returns safely on release.
         _tabDetached = !_tabStrip.ClientRectangle.Contains(local) &&
             (local.Y < -18 || local.Y > _tabStrip.ClientSize.Height + 18 || local.X < -32 || local.X > _tabStrip.ClientSize.Width + 32);
-        tab.Button.Detached = _tabDetached;
-        tab.Button.Lifted = true;
-
         UpdateTabTargets();
-        // The tab follows the pointer with a little smoothing, not a hard snap.
-        var width = tab.Button.TargetWidth > 0 ? tab.Button.TargetWidth : tab.Button.Width;
-        tab.Button.TargetLeft = local.X - width / 2;
-        tab.Button.TargetTop = TabTop - 4;
+        var groupLeft = local.X - _dragAnchorOffset;
+        foreach (var member in _draggedTabs)
+        {
+            member.Button.Detached = _tabDetached;
+            member.Button.Lifted = true;
+            member.Button.TargetLeft = groupLeft + _draggedOffsets.GetValueOrDefault(member);
+            member.Button.TargetTop = TabTop - 4;
+            member.Button.FollowSpeed = .55f;
+        }
+        _tabStrip.Invalidate();
         _tabAnimTimer.Start();
     }
 
-    /// <summary>Turns the pointer position into an insert place. A margin stops the flip-flop.</summary>
     private void UpdateDragInsert(int cursorX)
     {
-        if (_dragSlots.Length == 0) { _dragInsert = 0; return; }
-        var slot = Math.Clamp(_dragSlot, 0, _dragSlots.Length - 1);
-        while (slot + 1 < _dragSlots.Length && cursorX > _dragSlots[slot] + DragSwapMargin) slot++;
-        while (slot > 0 && cursorX < _dragSlots[slot - 1] - DragSwapMargin) slot--;
-        _dragSlot = slot;
-        // The frozen slot index counts the dragged tab itself, so remove it from the count.
-        var insert = slot <= _dragHome ? slot : slot - 1;
-        _dragInsert = Math.Clamp(insert, 0, Math.Max(0, _tabs.Count - 1));
+        var insert = 0;
+        foreach (var midpoint in _dragSlots)
+            if (cursorX > midpoint + DragSwapMargin) insert++;
+        _dragInsert = _dragInsertBase + Math.Clamp(insert, 0, _dragSlots.Length);
     }
 
     private void EndTabDrag(BrowserTab tab)
     {
         _tabDetached = false;
-        tab.Button.Lifted = false;
-        tab.Button.Detached = false;
-        tab.Button.FollowSpeed = .28f;
-        tab.Button.TargetTop = TabTop;
-        tab.Button.Cursor = Cursors.Hand;
-
-        // A grouped tab is a handle for the whole group: moving it moves the entire group block.
-        var home = _tabs.IndexOf(tab);
-        if (home >= 0 && _tabs.Count > 1)
+        var moving = _draggedTabs.ToList();
+        foreach (var member in moving)
         {
-            var groupName = tab.Group;
-            if (!string.IsNullOrWhiteSpace(groupName) && !groupName.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+            member.Button.Lifted = false;
+            member.Button.Detached = false;
+            member.Button.FollowSpeed = .28f;
+            member.Button.TargetTop = TabTop;
+            member.Button.Cursor = Cursors.Hand;
+        }
+
+        if (moving.Count > 0 && _tabs.Count > moving.Count)
+        {
+            if (_dragSingleTab && !tab.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
             {
-                var original = _tabs.ToList();
-                var members = original.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase)).ToList();
-                var requestedSlot = Math.Clamp(_dragInsert, 0, original.Count);
-                var insert = original.Take(requestedSlot).Count(item => !item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+                var groupName = tab.Group;
+                var members = _tabs.Where(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase)).ToList();
+                var firstIndex = _tabs.FindIndex(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+                members.Remove(tab);
+                var localInsert = Math.Clamp(_dragInsert - _dragInsertBase, 0, members.Count);
+                members.Insert(localInsert, tab);
                 _tabs.RemoveAll(item => item.Group.Equals(groupName, StringComparison.OrdinalIgnoreCase));
-                _tabs.InsertRange(Math.Clamp(insert, 0, _tabs.Count), members);
+                _tabs.InsertRange(Math.Max(0, firstIndex), members);
             }
             else
             {
-                var insert = Math.Clamp(_dragInsert, 0, _tabs.Count - 1);
-                if (insert != home)
-                {
-                    _tabs.RemoveAt(home);
-                    _tabs.Insert(insert, tab);
-                }
+                var remaining = _tabs.Where(item => !moving.Contains(item)).ToList();
+                var insert = Math.Clamp(_dragInsert, 0, remaining.Count);
+                var orderedMoving = moving.OrderBy(item => _tabs.IndexOf(item)).ToList();
+                remaining.InsertRange(insert, orderedMoving);
+                _tabs.Clear();
+                _tabs.AddRange(remaining);
             }
         }
+        foreach (var member in moving) StyleTab(member, member == _active);
         ReorderTabsByGroup();
-
         _draggingTab = false;
         _dragTab = null;
+        _dragSingleTab = false;
+        _draggedTabs.Clear();
+        _draggedOffsets.Clear();
+        _draggedBlockWidth = 0;
         _dragSlots = Array.Empty<int>();
+        _tabStrip.Invalidate();
         LayoutTabs();
         ScheduleSessionSave();
     }
@@ -1769,6 +1854,64 @@ function remember() {
             _tabStrip.Controls.SetChildIndex(_newTab, last);
     }
 
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsDisposed || string.IsNullOrWhiteSpace(UpdateService.ReadToken(_settings))) return;
+        try
+        {
+            var result = await UpdateService.CheckAsync(_settings);
+            if (result.Update is null) return;
+            _pendingUpdate = result.Update;
+            _updateBannerText.Text = $"Доступно обновление PacketStauzer {result.Update.Version}";
+            _updateBanner.Visible = true;
+            _updateBanner.Invalidate();
+        }
+        catch { /* A temporary GitHub outage must not interrupt browsing. */ }
+    }
+
+    private async Task InstallPendingUpdateAsync()
+    {
+        if (_pendingUpdate is null) return;
+        _updateInstall.Enabled = false;
+        _updateInstall.Text = "Загрузка…";
+        try
+        {
+            await UpdateService.DownloadAndInstallAsync(_settings, _pendingUpdate);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось установить обновление.\n\n" + ex.Message,
+                "PacketStauzer Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _updateInstall.Enabled = true;
+            _updateInstall.Text = "Установить";
+        }
+    }
+
+    private void DrawTabGroupFrames(Graphics graphics)
+    {
+        if (_tabStrip.IsDisposed) return;
+        var palette = GlassTheme.Get(_settings.Theme);
+        var groups = _tabs.Where(item => !string.IsNullOrWhiteSpace(item.Group) &&
+                !item.Group.Equals("Без группы", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        foreach (var group in groups)
+        {
+            var visible = group.Where(item => !item.Button.IsDisposed && item.Button.Width > 0).ToList();
+            if (visible.Count < 2) continue;
+            var left = visible.Min(item => item.Button.Left) - 3;
+            var right = visible.Max(item => item.Button.Right) + 3;
+            var top = visible.Min(item => item.Button.Top) - 2;
+            var bottom = visible.Max(item => item.Button.Bottom) + 2;
+            var bounds = new RectangleF(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
+            using var path = AddressField.Rounded(bounds, 12);
+            using var pen = new Pen(Color.FromArgb(150, palette.Accent), 1.4f);
+            graphics.DrawPath(pen, path);
+        }
+    }
+
     private void OpenSettings()
     {
         var oldDohEnabled = _settings.DohEnabled;
@@ -1793,6 +1936,10 @@ function remember() {
     {
         var palette = GlassTheme.Get(_settings.Theme);
         var barColor = palette.ToolbarEnd;
+        _updateBanner.BackColor = palette.Glass;
+        _updateBannerText.ForeColor = palette.Text;
+        _updateInstall.BackColor = palette.Accent;
+        _updateInstall.ForeColor = Color.White;
         var kind = GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light;
 
         _topBar.BackColor = palette.Chrome;
@@ -1895,6 +2042,10 @@ function remember() {
             tab.View.DefaultBackgroundColor = palette.Page;
             StyleTab(tab, tab == _active);
             if (tab.IsStartPage) ApplyStartPageTheme(tab);
+        if (e.IsSuccess && !tab.IsStartPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory &&
+            Uri.TryCreate(tab.Url, UriKind.Absolute, out var historyUri) &&
+            (historyUri.Scheme == Uri.UriSchemeHttp || historyUri.Scheme == Uri.UriSchemeHttps))
+            _historyStore.Add(tab.Url, tab.Title);
             if (tab.IsDownloads && tab.View.CoreWebView2 is { } downloadsCore)
             {
                 try { downloadsCore.NavigateToString(downloadsHtml); }
@@ -2100,6 +2251,7 @@ function remember() {
         else if (e.Control && e.KeyCode == Keys.T) { _ = CreateTabAsync(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.W) { CloseActiveTab(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.J) { OpenDownloads(); e.SuppressKeyPress = true; }
+        else if (e.Control && e.KeyCode == Keys.H) { OpenHistory(); e.SuppressKeyPress = true; }
         else if (e.Control && e.KeyCode == Keys.Oemcomma) { OpenSettings(); e.SuppressKeyPress = true; }
     }
 
@@ -2162,6 +2314,29 @@ function remember() {
         }
 
         if (message is null) return;
+
+        if (message == "history:clear")
+        {
+            _historyStore.Clear();
+            if (tab.View.CoreWebView2 is { } historyCore) ShowHistoryPage(tab, historyCore);
+            return;
+        }
+        const string historyOpenPrefix = "history:open:";
+        if (message.StartsWith(historyOpenPrefix, StringComparison.Ordinal))
+        {
+            try
+            {
+                var targetUrl = Uri.UnescapeDataString(message[historyOpenPrefix.Length..]);
+                if (Uri.TryCreate(targetUrl, UriKind.Absolute, out var targetUri) &&
+                    (targetUri.Scheme == Uri.UriSchemeHttp || targetUri.Scheme == Uri.UriSchemeHttps))
+                {
+                    tab.IsHistory = false;
+                    core.Navigate(targetUri.AbsoluteUri);
+                }
+            }
+            catch { }
+            return;
+        }
 
         if (message == "workspace:open")
         {
@@ -2334,6 +2509,7 @@ function remember() {
 
         if (_settings.SearchEngine != "LocalIndex")
         {
+            _historyStore.Add(SearchEngines.Yandex(value).AbsoluteUri, "Поиск: " + value);
             tab.IsStartPage = false;
             tab.IsDownloads = false;
             core.Navigate(SearchEngines.Yandex(value).AbsoluteUri);
@@ -2349,6 +2525,7 @@ function remember() {
     {
         var value = query.Trim();
         if (value.Length == 0) return;
+        _historyStore.Add(SearchBackend.SearchUri(value).AbsoluteUri, "Поиск: " + value);
 
         if (_active == tab) SetAddress(SearchBackend.SearchUri(value).AbsoluteUri);
 
@@ -2444,7 +2621,7 @@ function remember() {
         if (index < 0) return;
         var wasActive = _active == tab;
         _tabs.Remove(tab);
-        if (_dragTab == tab) { _dragTab = null; _draggingTab = false; _tabDetached = false; _dragSlots = Array.Empty<int>(); }
+        if (_dragTab == tab || _draggedTabs.Contains(tab)) { _dragTab = null; _draggingTab = false; _tabDetached = false; _dragSlots = Array.Empty<int>(); _draggedTabs.Clear(); _draggedOffsets.Clear(); }
         if (_resizeTab == tab) _resizeTab = null;
         _content.Controls.Remove(tab.View);
         tab.View.Dispose();
