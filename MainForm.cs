@@ -897,8 +897,8 @@ public bool IsHighlighted { get; set; }
         }
         catch { /* Corrupt settings fall back to built-in shortcuts. */ }
 
-        foreach (var (title, url) in DefaultQuickLinks)
-            if (!result.Any(link => link.Url.Equals(url, StringComparison.OrdinalIgnoreCase)))
+        if (result.Count == 0)
+            foreach (var (title, url) in DefaultQuickLinks)
                 result.Add(new QuickLink(title, url, title[..1].ToUpperInvariant()));
         return result;
     }
