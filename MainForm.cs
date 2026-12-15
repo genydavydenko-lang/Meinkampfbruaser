@@ -1416,15 +1416,19 @@ document.getElementById('search-form').addEventListener('submit', e => {
 // Works with touch and with a mouse drag; there is deliberately no navigation button.
 let workspaceSwipe = null;
 document.addEventListener('pointerdown', e => {
-  if (e.clientX > 42 || e.target.closest('button,input,textarea,form')) return;
+  if (e.target.closest('button,input,textarea,form')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  const edge = e.clientX <= 42 ? 'left' : e.clientX >= innerWidth - 42 ? 'right' : null;
+  if (!edge) return;
+  workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId, edge };
   if (e.pointerType === 'touch') { e.preventDefault(); e.stopPropagation(); }
 }, true);
 document.addEventListener('pointerup', e => {
   if (!workspaceSwipe || e.pointerId !== workspaceSwipe.id) return;
   const dx = e.clientX - workspaceSwipe.x, dy = e.clientY - workspaceSwipe.y;
-  if (dx > 76 && Math.abs(dx) > Math.abs(dy) * 1.25)
+  const enterFromLeft = workspaceSwipe.edge === 'left' && dx > 76;
+  const enterFromRight = workspaceSwipe.edge === 'right' && dx < -76;
+  if ((enterFromLeft || enterFromRight) && Math.abs(dx) > Math.abs(dy) * 1.25)
     window.chrome?.webview?.postMessage('workspace:open');
   workspaceSwipe = null;
 }, true);
