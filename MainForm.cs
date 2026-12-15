@@ -193,7 +193,7 @@ public bool IsHighlighted { get; set; }
     private readonly BufferedPanel _tabStrip = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(25, 27, 33) };
     private readonly Panel _addressBar = new() { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(31, 34, 41), Padding = new Padding(10, 7, 10, 7) };
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
-    private readonly SplitContainer _mainSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterWidth = 5, FixedPanel = FixedPanel.Panel1 };
+    private readonly SplitContainer _mainSplit = new() { Dock = DockStyle.Fill, Size = new Size(1280, 700), Orientation = Orientation.Vertical, SplitterWidth = 5, SplitterDistance = 340, Panel1MinSize = 250, Panel2MinSize = 500, FixedPanel = FixedPanel.Panel1 };
     private readonly Panel _aiSidebar = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(22, 24, 32) };
     private readonly Panel _aiSidebarHeader = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(30, 33, 44) };
     private readonly Label _aiSidebarTitle = new() { Text = "ChatGPT", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0), ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10f) };
@@ -312,9 +312,6 @@ public bool IsHighlighted { get; set; }
         _aiSidebarHeader.Controls.Add(_aiSidebarTitle);
         _aiSidebarActions.Controls.AddRange(new Control[] { _aiPasswords, _aiDownloads, _aiClose });
         _aiSidebarHeader.Controls.Add(_aiSidebarActions);
-        _mainSplit.Panel1MinSize = 250;
-        _mainSplit.Panel2MinSize = 500;
-        _mainSplit.SplitterDistance = 340;
         _mainSplit.Panel1.Controls.Add(_aiSidebar);
         _mainSplit.Panel2.Controls.Add(_content);
         _mainSplit.Panel1Collapsed = true;
