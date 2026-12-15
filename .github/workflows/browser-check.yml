@@ -1,0 +1,80 @@
+name: Windows browser check
+
+on:
+  push:
+    paths:
+      - 'MainForm.cs'
+      - 'Workspace/**'
+      - 'Session/**'
+      - 'Program.cs'
+      - 'NeonBrowser.csproj'
+      - 'app.manifest'
+      - 'build.bat'
+      - 'Search/**'
+      - 'SearchEngine/**'
+      - '.github/workflows/browser-check.yml'
+  pull_request:
+    paths:
+      - 'MainForm.cs'
+      - 'Workspace/**'
+      - 'Session/**'
+      - 'Program.cs'
+      - 'NeonBrowser.csproj'
+      - 'app.manifest'
+      - 'build.bat'
+      - 'Search/**'
+      - 'SearchEngine/**'
+      - '.github/workflows/browser-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build browser and test search backend on Windows
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore browser
+        run: dotnet restore NeonBrowser.csproj
+
+      - name: Build browser
+        run: dotnet build NeonBrowser.csproj --configuration Release --no-restore
+
+      - name: Test search backend
+        run: dotnet test SearchEngine/tests/BrowserSearch.Tests/BrowserSearch.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+
+      - name: Publish browser
+        run: dotnet publish NeonBrowser.csproj --configuration Release --runtime win-x64 --self-contained true --output ./artifacts/browser-win-x64
+
+      - name: Publish search backend
+        run: dotnet publish SearchEngine/src/BrowserSearch.Api/BrowserSearch.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output ./artifacts/browser-win-x64/search
+
+      - name: Check backend layout
+        shell: pwsh
+        run: |
+          if (-not (Test-Path ./artifacts/browser-win-x64/search/browsersearch-api.exe)) {
+            throw "search/browsersearch-api.exe is missing from the browser package"
+          }
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path ./artifacts/browser-win-x64/* -DestinationPath ./artifacts/browser-win-x64.zip -Force
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: browser-win-x64-branch
+          path: ./artifacts/browser-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14

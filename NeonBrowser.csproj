@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Browser</AssemblyName>
+    <RootNamespace>Browser</RootNamespace>
+    <Version>0.5.0</Version>
+    <Authors>PacketStauzer Project</Authors>
+    <Description>PacketStauzer browser for Windows, powered by Microsoft Edge WebView2.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Assets/**/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Updater.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- A small stamp sits next to the exe and inside the ZIP, so a build can be identified without running it. -->
+  <Target Name="ReadGitCommit" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitId" />
+    </Exec>
+    <PropertyGroup>
+      <GitCommitId Condition="'$(GitCommitId)' == ''">unknown</GitCommitId>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="WriteBuildStamp" AfterTargets="Build" DependsOnTargets="ReadGitCommit" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <BuildStampLine>PacketStauzer%3BVersion: $(Version)%3BType: $(Configuration)%3BCommit: $(GitCommitId)%3BBuilt: $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC</BuildStampLine>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(OutDir)VERSION.txt" Lines="$(BuildStampLine)" Overwrite="true" />
+  </Target>
+
+  <Target Name="WritePublishStamp" AfterTargets="Publish" DependsOnTargets="ReadGitCommit" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <PublishStampLine>PacketStauzer%3BVersion: $(Version)%3BType: $(Configuration)%3BBuild: publish%3BCommit: $(GitCommitId)%3BBuilt: $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC</PublishStampLine>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(PublishDir)VERSION.txt" Lines="$(PublishStampLine)" Overwrite="true" />
+  </Target>
+
+  <!-- The search backend lives in its own solution under SearchEngine/. It must not join this build. -->
+  <ItemGroup>
+    <Compile Remove="SearchEngine/**/*.cs" />
+    <EmbeddedResource Remove="SearchEngine/**/*.resx" />
+    <None Remove="SearchEngine/**/*" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,51 @@
+name: Unpack browser asset archive
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  unpack-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Extract transparent PNG assets
+        shell: bash
+        run: |
+          test -f browser_assets_transparent.zip
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import PurePosixPath
+          archive = "browser_assets_transparent.zip"
+          allowed = ("Assets/Brand/", "Assets/Icons/")
+          with ZipFile(archive) as z:
+              for item in z.infolist():
+                  name = item.filename
+                  if item.is_dir():
+                      continue
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or ".." in path.parts or not name.startswith(allowed):
+                      raise SystemExit(f"Rejected unsafe archive path: {name}")
+                  if path.suffix.lower() != ".png":
+                      raise SystemExit(f"Unexpected non-PNG asset: {name}")
+                  target = path.as_posix()
+                  import os
+                  os.makedirs(str(path.parent), exist_ok=True)
+                  with z.open(item) as src, open(target, "wb") as dst:
+                      dst.write(src.read())
+          PY
+      - name: Commit extracted assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Assets/Brand Assets/Icons
+          if git diff --cached --quiet; then
+            echo "No asset changes to commit."
+            exit 0
+          fi
+          git commit -m "Extract transparent browser assets [skip ci]"
+          git push

@@ -1,0 +1,124 @@
+using System.Text.Json;
+using Browser.Theming;
+
+namespace Browser.Downloads;
+
+/// <summary>Internal downloads page. It reads real data from DownloadManager and sends actions by web message.</summary>
+internal static class DownloadsPage
+{
+    public static string Html(ThemePalette palette) => Template
+        .Replace("__SCHEME__", palette.ContentBack.GetBrightness() < 0.5f ? "dark" : "light")
+        .Replace("__CHROME__", palette.Hex(palette.Chrome))
+        .Replace("__GLASS_TOP__", palette.Hex(palette.GlassTop))
+        .Replace("__BG__", palette.Hex(palette.ContentBack))
+        .Replace("__SURFACE__", palette.Hex(palette.Surface))
+        .Replace("__SURFACE_ALT__", palette.Hex(palette.SurfaceAlt))
+        .Replace("__BORDER__", palette.Hex(palette.Border))
+        .Replace("__TEXT__", palette.Hex(palette.Text))
+        .Replace("__MUTED__", palette.Hex(palette.Muted))
+        .Replace("__ACCENT__", palette.Hex(palette.Accent))
+        .Replace("__HOVER__", palette.Hex(palette.Hover))
+        .Replace("__ERROR_BG__", palette.Hex(palette.ErrorBg))
+        .Replace("__ERROR_TEXT__", palette.Hex(palette.ErrorText))
+        .Replace("__SUCCESS__", palette.Hex(palette.Success));
+
+    public static string Payload(IEnumerable<DownloadView> items) =>
+        JsonSerializer.Serialize(new { type = "list", items }, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        });
+
+    private const string Template = """
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Загрузки</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:__SCHEME__}
+body{margin:0;min-height:100vh;color:__TEXT__;font:14px 'Segoe UI',sans-serif;
+  background:radial-gradient(1200px 520px at 50% -12%,__GLASS_TOP__ 0,__CHROME__ 38%,__BG__ 100%)}
+header{display:flex;align-items:center;gap:14px;padding:26px 32px 16px}
+h1{font-size:22px;font-weight:600;margin:0;flex:1;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid __BORDER__;background:__SURFACE__;
+  border-radius:11px;padding:8px 15px;transition:background .15s,border-color .15s,transform .12s}
+button:hover{background:__HOVER__;border-color:__ACCENT__}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default;border-color:__BORDER__;background:__SURFACE__}
+main{padding:0 32px 36px;max-width:1100px}
+.empty{margin-top:40px;padding:38px;border:1px dashed __BORDER__;border-radius:16px;color:__MUTED__;text-align:center;background:__SURFACE__}
+.row{display:grid;grid-template-columns:44px 1fr auto;gap:16px;align-items:center;padding:16px 18px;margin-bottom:10px;
+  border:1px solid __BORDER__;border-radius:15px;background:__SURFACE__;
+  box-shadow:0 6px 22px rgba(0,0,0,.07),inset 0 1px 0 rgba(255,255,255,.05)}
+.icon{width:44px;height:44px;border-radius:12px;background:__SURFACE_ALT__;display:grid;place-items:center;
+  color:__ACCENT__;font-weight:600;font-size:12px;text-transform:uppercase;overflow:hidden;border:1px solid __BORDER__}
+.name{font-size:14.5px;font-weight:600;margin-bottom:3px;word-break:break-all}
+.url{color:__MUTED__;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.meta{color:__MUTED__;font-size:12px;margin-top:6px}
+.bar{height:6px;background:__SURFACE_ALT__;border-radius:4px;margin-top:9px;overflow:hidden;border:1px solid __BORDER__}
+.bar>i{display:block;height:100%;background:__ACCENT__;border-radius:4px;transition:width .2s linear}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:330px}
+.error{margin:0 32px 14px;padding:10px 14px;border:1px solid __ERROR_TEXT__;border-radius:11px;color:__ERROR_TEXT__;background:__ERROR_BG__;display:none}
+.status-done{color:__SUCCESS__}.status-bad{color:__ERROR_TEXT__}
+@media(max-width:720px){header{padding:18px 16px 12px}main{padding:0 16px 24px}.row{grid-template-columns:38px 1fr}.actions{grid-column:1/-1;justify-content:flex-start}}
+</style></head><body>
+<header><h1>Загрузки</h1><button id="folder" type="button">Папка загрузок</button></header>
+<div class="error" id="error"></div>
+<main><div id="list"></div></main>
+<script>
+const listEl=document.getElementById('list'), errorEl=document.getElementById('error');
+let items=[];
+function fmt(bytes){if(bytes<0)return 'размер неизвестен';if(bytes<1024)return bytes+' Б';const u=['КБ','МБ','ГБ'];let v=bytes/1024,i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return v.toFixed(v>=10?0:1)+' '+u[i]}
+function elapsed(ms){const s=Math.max(0,Math.round((Date.now()-ms)/1000));if(s<60)return s+' с';const m=Math.floor(s/60);return m+' мин '+(s%60)+' с'}
+function statusText(it){switch(it.state){case 'inprogress':return it.totalBytes>0?Math.round(it.receivedBytes*100/it.totalBytes)+'%':'загружается';case 'completed':return 'завершено';case 'interrupted':return 'ошибка';case 'cancelled':return 'отменено';default:return it.state}}
+function showError(text){errorEl.textContent=text;errorEl.style.display='block';clearTimeout(showError.t);showError.t=setTimeout(()=>errorEl.style.display='none',6000)}
+function act(action,id){if(window.chrome&&chrome.webview)chrome.webview.postMessage('downloads:'+action+':'+id)}
+function button(text,action,id,disabled){const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=!!disabled;b.addEventListener('click',()=>act(action,id));return b}
+function render(){
+  listEl.textContent='';
+  if(!items.length){const d=document.createElement('div');d.className='empty';d.textContent='Загрузок пока нет. Файлы, скачанные в браузере, появятся здесь.';listEl.appendChild(d);return}
+  for(const it of items){
+    const row=document.createElement('div');row.className='row';
+    const icon=document.createElement('div');icon.className='icon';icon.textContent=(it.fileName.split('.').pop()||'файл').slice(0,4);
+    const info=document.createElement('div');
+    const name=document.createElement('div');name.className='name';name.textContent=it.fileName||'Файл';
+    const url=document.createElement('div');url.className='url';url.textContent=it.url;
+    const meta=document.createElement('div');meta.className='meta';
+    const status=document.createElement('span');
+    status.textContent=statusText(it)+' · '+fmt(it.receivedBytes)+(it.totalBytes>0?' из '+fmt(it.totalBytes):'')+' · '+elapsed(it.startedAt);
+    if(it.state==='completed')status.className='status-done';
+    if(it.state==='interrupted'||it.state==='cancelled')status.className='status-bad';
+    meta.appendChild(status);
+    if(it.error){const e=document.createElement('div');e.className='meta';e.textContent=it.error;meta.appendChild(e)}
+    info.append(name,url,meta);
+    if(it.state==='inprogress'){
+      const bar=document.createElement('div');bar.className='bar';
+      const fill=document.createElement('i');
+      const pct=it.totalBytes>0?Math.max(2,Math.min(100,it.receivedBytes*100/it.totalBytes)):12;
+      fill.style.width=pct+'%';bar.appendChild(fill);info.appendChild(bar);
+    }
+    const actions=document.createElement('div');actions.className='actions';
+    if(it.state==='completed'){
+      actions.append(button('Открыть','open',it.id),button('Папка','folder',it.id),button('Удалить из списка','remove',it.id));
+    }else if(it.state==='inprogress'){
+      actions.append(button('Отменить','cancel',it.id));
+    }else{
+      actions.append(button('Повторить','retry',it.id),button('Папка','folder',it.id),button('Удалить из списка','remove',it.id));
+    }
+    row.append(icon,info,actions);listEl.appendChild(row);
+  }
+}
+document.getElementById('folder').addEventListener('click',()=>{if(window.chrome&&chrome.webview)chrome.webview.postMessage('downloads:downloads-folder')});
+if(window.chrome&&chrome.webview){
+  chrome.webview.addEventListener('message',e=>{
+    const d=e.data||{};
+    if(d.type==='list'){items=d.items||[];render()}
+    else if(d.type==='error'){showError(d.message||'Ошибка')}
+  });
+  chrome.webview.postMessage('downloads:list');
+  setInterval(()=>{if(!document.hidden)chrome.webview.postMessage('downloads:list')},800);
+}else{
+  showError('Страница загрузок открыта вне браузера.');
+}
+</script></body></html>
+""";
+}
