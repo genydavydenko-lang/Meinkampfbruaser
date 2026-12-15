@@ -854,6 +854,7 @@ public bool IsHighlighted { get; set; }
             title = link.Title,
             url = link.Url,
             initial = link.Initial,
+            imageData = link.ImageData,
         }));
         return StartPageHtml
             .Replace("__THEME__", theme)
@@ -861,7 +862,7 @@ public bool IsHighlighted { get; set; }
             .Replace("__QUICKLINKS__", tiles);
     }
 
-    private sealed record QuickLink(string Title, string Url, string Initial);
+    private sealed record QuickLink(string Title, string Url, string Initial, string? ImageData = null);
 
     private static readonly (string Title, string Url)[] DefaultQuickLinks =
     {
@@ -873,31 +874,65 @@ public bool IsHighlighted { get; set; }
         ("Карты", "https://yandex.ru/maps"),
     };
 
+    private void OpenQuickLinksEditor()
+    {
+        var current = LoadQuickLinks().Select(item => new QuickLinkItem(item.Title, item.Url, item.Initial, item.ImageData)).ToList();
+        using var editor = new QuickLinksEditorForm(current);
+        if (editor.ShowDialog(this) != DialogResult.OK) return;
+        var updated = editor.Result.Select(item => new QuickLink(item.Title, item.Url, item.Initial, item.ImageData)).ToList();
+        SaveQuickLinks(updated);
+        foreach (var tab in _tabs.Where(item => item.IsStartPage && item.View.CoreWebView2 is not null).ToArray())
+            ShowStartPage(tab, tab.View.CoreWebView2!);
+    }
+
+    private void ClearBrowserMemory()
+    {
+        var confirmed = ConfirmDialog.Ask(this, _settings.Theme, "Очистить память браузера",
+            "Будут удалены история посещений и поисковые запросы. Закладки и пароли не затрагиваются.",
+            "Очистить", "Отмена");
+        if (!confirmed) return;
+        _historyStore.Clear();
+        foreach (var tab in _tabs.Where(item => item.IsHistory && item.View.CoreWebView2 is not null).ToArray())
+            ShowHistoryPage(tab, tab.View.CoreWebView2!);
+    }
+
     private static string QuickLinksPath => Path.Combine(BrowserSettings.Folder, "quicklinks.json");
 
     /// <summary>The tile order is saved by the start page itself, so a reordered grid survives a restart.</summary>
     private static List<QuickLink> LoadQuickLinks()
     {
-        var saved = new List<string>();
+        var result = new List<QuickLink>();
+        var customListConfigured = false;
         try
         {
             if (File.Exists(QuickLinksPath))
             {
-                var urls = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(QuickLinksPath));
-                if (urls is not null) saved.AddRange(urls.Where(url => !string.IsNullOrWhiteSpace(url)));
+                using var document = JsonDocument.Parse(File.ReadAllText(QuickLinksPath));
+                if (document.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    if (document.RootElement.GetArrayLength() == 0) customListConfigured = true;
+                    var first = document.RootElement.EnumerateArray().FirstOrDefault();
+                    if (first.ValueKind == JsonValueKind.Object)
+                    {
+                        customListConfigured = true;
+                        result = JsonSerializer.Deserialize<List<QuickLink>>(document.RootElement.GetRawText(),
+                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+                    }
+                    else
+                    {
+                        foreach (var element in document.RootElement.EnumerateArray())
+                            if (element.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(element.GetString()))
+                                result.Add(MakeQuickLink(element.GetString()!));
+                    }
+                }
             }
         }
-        catch
-        {
-            // A broken file falls back to the default set.
-        }
+        catch { /* A broken file falls back to the default set. */ }
 
-        var result = new List<QuickLink>();
-        foreach (var url in saved)
-            result.Add(MakeQuickLink(url));
-        foreach (var (title, url) in DefaultQuickLinks)
-            if (!result.Any(link => link.Url.Equals(url, StringComparison.OrdinalIgnoreCase)))
-                result.Add(new QuickLink(title, url, title[..1].ToUpperInvariant()));
+        if (!customListConfigured)
+            foreach (var (title, url) in DefaultQuickLinks)
+                if (!result.Any(link => link.Url.Equals(url, StringComparison.OrdinalIgnoreCase)))
+                    result.Add(new QuickLink(title, url, title[..1].ToUpperInvariant()));
         return result;
     }
 
@@ -917,14 +952,23 @@ public bool IsHighlighted { get; set; }
         try
         {
             var urls = JsonSerializer.Deserialize<List<string>>(json);
-            if (urls is null || urls.Count == 0) return;
-            Directory.CreateDirectory(BrowserSettings.Folder);
-            File.WriteAllText(QuickLinksPath, JsonSerializer.Serialize(urls, new JsonSerializerOptions { WriteIndented = true }));
+            if (urls is null) return;
+            var existing = LoadQuickLinks();
+            var ordered = new List<QuickLink>();
+            foreach (var url in urls.Where(value => !string.IsNullOrWhiteSpace(value)))
+            {
+                var match = existing.FirstOrDefault(item => item.Url.Equals(url, StringComparison.OrdinalIgnoreCase));
+                ordered.Add(match ?? MakeQuickLink(url));
+            }
+            SaveQuickLinks(ordered);
         }
-        catch
-        {
-            // The page keeps working with the order it already shows.
-        }
+        catch { /* Keep the current tile layout if malformed page data arrives. */ }
+    }
+
+    private static void SaveQuickLinks(IReadOnlyList<QuickLink> items)
+    {
+        Directory.CreateDirectory(BrowserSettings.Folder);
+        File.WriteAllText(QuickLinksPath, JsonSerializer.Serialize(items, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     private const string StartPageHtml = """
@@ -975,6 +1019,7 @@ input::placeholder{color:var(--muted)}
 .tile{width:96px;height:96px;border-radius:22px;background:var(--glass);border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:var(--text);font-size:12px;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px var(--shadow);transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s,border-color .25s,background .25s;will-change:transform;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
 .tile:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 38px var(--shadow)}
 .tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent)}
+.tile .tile-icon{width:42px;height:42px;object-fit:contain;border-radius:12px;filter:drop-shadow(0 3px 8px var(--shadow))}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
 @media(max-width:560px){body{grid-template-rows:minmax(8px,1fr) auto minmax(28px,1fr)}main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
@@ -1343,10 +1388,15 @@ function makeTile(item) {
   const dot = document.createElement('span');
   dot.className = 'dot';
   dot.textContent = item.initial || (item.title || '?').charAt(0).toUpperCase();
+  const icon = document.createElement('img');
+  icon.className = 'tile-icon';
+  icon.alt = '';
+  icon.src = item.imageData || ('https://www.google.com/s2/favicons?domain_url=' + encodeURIComponent(item.url) + '&sz=128');
+  icon.onerror = () => icon.replaceWith(dot);
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = item.title;
-  a.append(dot, name);
+  a.append(icon, name);
   a.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; } });
   a.addEventListener('pointerdown', e => begin(e, a));
   a.addEventListener('pointermove', move);
@@ -1366,9 +1416,10 @@ document.getElementById('search-form').addEventListener('submit', e => {
 // Works with touch and with a mouse drag; there is deliberately no navigation button.
 let workspaceSwipe = null;
 document.addEventListener('pointerdown', e => {
-  if (e.clientX > 34 || e.target.closest('button,a,input,form,.tile')) return;
+  if (e.clientX > 42 || e.target.closest('button,input,textarea,form')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   workspaceSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  if (e.pointerType === 'touch') { e.preventDefault(); e.stopPropagation(); }
 }, true);
 document.addEventListener('pointerup', e => {
   if (!workspaceSwipe || e.pointerId !== workspaceSwipe.id) return;
@@ -2044,7 +2095,7 @@ function remember() {
         var oldDohEnabled = _settings.DohEnabled;
         var oldDohProvider = _settings.DohProvider;
         var oldCustomDohUrl = _settings.CustomDohUrl;
-        using var dialog = new SettingsForm(_settings, ApplyTheme, initialPage);
+        using var dialog = new SettingsForm(_settings, ApplyTheme, initialPage, OpenQuickLinksEditor, ClearBrowserMemory);
         var result = dialog.ShowDialog(this);
         ApplyTheme();
 
