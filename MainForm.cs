@@ -195,7 +195,7 @@ public bool IsHighlighted { get; set; }
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 20, 25) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 186, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
-    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
+    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 88, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
     private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
     private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
@@ -216,6 +216,7 @@ public bool IsHighlighted { get; set; }
     private readonly Button _closeAll = MakeButton("××", "Закрыть все вкладки");
     private readonly Button _settingsButton = MakeButton("⚙", "Настройки");
     private readonly Button _downloads = MakeButton("↓", "Загрузки");
+    private readonly Button _checkUpdates = MakeButton("↻", "Проверить обновления GitHub");
     private readonly WindowChromeButton _minimize = MakeWindowButton("—", "Свернуть");
     private readonly WindowChromeButton _maximize = MakeWindowButton("□", "Развернуть");
     private readonly WindowChromeButton _closeWindow = MakeWindowButton("×", "Закрыть окно");
@@ -232,7 +233,7 @@ public bool IsHighlighted { get; set; }
     private const int TabMinWidth = 40;
     private const int TabResizeMin = 72;
     private const int TabResizeMax = 320;
-    private const int TabTop = 4;
+    private const int TabTop = 0;
     private const int TabHeight = 34;
     private const int TabGap = 3;
     private const int TabStripInset = 5;
@@ -310,6 +311,7 @@ public bool IsHighlighted { get; set; }
         _home.Click += (_, _) => GoHome();
         _settingsButton.Click += (_, _) => OpenSettings();
         _downloads.Click += (_, _) => OpenDownloads();
+        _checkUpdates.Click += async (_, _) => await CheckForUpdatesManuallyAsync();
         _sessionTimer.Tick += (_, _) => { _sessionTimer.Stop(); SaveSession(); };
         _address.KeyDown += AddressKeyDown;
         KeyDown += MainFormKeyDown;
@@ -372,7 +374,7 @@ public bool IsHighlighted { get; set; }
         _appMark.DoubleClick += (_, _) => ToggleMaximize();
 
         _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
-        _navRight.Controls.AddRange(new Control[] { _downloads });
+        _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
 
         _reload.Size = new Size(26, 26);
         if (_reload is GlassButton reloadButton) reloadButton.CornerRadius = 8;
@@ -395,7 +397,7 @@ public bool IsHighlighted { get; set; }
         _address.Enter += (_, _) => { _addressFrame.IsActive = true; _addressFrame.Invalidate(); };
         _address.Leave += (_, _) => { _addressFrame.IsActive = false; _addressFrame.Invalidate(); };
 
-        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _settingsButton })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _closeAll, _downloads, _checkUpdates, _settingsButton })
             GlassTheme.ApplyRoundedRegion(button, 12);
 
         _newTab.Click += async (_, _) => await CreateTabAsync();
@@ -478,14 +480,17 @@ public bool IsHighlighted { get; set; }
         if (m.Msg == WmNcHitTest)
         {
             base.WndProc(ref m);
+            var packedPoint = m.LParam.ToInt32();
+            var screenPoint = new Point(unchecked((short)(packedPoint & 0xFFFF)), unchecked((short)((packedPoint >> 16) & 0xFFFF)));
+            // Check tabs before honoring HTTOP: native resize hit-testing used to steal the top pixels.
+            if (WindowState != FormWindowState.Maximized && _tabs.Any(tab =>
+                    !tab.Button.IsDisposed && tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint)))
+            {
+                m.Result = (IntPtr)1; // HTCLIENT
+                return;
+            }
             if ((int)m.Result == 1 && WindowState != FormWindowState.Maximized)
             {
-                var screenPoint = new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF);
-                if (_tabs.Any(tab => !tab.Button.IsDisposed && tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint)))
-                {
-                    m.Result = (IntPtr)1;
-                    return;
-                }
                 var p = PointToClient(screenPoint);
                 const int grip = 8;
                 if (p.X <= grip && p.Y <= grip) m.Result = (IntPtr)HtTopLeft;
@@ -903,7 +908,7 @@ public bool IsHighlighted { get; set; }
 <style>
 :root{color-scheme:light dark}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:pan-y}
+html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none}
 /* Fixed rows and no viewport units: the page keeps its place when a tab is shown again. */
 body{--glow-strength:.62;--wake-strength:.5;display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
 body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.52);--glass2:rgba(52,56,74,.64);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.44);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.66);--glow-b:rgba(94,146,255,.5);--glow-c:rgba(230,148,255,.34);--ripple:rgba(196,176,255,.62);--ripple-2:rgba(150,204,255,.5);--orb-a:rgba(140,124,219,.30);--orb-b:rgba(106,166,201,.24);--orb-c:rgba(184,160,237,.20);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
@@ -929,7 +934,7 @@ h1{font-size:clamp(30px,4vw,43px);font-weight:620;letter-spacing:-.045em;margin:
 .search{height:60px;display:flex;align-items:center;gap:13px;background:var(--field);border:1px solid var(--stroke);border-radius:18px;padding:0 20px;}
 .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 15%,transparent);transform:translateY(-1px)}
 .search-icon{font-size:22px;color:var(--muted)}
-input{width:100%;border:0;outline:0;background:transparent;color:var(--text);font:16px "Segoe UI",sans-serif}
+input{width:100%;border:0;outline:0;background:transparent;color:var(--text);font:16px "Segoe UI",sans-serif;-webkit-user-select:text;user-select:text}
 input::placeholder{color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);margin:16px 0 0}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:26px auto 0;max-width:680px;min-height:104px;align-content:flex-start}
@@ -1127,7 +1132,7 @@ function paint() {
   ctx.clearRect(0, 0, W, H);
   for (let i = 0; i < waves.length; i++) drawWave(waves[i]);
   drawTrace(last || performance.now());
-  drawBody();
+  // Removed the cursor-following multi-lobed blob that looked like an unwanted oval.
 }
 
 // A new front starts as a small local swell and grows out to the page edges.
@@ -1869,6 +1874,40 @@ function remember() {
         catch { /* A temporary GitHub outage must not interrupt browsing. */ }
     }
 
+    private async Task CheckForUpdatesManuallyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UpdateService.ReadToken(_settings)))
+        {
+            MessageBox.Show(this, "Сначала добавьте GitHub-токен в Настройки → Обновления.",
+                "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            OpenSettings();
+            return;
+        }
+        _checkUpdates.Enabled = false;
+        try
+        {
+            var result = await UpdateService.CheckAsync(_settings);
+            if (result.Update is not null)
+            {
+                _pendingUpdate = result.Update;
+                _updateBannerText.Text = $"Доступно обновление PacketStauzer {result.Update.Version}";
+                _updateBanner.Visible = true;
+                _updateBanner.BringToFront();
+                MessageBox.Show(this, $"Найдена версия {result.Update.Version}. Баннер установки появился под панелью адреса.",
+                    "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+                MessageBox.Show(this, result.Message ?? "Установлена последняя версия.",
+                    "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось проверить GitHub: " + ex.Message,
+                "Проверка обновлений", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally { if (!IsDisposed) _checkUpdates.Enabled = true; }
+    }
+
     private async Task InstallPendingUpdateAsync()
     {
         if (_pendingUpdate is null) return;
@@ -1973,6 +2012,7 @@ function remember() {
         ApplyButtonIcon(_reload, "nav-reload", "⟳");
         ApplyButtonIcon(_home, "nav-home", "⌂");
         ApplyButtonIcon(_downloads, "action-downloads", "↓");
+        ApplyButtonIcon(_checkUpdates, "action-update", "↻");
         ApplyButtonIcon(_settingsButton, "action-settings", "⚙");
         ApplyButtonIcon(_newTab, "action-new-tab", "+");
         ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××");
