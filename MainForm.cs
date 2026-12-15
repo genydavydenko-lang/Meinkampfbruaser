@@ -688,6 +688,7 @@ public bool IsHighlighted { get; set; }
 
     private async Task CaptureWorkspacePreviewsAsync(BrowserTab workspaceTab, CoreWebView2 workspaceCore, IReadOnlyList<WorkspaceTabView> workspaceTabs)
     {
+        await Task.Delay(180);
         foreach (var item in workspaceTabs)
         {
             var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
@@ -698,8 +699,9 @@ public bool IsHighlighted { get; set; }
                 await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
                 if (stream.Length == 0 || workspaceTab.View.IsDisposed || workspaceCore != workspaceTab.View.CoreWebView2) continue;
                 var preview = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
-                var payload = JsonSerializer.Serialize(new { id = item.Id, preview });
-                await workspaceCore.ExecuteScriptAsync($"window.setPreview({payload}.id,{payload}.preview)");
+                var idJson = JsonSerializer.Serialize(item.Id);
+                var previewJson = JsonSerializer.Serialize(preview);
+                await workspaceCore.ExecuteScriptAsync($"window.setPreview({idJson},{previewJson})");
             }
             catch
             {
