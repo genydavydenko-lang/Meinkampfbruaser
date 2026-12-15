@@ -156,14 +156,14 @@ internal sealed class QuickLinksEditorForm : Form
                 return;
             }
 
+            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                url = "https://" + url;
+
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
             {
-                if (!Uri.TryCreate("https://" + url, UriKind.Absolute, out uri))
-                {
-                    MessageBox.Show(this, $"Некорректный адрес: {url}", "Проверка данных", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                url = uri.AbsoluteUri;
+                MessageBox.Show(this, $"Некорректный адрес: {url}", "Проверка данных", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
 
             if (uri.Scheme is not ("http" or "https"))

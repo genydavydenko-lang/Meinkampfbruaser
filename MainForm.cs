@@ -878,7 +878,7 @@ public bool IsHighlighted { get; set; }
     {
         var current = LoadQuickLinks().Select(item => new QuickLinkItem(item.Title, item.Url, item.Initial, item.ImageData)).ToList();
         using var editor = new QuickLinksEditorForm(current);
-        if (editor.ShowDialog(this) != DialogResult.OK) return;
+        if (editor.ShowDialog() != DialogResult.OK) return;
         var updated = editor.Result.Select(item => new QuickLink(item.Title, item.Url, item.Initial, item.ImageData)).ToList();
         SaveQuickLinks(updated);
         foreach (var tab in _tabs.Where(item => item.IsStartPage && item.View.CoreWebView2 is not null).ToArray())
