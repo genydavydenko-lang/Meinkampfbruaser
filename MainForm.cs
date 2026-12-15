@@ -985,7 +985,7 @@ html,body{height:100%;margin:0;font-family:"Segoe UI",Arial,sans-serif;overflow:
 body{user-select:none;-webkit-user-select:none}
 input,textarea{user-select:text;-webkit-user-select:text}
 img{-webkit-user-drag:none;user-select:none;pointer-events:none}
-.ambient,.fluid{display:none!important}
+/* Keep the background ripples, but do not paint the pointer-following blob. */
 /* Fixed rows and no viewport units: the page keeps its place when a tab is shown again. */
 body{--glow-strength:.62;--wake-strength:.5;display:grid;grid-template-rows:minmax(16px,1fr) auto minmax(52px,1.35fr);justify-items:center;align-items:center;position:relative;overflow:hidden}
 body[data-theme="dark"]{--text:#f4f3fb;--muted:#a3a6b8;--glass:rgba(38,42,57,.52);--glass2:rgba(52,56,74,.64);--stroke:rgba(255,255,255,.13);--field:rgba(17,20,30,.44);--accent:#b4a0ff;--shadow:rgba(0,0,0,.34);--glow-a:rgba(158,126,255,.66);--glow-b:rgba(94,146,255,.5);--glow-c:rgba(230,148,255,.34);--ripple:rgba(196,176,255,.62);--ripple-2:rgba(150,204,255,.5);--orb-a:rgba(140,124,219,.30);--orb-b:rgba(106,166,201,.24);--orb-c:rgba(184,160,237,.20);background:radial-gradient(ellipse at 50% 40%,#28273c 0,#191d2a 45%,#11141d 100%);color:var(--text)}
@@ -1051,7 +1051,7 @@ let drag = null, startX = 0, startY = 0, active = false, moved = false;
 //     the soft body, the trace the pointer leaves, and the wave fronts that cross the page.
 const canvas = document.getElementById('fluid');
 const ctx = canvas.getContext('2d', { alpha: true });
-const reduced = true; // Disable the pointer-following organic blob that looked like an unwanted oval.
+const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let W = 1, H = 1, dpr = 1;
 
 function parseColor(value) {
@@ -1210,7 +1210,7 @@ function paint() {
   ctx.clearRect(0, 0, W, H);
   for (let i = 0; i < waves.length; i++) drawWave(waves[i]);
   drawTrace(last || performance.now());
-  drawBody();
+  // drawBody() intentionally omitted: its soft organic mass was the unwanted moving oval.
 }
 
 // A new front starts as a small local swell and grows out to the page edges.
