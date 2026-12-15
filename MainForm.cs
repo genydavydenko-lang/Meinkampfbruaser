@@ -171,6 +171,7 @@ public bool IsHighlighted { get; set; }
         public bool IsDownloads { get; set; }
         public bool WorkspaceLoaded { get; set; }
         public string Group { get; set; } = "Без группы";
+        public string? WorkspacePreview { get; set; }
         /// <summary>What the engine says about the connection of the page in this tab.</summary>
         public ConnectionSecurity Security { get; set; } = ConnectionSecurity.Internal;
         public string SecurityNote { get; set; } = string.Empty;
@@ -621,7 +622,7 @@ public bool IsHighlighted { get; set; }
             core.NavigationStarting += (_, e) =>
             {
                 var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
-                if (!isInternalPage) { tab.IsDownloads = false; tab.WorkspaceLoaded = false; }
+                if (!isInternalPage) { tab.IsDownloads = false; tab.WorkspaceLoaded = false; tab.WorkspacePreview = null; }
                 tab.IsWorkspace = isInternalPage && tab.IsWorkspace;
                 tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace;
                 tab.Url = isInternalPage ? string.Empty : e.Uri;
@@ -707,6 +708,7 @@ public bool IsHighlighted { get; set; }
                     Width = Math.Max(220, layout?.Width ?? 250),
                     Height = Math.Max(190, layout?.Height ?? 220),
                     Group = layout?.Group ?? item.Group,
+                    Preview = item.WorkspacePreview,
                     Active = item == _active
                 };
             }).ToList();
@@ -726,7 +728,7 @@ public bool IsHighlighted { get; set; }
         var captures = workspaceTabs.Select(async item =>
         {
             var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
-            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed) return;
+            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed || !string.IsNullOrEmpty(sourceTab.WorkspacePreview)) return;
             await limit.WaitAsync();
             try
             {
@@ -734,6 +736,7 @@ public bool IsHighlighted { get; set; }
                 await sourceCore.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
                 if (stream.Length == 0 || workspaceTab.View.IsDisposed || workspaceCore != workspaceTab.View.CoreWebView2) return;
                 var preview = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+                sourceTab.WorkspacePreview = preview;
                 var idJson = JsonSerializer.Serialize(item.Id);
                 var previewJson = JsonSerializer.Serialize(preview);
                 await workspaceCore.ExecuteScriptAsync($"window.setPreview({idJson},{previewJson})");
@@ -1961,7 +1964,7 @@ function remember() {
         {
             tab.WorkspaceLoaded = true;
             ShowWorkspacePage(tab, workspaceCore);
-            _ = CaptureWorkspacePreviewsAsync(tab, workspaceCore, _tabs.Where(item => item != tab && !item.IsWorkspace).Select(item => new WorkspaceTabView { Id = item.Id }).ToList());
+            _ = CaptureWorkspacePreviewsAsync(tab, workspaceCore, _tabs.Where(item => item != tab && !item.IsWorkspace).Select(item => new WorkspaceTabView { Id = item.Id, Preview = item.WorkspacePreview }).ToList());
         }
 
         if (!e.IsSuccess)
