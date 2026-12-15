@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Browser</AssemblyName>
     <RootNamespace>Browser</RootNamespace>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <Authors>PacketStauzer Project</Authors>
     <Description>PacketStauzer browser for Windows, powered by Microsoft Edge WebView2.</Description>
   </PropertyGroup>
@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Update="Assets/**/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Updater.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- A small stamp sits next to the exe and inside the ZIP, so a build can be identified without running it. -->
