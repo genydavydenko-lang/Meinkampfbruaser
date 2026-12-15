@@ -98,11 +98,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(e.pointerType==='touch'&&!e.target.closest('.tab-card')){touchSwipe={x:e.clientX,y:e.clientY};return}
  if(e.button!==0||e.target.closest('.tab-card'))return;
  const p=point(e);marquee={x:p.x,y:p.y};
- if(!e.ctrlKey){
-  selected.clear();
-  canvas.querySelectorAll('.tab-card').forEach(el=>el.classList.remove('selected'));
-  updateToolbar();
- }
+ if(!e.ctrlKey)selected.clear();
  selection.style.display='block';selection.style.left=p.x+'px';selection.style.top=p.y+'px';selection.style.width='0';selection.style.height='0';
  canvas.setPointerCapture(e.pointerId);
 });

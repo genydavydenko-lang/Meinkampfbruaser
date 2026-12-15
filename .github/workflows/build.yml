@@ -73,11 +73,12 @@ jobs:
           retention-days: 14
 
       - name: Publish latest download
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && 'c3-1-primary-broth' || 'latest-test' }}
-          name: ${{ github.event_name == 'workflow_dispatch' && 'C3.1 Первичный бульон' || format('Latest test build {0}', steps.package.outputs.version) }}
+          tag_name: ${{ github.event_name == 'pull_request' && format('c3-1-{0}', github.sha) || (github.event_name == 'workflow_dispatch' && 'c3-1-primary-broth' || 'latest-test') }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ github.event_name == 'pull_request' && 'C3.1 «Первичный бульон»' || (github.event_name == 'workflow_dispatch' && 'C3.1 Первичный бульон' || format('Latest test build {0}', steps.package.outputs.version)) }}
           prerelease: true
           make_latest: false
           files: |
