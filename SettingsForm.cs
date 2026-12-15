@@ -18,6 +18,8 @@ internal sealed class SettingsForm : Form
     private const string PrivacyPage = "privacy";
     private const string SecurityPage = "security";
     private const string UpdatesPage = "updates";
+    private const string HomePage = "home";
+    private const string MemoryPage = "memory";
 
     private readonly BrowserSettings _settings;
     private readonly string _originalTheme;
@@ -32,6 +34,10 @@ internal sealed class SettingsForm : Form
     private readonly Button _privacyNav;
     private readonly Button _securityNav;
     private readonly Button _updatesNav;
+    private readonly Button _homeNav;
+    private readonly Button _memoryNav;
+    private readonly Action? _editHome;
+    private readonly Action? _clearMemory;
     private readonly TextBox _updateToken = new() { Width = 520, Height = 32, UseSystemPasswordChar = true, PlaceholderText = "github_pat_…" };
     private readonly CheckBox _clearUpdateToken = new() { AutoSize = true, Text = "Удалить сохранённый токен GitHub" };
     private readonly ThemedComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
@@ -52,11 +58,13 @@ internal sealed class SettingsForm : Form
     private readonly Label _titleLabel = new() { TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0), Font = new Font("Segoe UI", 9.5f), BackColor = Color.Transparent };
     private readonly GlassButton _titleClose = new() { Text = "×", Dock = DockStyle.Right, Width = 46, CornerRadius = 0, Font = new Font("Segoe UI", 14f), Margin = Padding.Empty, TabStop = false, BorderColor = Color.Transparent };
 
-    public SettingsForm(BrowserSettings settings, Action? themePreview = null, string initialPage = AppearancePage)
+    public SettingsForm(BrowserSettings settings, Action? themePreview = null, string initialPage = AppearancePage, Action? editHome = null, Action? clearMemory = null)
     {
         _settings = settings;
         _originalTheme = settings.Theme;
         _themePreview = themePreview;
+        _editHome = editHome;
+        _clearMemory = clearMemory;
 
         Text = $"Настройки — PacketStauzer {AppInfo.Version}";
         StartPosition = FormStartPosition.CenterParent;
@@ -71,16 +79,18 @@ internal sealed class SettingsForm : Form
         _privacyNav = MakeNavButton("Конфиденциальность", "◇");
         _securityNav = MakeNavButton("Пароли и ключи", "⌘");
         _updatesNav = MakeNavButton("Обновления", "↻");
+        _homeNav = MakeNavButton("Главная страница", "⌂");
+        _memoryNav = MakeNavButton("Память", "◷");
         var nav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 250,
+            Height = 360,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Color.Transparent,
             Padding = new Padding(0, 12, 0, 0)
         };
-        nav.Controls.AddRange(new Control[] { _appearanceNav, _privacyNav, _securityNav, _updatesNav });
+        nav.Controls.AddRange(new Control[] { _appearanceNav, _privacyNav, _securityNav, _updatesNav, _homeNav, _memoryNav });
         _sidebar.Controls.Add(nav);
         _sidebar.Controls.Add(_version);
         _sidebar.Controls.Add(_brand);
@@ -127,6 +137,8 @@ internal sealed class SettingsForm : Form
         _privacyNav.Click += (_, _) => ShowPage(PrivacyPage);
         _securityNav.Click += (_, _) => ShowPage(SecurityPage);
         _updatesNav.Click += (_, _) => ShowPage(UpdatesPage);
+        _homeNav.Click += (_, _) => ShowPage(HomePage);
+        _memoryNav.Click += (_, _) => ShowPage(MemoryPage);
         _save.Click += (_, _) => SaveSettings();
         _cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
@@ -176,6 +188,8 @@ internal sealed class SettingsForm : Form
         SetNavState(_privacyNav, page == PrivacyPage);
         SetNavState(_securityNav, page == SecurityPage);
         SetNavState(_updatesNav, page == UpdatesPage);
+        SetNavState(_homeNav, page == HomePage);
+        SetNavState(_memoryNav, page == MemoryPage);
 
         var root = new Panel { Dock = DockStyle.Fill, BackColor = _pageHost.BackColor, Tag = "settings-page-root" };
         _pageHost.Controls.Add(root);
@@ -191,6 +205,12 @@ internal sealed class SettingsForm : Form
             case UpdatesPage:
                 BuildUpdatesPage(root);
                 break;
+            case HomePage:
+                BuildHomePage(root);
+                break;
+            case MemoryPage:
+                BuildMemoryPage(root);
+                break;
             default:
                 BuildAppearancePage(root);
                 break;
@@ -198,6 +218,39 @@ internal sealed class SettingsForm : Form
 
         _pageHost.ResumeLayout(true);
         ApplyPalette();
+    }
+
+    private void BuildHomePage(Control root)
+    {
+        AddHeader(root, "Главная страница", "Настройка плиток быстрого доступа, названий, адресов и изображений.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 220);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+        AddCaption(card, "Быстрый доступ", "Добавляйте сайты, меняйте подписи и ссылки, назначайте собственные изображения.", 24, 24);
+        var edit = MakeActionButton("Редактировать плитки", true);
+        edit.SetBounds(24, 112, 220, 42);
+        edit.Click += (_, _) => _editHome?.Invoke();
+        card.Controls.Add(edit);
+        var note = new Label
+        {
+            Text = "Если своё изображение не задано, браузер попробует автоматически загрузить значок сайта.",
+            Location = new Point(24, 166), Size = new Size(580, 30), BackColor = Color.Transparent,
+            ForeColor = GlassTheme.Get(_settings.Theme).Muted
+        };
+        card.Controls.Add(note);
+    }
+
+    private void BuildMemoryPage(Control root)
+    {
+        AddHeader(root, "Память браузера", "История посещений и поисковые запросы, сохранённые локально.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 220);
+        card.Location = new Point(0, 100);
+        root.Controls.Add(card);
+        AddCaption(card, "История и запросы", "Очистка удаляет историю посещений и поисковые запросы. Пароли и плитки быстрого доступа не затрагиваются.", 24, 24);
+        var clear = MakeActionButton("Очистить память браузера", false);
+        clear.SetBounds(24, 112, 250, 42);
+        clear.Click += (_, _) => _clearMemory?.Invoke();
+        card.Controls.Add(clear);
     }
 
     private void BuildAppearancePage(Control root)
