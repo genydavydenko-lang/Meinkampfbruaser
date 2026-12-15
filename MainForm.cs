@@ -850,6 +850,7 @@ public bool IsHighlighted { get; set; }
             title = link.Title,
             url = link.Url,
             initial = link.Initial,
+            image = link.Image,
         }));
         return StartPageHtml
             .Replace("__THEME__", theme)
@@ -857,7 +858,7 @@ public bool IsHighlighted { get; set; }
             .Replace("__QUICKLINKS__", tiles);
     }
 
-    private sealed record QuickLink(string Title, string Url, string Initial);
+    private sealed record QuickLink(string Title, string Url, string Initial, string? Image = null);
 
     private static readonly (string Title, string Url)[] DefaultQuickLinks =
     {
@@ -874,23 +875,28 @@ public bool IsHighlighted { get; set; }
     /// <summary>The tile order is saved by the start page itself, so a reordered grid survives a restart.</summary>
     private static List<QuickLink> LoadQuickLinks()
     {
-        var saved = new List<string>();
+        var result = new List<QuickLink>();
         try
         {
             if (File.Exists(QuickLinksPath))
             {
-                var urls = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(QuickLinksPath));
-                if (urls is not null) saved.AddRange(urls.Where(url => !string.IsNullOrWhiteSpace(url)));
+                var json = File.ReadAllText(QuickLinksPath);
+                try
+                {
+                    var entries = JsonSerializer.Deserialize<List<QuickLink>>(json);
+                    if (entries is not null) result.AddRange(entries.Where(item =>
+                        !string.IsNullOrWhiteSpace(item.Title) && Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) &&
+                        uri.Scheme is "http" or "https"));
+                }
+                catch
+                {
+                    var legacy = JsonSerializer.Deserialize<List<string>>(json);
+                    if (legacy is not null) result.AddRange(legacy.Where(url => !string.IsNullOrWhiteSpace(url)).Select(MakeQuickLink));
+                }
             }
         }
-        catch
-        {
-            // A broken file falls back to the default set.
-        }
+        catch { /* Corrupt settings fall back to built-in shortcuts. */ }
 
-        var result = new List<QuickLink>();
-        foreach (var url in saved)
-            result.Add(MakeQuickLink(url));
         foreach (var (title, url) in DefaultQuickLinks)
             if (!result.Any(link => link.Url.Equals(url, StringComparison.OrdinalIgnoreCase)))
                 result.Add(new QuickLink(title, url, title[..1].ToUpperInvariant()));
@@ -914,13 +920,14 @@ public bool IsHighlighted { get; set; }
         {
             var urls = JsonSerializer.Deserialize<List<string>>(json);
             if (urls is null || urls.Count == 0) return;
+            var existing = LoadQuickLinks();
+            var ordered = urls.Select(url => existing.FirstOrDefault(item =>
+                    item.Url.Equals(url, StringComparison.OrdinalIgnoreCase)) ?? MakeQuickLink(url))
+                .Where(item => !string.IsNullOrWhiteSpace(item.Url)).ToList();
             Directory.CreateDirectory(BrowserSettings.Folder);
-            File.WriteAllText(QuickLinksPath, JsonSerializer.Serialize(urls, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(QuickLinksPath, JsonSerializer.Serialize(ordered, new JsonSerializerOptions { WriteIndented = true }));
         }
-        catch
-        {
-            // The page keeps working with the order it already shows.
-        }
+        catch { /* Keep the current in-page order if the settings file cannot be written. */ }
     }
 
     private const string StartPageHtml = """
@@ -966,7 +973,7 @@ input::placeholder{color:var(--muted)}
 
 .tile{width:96px;height:96px;border-radius:22px;background:var(--glass);border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:var(--text);font-size:12px;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px var(--shadow);transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s,border-color .25s,background .25s;will-change:transform;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
 .tile:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 38px var(--shadow)}
-.tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent)}
+.tile .dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:650;font-size:15px;background:var(--glass2);border:1px solid var(--stroke);color:var(--accent);overflow:hidden}.tile .dot img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .tile .name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.dragging{cursor:grabbing;z-index:5;transform:scale(1.07);background:var(--glass2);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 26px 56px var(--shadow)}
 @media(max-width:560px){body{grid-template-rows:minmax(8px,1fr) auto minmax(28px,1fr)}main{width:96vw;padding:12px}.glass{border-radius:21px}.tiles{gap:8px}.tile{width:80px;height:80px;border-radius:18px}}
@@ -1334,7 +1341,15 @@ function makeTile(item) {
   a.title = item.url;
   const dot = document.createElement('span');
   dot.className = 'dot';
-  dot.textContent = item.initial || (item.title || '?').charAt(0).toUpperCase();
+  const fallback = item.initial || (item.title || '?').charAt(0).toUpperCase();
+  if (item.image || item.url) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.src = item.image || ('https://www.google.com/s2/favicons?domain=' + encodeURIComponent(new URL(item.url).hostname) + '&sz=128');
+    img.onerror = () => { img.remove(); dot.textContent = fallback; };
+    dot.append(img);
+  } else dot.textContent = fallback;
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = item.title;
