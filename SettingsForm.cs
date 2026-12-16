@@ -138,6 +138,7 @@ internal sealed class SettingsForm : Form
         _dohToggle.Checked = settings.DohEnabled;
         _dohToggle.CheckedChanged += (_, _) => UpdateDohState();
         _provider.SelectedIndexChanged += (_, _) => UpdateDohState();
+        UpdateDohState();
         _check.Click += async (_, _) => { await CheckConnectionAsync(); await FillIpDiagnosticsAsync(); };
         _diagLink.LinkClicked += (_, _) =>
         {
@@ -557,20 +558,20 @@ internal sealed class SettingsForm : Form
         _diagOutput.BackColor = Color.Transparent;
         card.Controls.Add(_diagOutput);
 
-        _dohState.Location = new Point(2, 906);
-        _dohState.MaximumSize = new Size(680, 0);
-        root.Controls.Add(_dohState);
+        _dohState.Location = new Point(24, 650);
+        _dohState.MaximumSize = new Size(Math.Max(500, card.Width - 48), 0);
+        card.Controls.Add(_dohState);
 
         var note = new Label
         {
             Text = "При сохранении новых настроек DNS браузер автоматически перезапустится, чтобы пересоздать окружение WebView2. Профиль, история и пароли сохраняются. DoH не меняет внешний IP, ASN, провайдера или маршрут трафика.",
             AutoSize = false,
-            Size = new Size(760, 44),
-            Location = new Point(2, 936),
+            Size = new Size(Math.Max(500, card.Width - 48), 52),
+            Location = new Point(24, 686),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
-        root.Controls.Add(note);
+        card.Controls.Add(note);
     }
 
     private void BuildSecurityPage(Control root)
@@ -1155,9 +1156,10 @@ internal sealed class SettingsForm : Form
         _customDohUrl.Enabled = enabled && custom;
         _check.Enabled = enabled;
         _checkResult.Text = string.Empty;
+        var provider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
         _dohState.Text = enabled
-            ? "Строгий DoH включён: при недоступности выбранного резолвера DNS-запросы могут завершаться ошибкой. DoH меняет только разрешение имён, не внешний IP, ASN, маршрут или ping."
-            : "DNS over HTTPS выключен. Используется системный DNS.";
+            ? $"DNS через HTTPS включён через {provider}. При недоступности этого резолвера соединение может завершиться ошибкой."
+            : "DNS через HTTPS выключен. Используется системный DNS.";
     }
 
     /// <summary>Tests HTTPS navigation in a fresh WebView2 profile with the selected resolver settings.</summary>
