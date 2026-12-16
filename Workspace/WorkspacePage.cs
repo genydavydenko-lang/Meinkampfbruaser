@@ -28,8 +28,10 @@ button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);
 body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 8px 24px var(--shadow)}body.minimal .preview,body.minimal .preview-fallback{height:104px;filter:saturate(.38) contrast(.94) brightness(.88)}body.minimal .card-meta{height:70px;padding:8px 11px}body.minimal .tab-url{display:none}body.minimal .tab-title{font-size:12px}body.minimal .tab-group{font-size:9px}body.minimal .tab-card.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 10px 24px var(--shadow)}
 #board{position:absolute;inset:73px 0 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 #canvas{position:relative;width:2400px;height:1600px;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
-body{animation:workspace-enter .14s ease-out both}
-@keyframes workspace-enter{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+body{animation:workspace-enter .22s cubic-bezier(.2,.75,.25,1) both}
+@keyframes workspace-enter{from{opacity:0;transform:translateY(10px) scale(.992);filter:blur(3px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+.tab-card{animation:card-enter .24s cubic-bezier(.2,.75,.25,1) both}
+@keyframes card-enter{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--glass) 92%,white 8%),var(--glass));backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;z-index:1;transition:border-color .12s,box-shadow .12s}
 .group-frame{position:absolute;border:1.5px solid color-mix(in srgb,var(--accent) 78%,transparent);border-radius:16px;background:transparent;pointer-events:none;z-index:0;transition:opacity .16s ease,top .12s ease,left .12s ease,width .12s ease,height .12s ease}
 .group-frame .group-caption{position:absolute;left:12px;top:3px;width:min(320px,calc(100% - 24px));min-width:min(190px,calc(100% - 24px));height:34px;padding:0 14px;display:flex;align-items:center;border:1px solid color-mix(in srgb,var(--accent) 72%,var(--stroke));border-radius:11px;background:var(--panel);color:var(--accent);font-size:11px;line-height:1.2;font-weight:750;letter-spacing:.045em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 5px 16px var(--shadow);user-select:none}
@@ -97,15 +99,23 @@ const canvas=document.getElementById('canvas'),board=document.getElementById('bo
 const nameDialog=document.getElementById('name-dialog'),nameForm=document.getElementById('name-form'),nameInput=document.getElementById('name-input');
 const selected=new Set();
 let drawing=null,drag=null,resizeDrag=null,groupDrag=null,menuTarget=null,pendingGroupIds=[],pendingMode='create',pendingRename='',pendingTabs=null;
+let inertiaFrame=0,wheelFrame=0,wheelVX=0,wheelVY=0;
 const MIN_W=190,MAX_W=420,MIN_H=150,MAX_H=320,CAPTION_OFFSET=30,GROUP_PAD=14;
-// The board remains freely scrollable, but each wheel/trackpad delta is softened a little.
+// Smooth mouse-wheel and trackpad movement with a decaying inertial tail.
 board.addEventListener('wheel',e=>{
  if(e.ctrlKey)return;
  const unit=e.deltaMode===1?16:e.deltaMode===2?board.clientHeight:1;
- const factor=.76;
+ const dx=e.deltaX*unit*.72,dy=e.deltaY*unit*.72;
  e.preventDefault();
- board.scrollTop+=e.deltaY*unit*factor;
- board.scrollLeft+=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?board.clientWidth:1)*factor;
+ wheelVX=Math.max(-90,Math.min(90,wheelVX+dx*.22));
+ wheelVY=Math.max(-90,Math.min(90,wheelVY+dy*.22));
+ if(!wheelFrame){let last=performance.now();const tick=now=>{
+  const dt=Math.min(32,now-last);last=now;
+  board.scrollLeft+=wheelVX*dt/16;board.scrollTop+=wheelVY*dt/16;
+  const decay=Math.pow(.88,dt/16);wheelVX*=decay;wheelVY*=decay;
+  if(Math.hypot(wheelVX,wheelVY)>.18)wheelFrame=requestAnimationFrame(tick);
+  else{wheelFrame=0;wheelVX=wheelVY=0}
+ };wheelFrame=requestAnimationFrame(tick)}
 },{passive:false});
 const byId=id=>tabs.find(t=>t.id===id);
 const normGroup=name=>{const value=String(name??'').trim();return value&&value.toLocaleLowerCase()!=='без группы'?value:'Без группы'};
@@ -234,7 +244,7 @@ function startCard(e,tab,el){
  }
  const movingIds=[...selected].filter(id=>byId(id));
  const p=point(e);
- drag={pointerId:e.pointerId,startX:p.x,startY:p.y,moved:false,items:movingIds.map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}})};
+ drag={pointerId:e.pointerId,startX:p.x,startY:p.y,moved:false,samples:[{x:e.clientX,y:e.clientY,time:performance.now()}],items:movingIds.map(id=>{const t=byId(id);return{id,x:t.x,y:t.y}})};
  el.classList.add('dragging');
  try{el.setPointerCapture(e.pointerId)}catch{}
 }
@@ -243,6 +253,7 @@ function moveDrag(e){
   if(e.pointerId!==drag.pointerId)return;
   const p=point(e),dx=p.x-drag.startX,dy=p.y-drag.startY;
   if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;
+  drag.samples.push({x:e.clientX,y:e.clientY,time:performance.now()});if(drag.samples.length>5)drag.samples.shift();
   drag.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,item.x+dx);t.y=Math.max(0,item.y+dy);const el=canvas.querySelector('[data-id="'+item.id+'"]');if(el){el.style.left=t.x+'px';el.style.top=t.y+'px'}});
   syncGroupFrames();return;
  }
@@ -286,15 +297,29 @@ function applyDropGroups(movedIds){
  }
  return changed;
 }
+function startCardInertia(state){
+ const samples=state.samples||[];if(samples.length<2){saveLayout();return}
+ const a=samples[Math.max(0,samples.length-2)],b=samples[samples.length-1],dt=Math.max(1,b.time-a.time);
+ let vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt;
+ if(Math.hypot(vx,vy)<.12){saveLayout();return}
+ cancelAnimationFrame(inertiaFrame);let last=performance.now();
+ const tick=now=>{
+  const delta=Math.min(32,now-last);last=now;
+  state.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,t.x+vx*delta);t.y=Math.max(0,t.y+vy*delta);const card=canvas.querySelector('[data-id="'+item.id+'"]');if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}});
+  syncGroupFrames();vx*=Math.pow(.90,delta/16);vy*=Math.pow(.90,delta/16);
+  if(Math.hypot(vx,vy)>.025)inertiaFrame=requestAnimationFrame(tick);
+  else{inertiaFrame=0;saveLayout()}
+ };inertiaFrame=requestAnimationFrame(tick);
+}
 function finishPointer(e){
  if(drag){
   if(e.pointerId!==drag.pointerId)return;
-  const moved=drag.moved,ids=drag.items.map(i=>i.id);
+  const state=drag,moved=drag.moved,ids=drag.items.map(i=>i.id);
   canvas.querySelectorAll('.tab-card.dragging').forEach(el=>el.classList.remove('dragging'));
   drag=null;
   const changed=moved&&applyDropGroups(ids);
   if(changed)render();else renderGroupLabels();
-  saveLayout();
+  if(moved)startCardInertia(state);else saveLayout();
   if(pendingTabs){applyTabs(pendingTabs);pendingTabs=null}
   return;
  }
