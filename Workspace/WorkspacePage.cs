@@ -27,14 +27,14 @@ button,input{font:inherit;color:var(--fg)}button{border:1px solid var(--stroke);
 #board::-webkit-scrollbar{width:9px;height:9px}#board::-webkit-scrollbar-track{background:transparent}#board::-webkit-scrollbar-thumb{background:rgba(145,150,175,.28);border:2px solid transparent;background-clip:padding-box;border-radius:20px}#board::-webkit-scrollbar-thumb:hover{background:rgba(165,160,205,.48);border:2px solid transparent;background-clip:padding-box}#board{scrollbar-color:rgba(145,150,175,.35) transparent;scrollbar-width:thin}
 body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 8px 24px var(--shadow)}body.minimal .preview,body.minimal .preview-fallback{height:104px;filter:saturate(.38) contrast(.94) brightness(.88)}body.minimal .card-meta{height:70px;padding:8px 11px}body.minimal .tab-url{display:none}body.minimal .tab-title{font-size:12px}body.minimal .tab-group{font-size:9px}body.minimal .tab-card.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 10px 24px var(--shadow)}
 #board{position:absolute;inset:73px 0 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
-#canvas{position:relative;width:2400px;height:1600px;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
+#canvas{position:relative;width:100%;height:100%;min-width:100%;min-height:100%;background-image:radial-gradient(var(--stroke) .8px,transparent .8px);background-size:26px 26px;user-select:none}
 body{animation:workspace-enter .22s cubic-bezier(.2,.75,.25,1) both}
 @keyframes workspace-enter{from{opacity:0;transform:translateY(10px) scale(.992);filter:blur(3px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
 .tab-card{animation:card-enter .24s cubic-bezier(.2,.75,.25,1) both}
 @keyframes card-enter{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--glass) 92%,white 8%),var(--glass));backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;z-index:1;transition:border-color .12s,box-shadow .12s}
 .group-frame{position:absolute;border:1.5px solid color-mix(in srgb,var(--accent) 78%,transparent);border-radius:16px;background:transparent;pointer-events:none;z-index:0;transition:opacity .16s ease,top .12s ease,left .12s ease,width .12s ease,height .12s ease}
-.group-frame .group-caption{position:absolute;left:12px;top:3px;width:min(320px,calc(100% - 24px));min-width:min(190px,calc(100% - 24px));height:34px;padding:0 14px;display:flex;align-items:center;border:1px solid color-mix(in srgb,var(--accent) 72%,var(--stroke));border-radius:11px;background:var(--panel);color:var(--accent);font-size:11px;line-height:1.2;font-weight:750;letter-spacing:.045em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 5px 16px var(--shadow);user-select:none}
+.group-frame .group-caption{position:absolute;left:12px;top:3px;width:max-content;max-width:calc(100% - 24px);min-width:min(150px,calc(100% - 24px));height:clamp(30px,3.2vw,38px);padding:0 clamp(10px,1.4vw,16px);display:flex;align-items:center;border:1px solid color-mix(in srgb,var(--accent) 72%,var(--stroke));border-radius:11px;background:var(--panel);color:var(--accent);font-size:clamp(10px,1vw,13px);line-height:1.2;font-weight:750;letter-spacing:.045em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 5px 16px var(--shadow);user-select:none}
 .tab-card:hover{border-color:color-mix(in srgb,var(--accent) 65%,var(--stroke))}.tab-card.selected{border:2px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent),0 14px 34px var(--shadow)}
 .tab-card.active-tab:after{content:"АКТИВНАЯ";position:absolute;right:11px;top:10px;font-size:9px;letter-spacing:.08em;color:var(--accent);font-weight:750;background:var(--panel);padding:4px 7px;border-radius:7px}
 .tab-card.dragging{z-index:20;cursor:grabbing;transform:scale(1.012);box-shadow:0 20px 46px var(--shadow);border-color:var(--accent)}
@@ -105,14 +105,14 @@ const MIN_W=190,MAX_W=420,MIN_H=150,MAX_H=320,CAPTION_OFFSET=30,GROUP_PAD=14;
 board.addEventListener('wheel',e=>{
  if(e.ctrlKey)return;
  const unit=e.deltaMode===1?16:e.deltaMode===2?board.clientHeight:1;
- const dx=e.deltaX*unit*.72,dy=e.deltaY*unit*.72;
+ const dx=e.deltaX*unit*.58,dy=e.deltaY*unit*.58;
  e.preventDefault();
- wheelVX=Math.max(-90,Math.min(90,wheelVX+dx*.22));
- wheelVY=Math.max(-90,Math.min(90,wheelVY+dy*.22));
+ wheelVX=Math.max(-56,Math.min(56,wheelVX+dx*.14));
+ wheelVY=Math.max(-56,Math.min(56,wheelVY+dy*.14));
  if(!wheelFrame){let last=performance.now();const tick=now=>{
   const dt=Math.min(32,now-last);last=now;
   board.scrollLeft+=wheelVX*dt/16;board.scrollTop+=wheelVY*dt/16;
-  const decay=Math.pow(.88,dt/16);wheelVX*=decay;wheelVY*=decay;
+  const decay=Math.pow(.86,dt/16);wheelVX*=decay;wheelVY*=decay;
   if(Math.hypot(wheelVX,wheelVY)>.18)wheelFrame=requestAnimationFrame(tick);
   else{wheelFrame=0;wheelVX=wheelVY=0}
  };wheelFrame=requestAnimationFrame(tick)}
@@ -132,7 +132,16 @@ function clampCard(t){
  t.group=normGroup(t.group);
  return t;
 }
-function saveLayout(){post('workspace:layout:'+JSON.stringify(tabs.map(({id,x,y,width,height,group})=>({id,x:Math.round(x),y:Math.round(y),width:Math.round(width),height:Math.round(height),group:normGroup(group)}))))}
+function ensureCanvasBounds(){
+ const maxRight=tabs.reduce((m,t)=>Math.max(m,t.x+t.width),0);
+ const maxBottom=tabs.reduce((m,t)=>Math.max(m,t.y+t.height),0);
+ const width=Math.max(board.clientWidth,maxRight+720,board.scrollLeft+board.clientWidth+900);
+ const height=Math.max(board.clientHeight,maxBottom+560,board.scrollTop+board.clientHeight+720);
+ canvas.style.width=Math.ceil(width)+'px';canvas.style.height=Math.ceil(height)+'px';
+}
+board.addEventListener('scroll',ensureCanvasBounds,{passive:true});
+window.addEventListener('resize',ensureCanvasBounds);
+function saveLayout(){ensureCanvasBounds();post('workspace:layout:'+JSON.stringify(tabs.map(({id,x,y,width,height,group})=>({id,x:Math.round(x),y:Math.round(y),width:Math.round(width),height:Math.round(height),group:normGroup(group)}))))}
 function groupMembers(name,exclude){const key=normGroup(name).toLocaleLowerCase();return tabs.filter(t=>normGroup(t.group).toLocaleLowerCase()===key&&!exclude?.has(t.id))}
 function boundsOf(items){
  if(!items.length)return null;
@@ -188,7 +197,7 @@ function makeCard(tab){
 function render(){
  canvas.querySelectorAll('.tab-card').forEach(el=>el.remove());
  tabs.forEach(tab=>canvas.append(makeCard(tab)));
- renderGroupLabels();updateToolbar();
+ renderGroupLabels();updateToolbar();ensureCanvasBounds();
 }
 function renderGroupLabels(){
  const layer=document.getElementById('group-labels');layer.replaceChildren();
@@ -224,7 +233,7 @@ function startGroupDrag(e,name){
  e.preventDefault();e.stopPropagation();closeMenu();
  const members=groupMembers(name);
  if(members.length<2)return;
- groupDrag={pointerId:e.pointerId,x:e.clientX,y:e.clientY,items:members.map(t=>({id:t.id,x:t.x,y:t.y}))};
+ groupDrag={pointerId:e.pointerId,x:e.clientX,y:e.clientY,items:members.map(t=>({id:t.id,x:t.x,y:t.y})),samples:[{x:e.clientX,y:e.clientY,time:performance.now()}]};
  try{canvas.setPointerCapture(e.pointerId)}catch{}
 }
 function startResize(e,tab){
@@ -261,7 +270,8 @@ function moveDrag(e){
   if(e.pointerId!==groupDrag.pointerId)return;
   const dx=e.clientX-groupDrag.x,dy=e.clientY-groupDrag.y;
   groupDrag.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,item.x+dx);t.y=Math.max(0,item.y+dy);const card=canvas.querySelector('[data-id="'+item.id+'"]');if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}});
-  syncGroupFrames();return;
+  groupDrag.samples.push({x:e.clientX,y:e.clientY,time:performance.now()});if(groupDrag.samples.length>5)groupDrag.samples.shift();
+  syncGroupFrames();ensureCanvasBounds();return;
  }
  if(resizeDrag){
   if(e.pointerId!==resizeDrag.pointerId)return;
@@ -306,7 +316,7 @@ function startCardInertia(state){
  const tick=now=>{
   const delta=Math.min(32,now-last);last=now;
   state.items.forEach(item=>{const t=byId(item.id);if(!t)return;t.x=Math.max(0,t.x+vx*delta);t.y=Math.max(0,t.y+vy*delta);const card=canvas.querySelector('[data-id="'+item.id+'"]');if(card){card.style.left=t.x+'px';card.style.top=t.y+'px'}});
-  syncGroupFrames();vx*=Math.pow(.90,delta/16);vy*=Math.pow(.90,delta/16);
+  syncGroupFrames();ensureCanvasBounds();vx*=Math.pow(.90,delta/16);vy*=Math.pow(.90,delta/16);
   if(Math.hypot(vx,vy)>.025)inertiaFrame=requestAnimationFrame(tick);
   else{inertiaFrame=0;saveLayout()}
  };inertiaFrame=requestAnimationFrame(tick);
@@ -325,7 +335,7 @@ function finishPointer(e){
  }
  if(groupDrag){
   if(e.pointerId!==groupDrag.pointerId)return;
-  groupDrag=null;renderGroupLabels();saveLayout();return;
+  const state=groupDrag;groupDrag=null;renderGroupLabels();startCardInertia(state);return;
  }
  if(resizeDrag){
   if(e.pointerId!==resizeDrag.pointerId)return;
