@@ -5,5 +5,5 @@ internal static class SearchEngines
 {
     /// <summary>Yandex search results page for the query.</summary>
     public static Uri Yandex(string query) =>
-        new("https://yandex.ru/search/?text=" + Uri.EscapeDataString(query));
+        new("https://ya.ru/search/?text=" + Uri.EscapeDataString(query));
 }

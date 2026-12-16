@@ -15,6 +15,7 @@ internal sealed class BrowserSettings
     public string DohProvider { get; set; } = "Cloudflare";
     public string CustomDohUrl { get; set; } = "https://dns.google/dns-query{?dns}";
     public string DefaultProtocol { get; set; } = "https";
+    public int SidebarWidth { get; set; } = 220;
     public string GitHubTokenProtected { get; set; } = string.Empty;
 
     public static BrowserSettings Load()
@@ -26,6 +27,7 @@ internal sealed class BrowserSettings
                 var settings = JsonSerializer.Deserialize<BrowserSettings>(File.ReadAllText(SettingsPath)) ?? new BrowserSettings();
                 if (settings.DefaultProtocol is not ("http" or "https")) settings.DefaultProtocol = "https";
                 if (settings.SearchEngine is not ("Yandex" or "LocalIndex")) settings.SearchEngine = "Yandex";
+                settings.SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 10000);
                 return settings;
             }
         }

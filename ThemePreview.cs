@@ -5,8 +5,8 @@ using System.ComponentModel;
 namespace Browser;
 
 /// <summary>
-/// A small live model of the PacketStauzer window. It uses the same GlassPalette as the real chrome,
-/// so a theme preview can not show something that the browser does not draw.
+/// A small live model of the PacketStauzer window. Every surface is drawn inside one rounded
+/// path, so no square plate or leftover strip can appear around the preview.
 /// </summary>
 internal sealed class ThemePreview : Control
 {
@@ -29,14 +29,13 @@ internal sealed class ThemePreview : Control
         DoubleBuffered = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        // The control region follows the same curve as the outer path it paints.
+        Resize += (_, _) => UiGeometry.ApplyRoundedRegion(this, UiRadius.Shell);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        // The settings card behind this model is a flat Surface fill, so we paint the same
-        // colour here. A transparent background is not allowed on a plain Control: it throws.
-        if (Width < 1 || Height < 1) return;
-        e.Graphics.Clear(GlassTheme.Get(_theme).Surface);
+        // Everything is painted in OnPaint inside the clipped rounded region.
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -46,34 +45,38 @@ internal sealed class ThemePreview : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.CompositingQuality = CompositingQuality.HighQuality;
+        g.Clear(GlassTheme.Get(_theme).Surface);
 
         var palette = GlassTheme.Get(_theme);
         var outer = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
-        using var card = Rounded(outer, 14f);
-        using (var fill = new LinearGradientBrush(outer, palette.Window, palette.Page, LinearGradientMode.Vertical))
+        using var card = UiGeometry.Rounded(outer, UiRadius.Shell);
+        using (var fill = new SolidBrush(palette.Surface))
             g.FillPath(fill, card);
-        using (var pen = new Pen(palette.Border, 1f))
-            g.DrawPath(pen, card);
 
-        var inner = new RectangleF(outer.X + 5f, outer.Y + 5f, outer.Width - 10f, outer.Height - 10f);
-        var clip = g.Clip;
-        g.SetClip(inner, CombineMode.Intersect);
+        var inner = new RectangleF(outer.X + 4f, outer.Y + 4f, outer.Width - 8f, outer.Height - 8f);
+        using var innerPath = UiGeometry.Rounded(inner, UiRadius.Shell - 3);
+        var saved = g.Save();
+        g.SetClip(innerPath, CombineMode.Replace);
         try
         {
-            var topHeight = Math.Max(14f, inner.Height * 0.22f);
+            var topHeight = Math.Max(14f, inner.Height * 0.24f);
             var addressHeight = Math.Max(15f, inner.Height * 0.24f);
             using (var topBar = new SolidBrush(palette.Chrome))
                 g.FillRectangle(topBar, inner.X, inner.Y, inner.Width, topHeight);
 
-            // Tabs: one active, one idle.
-            var tabWidth = Math.Max(18f, inner.Width * 0.28f);
-            var tabHeight = topHeight - 6f;
-            DrawPill(g, new RectangleF(inner.X + 5f, inner.Y + 3f, tabWidth, tabHeight), palette.ActiveTab, palette.Border);
-            DrawPill(g, new RectangleF(inner.X + 8f + tabWidth, inner.Y + 3f, tabWidth, tabHeight), palette.Glass, palette.Chrome);
+            // Tabs: one active, one idle, same top-rounded shape as the real strip.
+            var tabWidth = Math.Max(18f, inner.Width * 0.27f);
+            var tabHeight = topHeight - 5f;
+            using (var active = new SolidBrush(palette.ActiveTab))
+            using (var activePath = UiGeometry.Rounded(new RectangleF(inner.X + 5f, inner.Y + 3f, tabWidth, tabHeight + 4f), 5f, 5f, 0, 0))
+                g.FillPath(active, activePath);
+            using (var idle = new SolidBrush(palette.Glass))
+            using (var idlePath = UiGeometry.Rounded(new RectangleF(inner.X + 9f + tabWidth, inner.Y + 3f, tabWidth, tabHeight + 4f), 5f, 5f, 0, 0))
+                g.FillPath(idle, idlePath);
 
             // Address row: navigation dots, address field, downloads glyph.
             var rowY = inner.Y + topHeight;
-            using (var row = new SolidBrush(palette.Chrome))
+            using (var row = new SolidBrush(palette.ToolbarEnd))
                 g.FillRectangle(row, inner.X, rowY, inner.Width, addressHeight);
             var buttonSize = Math.Max(6f, addressHeight * 0.42f);
             var dotY = rowY + (addressHeight - buttonSize) / 2f;
@@ -82,12 +85,12 @@ internal sealed class ThemePreview : Control
 
             var fieldX = inner.X + 6f + 4f * (buttonSize + 4f) + 4f;
             var fieldWidth = inner.Width - (fieldX - inner.X) - 6f - buttonSize - 6f;
-            var fieldY = rowY + (addressHeight - Math.Max(8f, addressHeight * 0.56f)) / 2f;
             var fieldHeight = Math.Max(8f, addressHeight * 0.56f);
+            var fieldY = rowY + (addressHeight - fieldHeight) / 2f;
             DrawPill(g, new RectangleF(fieldX, fieldY, fieldWidth, fieldHeight), palette.Input, palette.Border);
             DrawPill(g, new RectangleF(inner.X + inner.Width - 6f - buttonSize, dotY, buttonSize, buttonSize), palette.Glass, Color.Transparent);
 
-            // Page area with two cards and a progress line.
+            // Page area with two cards and a progress line. It ends inside the same clipped path.
             var pageY = rowY + addressHeight;
             using (var page = new SolidBrush(palette.Page))
                 g.FillRectangle(page, inner.X, pageY, inner.Width, inner.Bottom - pageY);
@@ -108,15 +111,19 @@ internal sealed class ThemePreview : Control
         }
         finally
         {
-            g.Clip = clip;
+            g.Restore(saved);
         }
+
+        // One outline, drawn last, so no inner surface can cut through it.
+        using var border = new Pen(palette.Border, 1f);
+        g.DrawPath(border, card);
     }
 
     private static void DrawPill(Graphics g, RectangleF bounds, Color fill, Color border)
     {
         if (bounds.Width <= 1f || bounds.Height <= 1f) return;
         var radius = Math.Min(bounds.Height / 2f, 6f);
-        using var path = Rounded(bounds, radius);
+        using var path = UiGeometry.Rounded(bounds, radius);
         using (var brush = new SolidBrush(fill))
             g.FillPath(brush, path);
         if (border.A > 0)
@@ -124,17 +131,5 @@ internal sealed class ThemePreview : Control
             using var pen = new Pen(border, 1f);
             g.DrawPath(pen, path);
         }
-    }
-
-    private static GraphicsPath Rounded(RectangleF bounds, float radius)
-    {
-        var d = Math.Max(2f, Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height)));
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
     }
 }

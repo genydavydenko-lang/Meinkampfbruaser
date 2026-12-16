@@ -75,4 +75,5 @@ internal sealed class WorkspaceTabView : WorkspaceTabLayout
     public string Url { get; set; } = string.Empty;
     public bool Active { get; set; }
     public string? Preview { get; set; }
+    public string? Icon { get; set; }
 }

@@ -94,7 +94,7 @@ internal sealed class AddressField : Panel
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color AccentColor { get; set; } = Color.FromArgb(179, 157, 255);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int CornerRadius { get; set; } = 17;
+    public int CornerRadius { get; set; } = UiRadius.Control;
 
     private bool _active;
 
@@ -132,7 +132,7 @@ internal sealed class AddressField : Panel
 
         var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
         var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
-        using var path = Rounded(bounds, radius);
+        using var path = UiGeometry.Rounded(bounds, radius);
         using (var fill = new SolidBrush(FillColor))
             g.FillPath(fill, path);
         using (var pen = new Pen(_active ? AccentColor : BorderColor, 1f))
@@ -143,17 +143,7 @@ internal sealed class AddressField : Panel
             g.DrawLine(gloss, bounds.X + radius + 2f, 1.5f, bounds.Right - radius - 2f, 1.5f);
     }
 
-    internal static GraphicsPath Rounded(RectangleF bounds, float radius)
-    {
-        var d = Math.Max(2f, Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height)));
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
+    internal static GraphicsPath Rounded(RectangleF bounds, float radius) => UiGeometry.Rounded(bounds, radius);
 }
 
 /// <summary>
@@ -163,7 +153,7 @@ internal sealed class AddressField : Panel
 internal class GlassButton : Button
 {
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int CornerRadius { get; set; } = 12;
+    public int CornerRadius { get; set; } = UiRadius.Control;
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color FillTop { get; set; } = Color.FromArgb(48, 49, 67);
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -247,22 +237,32 @@ internal class GlassButton : Button
 
         var bounds = new RectangleF(.5f, .5f, Width - 1f, Height - 1f);
         var radius = Math.Max(2f, Math.Min(CornerRadius, Math.Min(bounds.Width, bounds.Height) / 2f));
-        using var path = AddressField.Rounded(bounds, radius);
-
-        var plate = FillTop;
-        if (ColorDelta(FillTop, FillBottom) > 10)
-            plate = Blend(FillTop, FillBottom, .5f);
+        using var path = UiGeometry.Rounded(bounds, radius);
 
         var showPlate = !IsFlat || _hovering || _pressed;
         if (showPlate)
         {
-            var fill = plate;
-            if (!Enabled) fill = Blend(fill, clearColor, .55f);
-            else if (_pressed) fill = Mix(fill, HoverTint.IsEmpty ? Color.Black : HoverTint, .16f);
+            var top = FillTop;
+            var bottom = FillBottom;
+            if (!Enabled)
+            {
+                top = Blend(top, clearColor, .55f);
+                bottom = Blend(bottom, clearColor, .55f);
+            }
+            else if (_pressed)
+            {
+                var tint = HoverTint.IsEmpty ? Color.Black : HoverTint;
+                top = Mix(top, tint, .16f);
+                bottom = Mix(bottom, tint, .16f);
+            }
             else if (_hover > 0.01f)
-                fill = Mix(fill, HoverTint.IsEmpty ? Color.White : HoverTint, .10f * _hover);
-            using (var brush = new SolidBrush(fill))
-                g.FillPath(brush, path);
+            {
+                var tint = HoverTint.IsEmpty ? Color.White : HoverTint;
+                top = Mix(top, tint, .10f * _hover);
+                bottom = Mix(bottom, tint, .10f * _hover);
+            }
+            using var brush = new LinearGradientBrush(bounds, top, bottom, LinearGradientMode.Vertical);
+            g.FillPath(brush, path);
         }
 
         var border = !Enabled ? Blend(BorderColor, clearColor, .45f) : BorderColor;
@@ -330,7 +330,7 @@ internal sealed class WindowChromeButton : GlassButton
     public WindowChromeButton()
     {
         IsFlat = true;
-        CornerRadius = 9;
+        CornerRadius = UiRadius.Small;
         Height = 34;
         Width = 40;
         Cursor = Cursors.Hand;
@@ -346,9 +346,9 @@ internal sealed class TabAddButton : GlassButton
     public TabAddButton()
     {
         IsFlat = true;
-        CornerRadius = 9;
+        CornerRadius = UiRadius.Small;
         Size = new Size(30, 30);
-        Margin = new Padding(5, 3, 0, 0);
+        Margin = new Padding(5, 0, 0, 0);
         Cursor = Cursors.Hand;
         TabStop = false;
         UseVisualStyleBackColor = false;
@@ -375,12 +375,16 @@ internal enum ConnectionSecurity
 {
     /// <summary>Start page, downloads page or another internal page.</summary>
     Internal,
+    /// <summary>HTTPS navigation is still in progress; the certificate is not validated yet.</summary>
+    Connecting,
     /// <summary>https with a certificate the engine accepted.</summary>
     Secure,
     /// <summary>Plain http. Never shown as protected.</summary>
     Insecure,
     /// <summary>The engine reported a certificate error for this page.</summary>
     CertificateError,
+    /// <summary>A navigation failed for a non-certificate network reason.</summary>
+    ConnectionFailed,
 }
 
 /// <summary>The shield in the address bar. It repeats the engine state; it never makes one up.</summary>
@@ -409,7 +413,7 @@ internal sealed class SecurityBadge : Control
     private Color Tint => State switch
     {
         ConnectionSecurity.Secure => SecureColor,
-        ConnectionSecurity.CertificateError => ErrorColor,
+        ConnectionSecurity.CertificateError or ConnectionSecurity.ConnectionFailed => ErrorColor,
         _ => MutedColor,
     };
 
@@ -450,6 +454,7 @@ internal sealed class SecurityBadge : Control
                 });
                 break;
             case ConnectionSecurity.CertificateError:
+            case ConnectionSecurity.ConnectionFailed:
                 g.DrawLine(ink, cx, cy - 3.6f * u, cx, cy + 1.2f * u);
                 g.FillEllipse(dot, cx - 1.1f * u, cy + 2.6f * u, 2.2f * u, 2.2f * u);
                 break;

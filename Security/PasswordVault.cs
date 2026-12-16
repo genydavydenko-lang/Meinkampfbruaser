@@ -14,6 +14,8 @@ internal sealed class SavedPassword
     public DateTime ImportedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
+internal sealed record PasswordAccount(string Id, string Username, string Site);
+
 internal sealed class PasswordVault
 {
     private static readonly string VaultPath = Path.Combine(BrowserSettings.Folder, "passwords.dat");
@@ -88,6 +90,85 @@ internal sealed class PasswordVault
         return imported.Count;
     }
 
+    public IReadOnlyList<PasswordAccount> FindAccountsForOrigin(string origin)
+    {
+        if (!PasswordAssistant.TryNormalizeOrigin(origin, out var normalized))
+            return Array.Empty<PasswordAccount>();
+
+        lock (Gate)
+        {
+            return LoadUnsafe()
+                .Where(item => PasswordAssistant.OriginsEqual(item.Url, normalized))
+                .OrderBy(item => item.Username)
+                .Select(item => new PasswordAccount(item.Id, item.Username, item.Site))
+                .ToList();
+        }
+    }
+
+    public SavedPassword? FindForOrigin(string id, string origin)
+    {
+        if (!PasswordAssistant.TryNormalizeOrigin(origin, out var normalized))
+            return null;
+
+        lock (Gate)
+        {
+            var item = LoadUnsafe().FirstOrDefault(candidate =>
+                candidate.Id == id && PasswordAssistant.OriginsEqual(candidate.Url, normalized));
+            return item is null ? null : new SavedPassword
+            {
+                Id = item.Id,
+                Url = item.Url,
+                Site = item.Site,
+                Username = item.Username,
+                Password = item.Password,
+                SourceBrowser = item.SourceBrowser,
+                ImportedAtUtc = item.ImportedAtUtc
+            };
+        }
+    }
+
+    public bool SaveOrUpdate(string origin, string site, string username, string password)
+    {
+        if (!PasswordAssistant.TryNormalizeOrigin(origin, out var normalized))
+            return false;
+        if (string.IsNullOrWhiteSpace(password) || password.Length > 4096 ||
+            username.Length > 1024 || site.Length > 512)
+            return false;
+
+        username = username.Trim();
+        site = string.IsNullOrWhiteSpace(site) ? new Uri(normalized).Host : site.Trim();
+        lock (Gate)
+        {
+            var saved = LoadUnsafe();
+            var existing = saved.FirstOrDefault(item =>
+                PasswordAssistant.OriginsEqual(item.Url, normalized) &&
+                item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+            {
+                saved.Add(new SavedPassword
+                {
+                    Url = normalized,
+                    Site = site,
+                    Username = username,
+                    Password = password,
+                    SourceBrowser = "PacketStauzer",
+                    ImportedAtUtc = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.Url = normalized;
+                existing.Site = site;
+                existing.Password = password;
+                existing.SourceBrowser = "PacketStauzer";
+                existing.ImportedAtUtc = DateTime.UtcNow;
+            }
+
+            SaveUnsafe(saved);
+            return true;
+        }
+    }
+
     public string? GetPassword(string id)
     {
         lock (Gate) return LoadUnsafe().FirstOrDefault(item => item.Id == id)?.Password;
@@ -101,6 +182,19 @@ internal sealed class PasswordVault
             var removed = saved.RemoveAll(item => item.Id == id) > 0;
             if (removed) SaveUnsafe(saved);
             return removed;
+        }
+    }
+
+    public void ClearAll()
+    {
+        lock (Gate)
+        {
+            if (File.Exists(VaultPath))
+            {
+                var encrypted = File.ReadAllBytes(VaultPath);
+                try { File.Delete(VaultPath); }
+                finally { Array.Clear(encrypted); }
+            }
         }
     }
 
