@@ -253,8 +253,8 @@ public bool IsHighlighted { get; set; }
     private readonly BrowserStage _browserHost = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 26, 36), SurfaceColor = Color.FromArgb(17, 19, 27) };
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 230, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
-    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 96, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
-    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, TabTop, 2, 0), FlowDirection = FlowDirection.LeftToRight };
+    private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 138, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
+    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, 0, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
     private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
     private readonly TabAddButton _newTab = new();
@@ -335,7 +335,7 @@ public bool IsHighlighted { get; set; }
     private const int TabResizeMax = 320;
     // One compact caption row sits above the tabs inside the same strip, so a group name never
     // touches tab titles and the top edge stays free for window resizing.
-    private const int TabTop = 16;
+    private const int TabTop = 5;
     private const int TabHeight = 36;
     private const int TabGap = UiRadius.TabGap;
     private const int TabStripInset = 5;
@@ -482,10 +482,10 @@ public bool IsHighlighted { get; set; }
     {
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
-            button.Size = new Size(46, TabHeight);
-            button.Margin = new Padding(0, TabTop, 0, 0);
+            button.Size = new Size(46, 52);
+            button.Margin = Padding.Empty;
         }
-        _closeAll.Size = new Size(42, TabHeight);
+        _closeAll.Size = new Size(42, 52);
         _closeAll.Margin = Padding.Empty;
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
         _tabActions.Controls.AddRange(new Control[] { _closeAll });
@@ -557,7 +557,7 @@ public bool IsHighlighted { get; set; }
         _nav.Width = 186;
         _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
 
-        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton, _toolExtensionsButton })
+        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
         {
             button.Size = new Size(42, 42);
             button.Margin = new Padding(0, 3, 0, 3);
@@ -574,7 +574,7 @@ public bool IsHighlighted { get; set; }
             }
             GlassTheme.ApplyRoundedRegion(button, 12);
         }
-        _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton, _toolExtensionsButton });
+        _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton });
         _toolRail.Controls.Add(_toolRailButtons);
 
         _sidebarCloseButton.Size = new Size(30, 30);
@@ -637,8 +637,20 @@ public bool IsHighlighted { get; set; }
         _toolChatButton.Click += async (_, _) => await ShowAssistantSidebarAsync();
         _toolPasswordsButton.Click += (_, _) => ShowPasswordsSidebar();
         _toolDownloadsButton.Click += async (_, _) => await ShowDownloadsSidebarAsync();
+        _toolExtensionsButton.Size = new Size(38, 34);
+        _toolExtensionsButton.Margin = new Padding(0, 1, 0, 0);
+        _toolExtensionsButton.Font = new Font("Segoe UI", 14f);
+        _toolExtensionsButton.BackColor = _addressBar.BackColor;
+        _toolExtensionsButton.ForeColor = Color.FromArgb(230, 232, 242);
+        if (_toolExtensionsButton is GlassButton extensionsButton)
+        {
+            extensionsButton.IsFlat = true;
+            extensionsButton.FillTop = _addressBar.BackColor;
+            extensionsButton.FillBottom = _addressBar.BackColor;
+            extensionsButton.BorderColor = Color.Transparent;
+        }
         _toolExtensionsButton.Click += async (_, _) => await ShowExtensionsSidebarAsync();
-        _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
+        _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates, _toolExtensionsButton });
         BuildDownloadsPopup();
 
         _reload.Size = new Size(26, 26);
@@ -2959,9 +2971,9 @@ function remember() {
         _downloadsPopup.Invalidate();
         _assistantSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
         _downloadsSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
-        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _closeAll })
+        foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _toolExtensionsButton, _closeAll })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? barColor, palette.Text);
-        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton, _toolExtensionsButton })
+        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
             ApplyFlatIconButton(button, _toolRail.BackColor, palette.Text);
         _extensionsPanel?.ApplyTheme(_settings.Theme);
         ApplyFlatIconButton(_sidebarCloseButton, _sidebarHeader.BackColor, palette.Text);
