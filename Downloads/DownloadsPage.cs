@@ -99,6 +99,29 @@ main{max-width:1080px;margin:0 auto;padding:0 28px 42px}
  .url{max-width:100%;white-space:normal;overflow-wrap:anywhere}
  .empty{padding:32px 18px}
 } 
+
+/* C3.4 responsive layout: action buttons stay inside their own column. */
+.row{grid-template-columns:46px minmax(0,1fr) minmax(0,220px);gap:14px;min-width:0}
+.row>*{min-width:0}
+.info{min-width:0;overflow:hidden}
+.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;max-width:220px;min-width:0}
+.actions button{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.name,.url,.meta{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+@media(max-width:1120px){
+ header{padding:18px 16px 12px;gap:10px;flex-wrap:wrap}
+ main{width:100%;padding:0 16px 24px;min-width:0}
+ .row{grid-template-columns:40px minmax(0,1fr);gap:10px;padding:13px;border-radius:18px}
+ .icon{grid-column:1;grid-row:1;width:40px;height:40px}
+ .info{grid-column:2;grid-row:1;min-width:0}
+ .actions{grid-column:2;grid-row:2;max-width:none;justify-content:flex-start;width:100%;min-width:0}
+ .actions button{flex:0 1 auto;padding:7px 10px;font-size:12px}
+}
+@media(max-width:520px){
+ header #folder{width:100%}
+ .row{grid-template-columns:34px minmax(0,1fr);padding:10px}
+ .icon{width:34px;height:34px}
+ .actions button{font-size:11px;padding:6px 8px}
+}
 </style></head><body>
 <header><div class="heading"><h1>Загрузки</h1><p>Файлы, которые вы сохраняете из браузера.</p></div><button id="folder" type="button">Папка загрузок</button></header>
 <div class="error" id="error"></div>
