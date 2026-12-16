@@ -76,9 +76,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/c3-4-firefox-polish' || (github.event_name == 'pull_request' && github.head_ref == 'feature/c3-4-firefox-polish')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ (github.ref == 'refs/heads/feature/c3-3-ui-gestures' || (github.event_name == 'pull_request' && github.head_ref == 'feature/c3-3-ui-gestures')) && format('c3-4-{0}', steps.package.outputs.version) || github.event_name == 'workflow_dispatch' && 'c3-3-primary-broth' || 'latest-test' }}
+          tag_name: ${{ (github.ref == 'refs/heads/feature/c3-4-firefox-polish' || (github.event_name == 'pull_request' && github.head_ref == 'feature/c3-4-firefox-polish')) && format('c3-4-{0}', steps.package.outputs.version) || github.event_name == 'workflow_dispatch' && 'c3-4-primary-broth' || 'latest-test' }}
           target_commitish: ${{ github.sha }}
-          name: ${{ (github.ref == 'refs/heads/feature/c3-3-ui-gestures' || (github.event_name == 'pull_request' && github.head_ref == 'feature/c3-3-ui-gestures')) && format('C3.4 Beta {0}', steps.package.outputs.version) || github.event_name == 'workflow_dispatch' && 'C3.4 — Firefox-полировка и исправления' || format('Latest test build {0}', steps.package.outputs.version) }}
+          name: ${{ (github.ref == 'refs/heads/feature/c3-4-firefox-polish' || (github.event_name == 'pull_request' && github.head_ref == 'feature/c3-4-firefox-polish')) && format('C3.4 Beta {0}', steps.package.outputs.version) || github.event_name == 'workflow_dispatch' && 'C3.4 — Firefox-полировка и исправления' || format('Latest test build {0}', steps.package.outputs.version) }}
           prerelease: true
           make_latest: false
           files: |
