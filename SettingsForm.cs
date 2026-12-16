@@ -33,7 +33,6 @@ internal sealed class SettingsForm : Form
     private readonly Action? _themePreview;
     private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 222, Padding = new Padding(18, 22, 14, 18) };
     private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(28, 54, 28, 18) };
-    private readonly GlassCard _workArea = new() { Dock = DockStyle.Fill, Padding = new Padding(8), Radius = 18, ClipRounded = true };
     private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 78, Padding = new Padding(24, 10, 30, 10) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
@@ -102,8 +101,7 @@ internal sealed class SettingsForm : Form
         _sidebar.Controls.Add(_version);
         _sidebar.Controls.Add(_brand);
 
-        _workArea.Controls.Add(_pageHost);
-        _main.Controls.Add(_workArea);
+        _main.Controls.Add(_pageHost);
         _save = MakeActionButton("Сохранить", true);
         _cancel = MakeActionButton("Отмена", false);
         _save.SetBounds(0, 14, 132, 40);
@@ -899,12 +897,6 @@ internal sealed class SettingsForm : Form
         _titleClose.Invalidate();
         GlassTheme.ApplyRoundedRegion(_titleClose, _titleClose.CornerRadius);
         _main.BackColor = palette.Window;
-        _workArea.BackColor = palette.Surface;
-        _workArea.FillTop = palette.Surface;
-        _workArea.FillBottom = palette.Surface;
-        _workArea.BorderColor = palette.Border;
-        _workArea.OutsideColor = palette.Window;
-        _workArea.Invalidate();
         _footer.BackColor = palette.Chrome;
         _pageHost.BackColor = palette.Surface;
         _version.Text = $"Версия {AppInfo.Version}\r\nСборка {AppInfo.BuildDate}";
