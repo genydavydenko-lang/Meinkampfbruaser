@@ -53,7 +53,7 @@ main{padding:0 32px 36px;max-width:1100px}
 .icon{width:44px;height:44px;border-radius:12px;background:__SURFACE_ALT__;display:grid;place-items:center;
   color:__ACCENT__;font-weight:600;font-size:12px;text-transform:uppercase;overflow:hidden;border:1px solid __BORDER__}
 .name{font-size:14.5px;font-weight:600;margin-bottom:3px;word-break:break-all}
-.url{color:__MUTED__;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.url{display:none}
 .meta{color:__MUTED__;font-size:12px;margin-top:6px}
 .bar{height:6px;background:__SURFACE_ALT__;border-radius:4px;margin-top:9px;overflow:hidden;border:1px solid __BORDER__}
 .bar>i{display:block;height:100%;background:__ACCENT__;border-radius:4px;transition:width .2s linear}
@@ -107,7 +107,8 @@ main{max-width:1080px;margin:0 auto;padding:0 28px 42px}
 const listEl=document.getElementById('list'), errorEl=document.getElementById('error');
 let items=[];
 function fmt(bytes){if(bytes<0)return 'размер неизвестен';if(bytes<1024)return bytes+' Б';const u=['КБ','МБ','ГБ'];let v=bytes/1024,i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return v.toFixed(v>=10?0:1)+' '+u[i]}
-function elapsed(ms){const s=Math.max(0,Math.round((Date.now()-ms)/1000));if(s<60)return s+' с';const m=Math.floor(s/60);return m+' мин '+(s%60)+' с'}
+function elapsed(start,end){const s=Math.max(0,Math.round((end-start)/1000));if(s<60)return s+' с';const m=Math.floor(s/60);if(m<60)return m+' мин '+(s%60)+' с';return Math.floor(m/60)+' ч '+(m%60)+' мин'}
+function dateTime(ms){if(!ms)return 'время неизвестно';return new Date(ms).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
 function statusText(it){switch(it.state){case 'inprogress':return it.totalBytes>0?Math.round(it.receivedBytes*100/it.totalBytes)+'%':'загружается';case 'completed':return 'завершено';case 'interrupted':return 'ошибка';case 'cancelled':return 'отменено';default:return it.state}}
 function showError(text){errorEl.textContent=text;errorEl.style.display='block';clearTimeout(showError.t);showError.t=setTimeout(()=>errorEl.style.display='none',6000)}
 function act(action,id){if(window.chrome&&chrome.webview)chrome.webview.postMessage('downloads:'+action+':'+id)}
@@ -120,15 +121,18 @@ function render(){
     const icon=document.createElement('div');icon.className='icon';icon.textContent=(it.fileName.split('.').pop()||'файл').slice(0,4);
     const info=document.createElement('div');
     const name=document.createElement('div');name.className='name';name.textContent=it.fileName||'Файл';
-    const url=document.createElement('div');url.className='url';url.textContent=it.url;
+    
     const meta=document.createElement('div');meta.className='meta';
     const status=document.createElement('span');
-    status.textContent=statusText(it)+' · '+fmt(it.receivedBytes)+(it.totalBytes>0?' из '+fmt(it.totalBytes):'')+' · '+elapsed(it.startedAt);
+    const finished=it.finishedAt||null;
+    const timeLabel=finished?'Скачано: '+dateTime(finished):'Начато: '+dateTime(it.startedAt);
+    const durationLabel='Время: '+elapsed(it.startedAt,finished||Date.now());
+    status.textContent=statusText(it)+' · '+fmt(it.state==='completed'&&it.totalBytes>0?it.totalBytes:it.receivedBytes)+(it.totalBytes>0&&it.state!=='completed'?' из '+fmt(it.totalBytes):'')+' · '+timeLabel+' · '+durationLabel;
     if(it.state==='completed')status.className='status-done';
     if(it.state==='interrupted'||it.state==='cancelled')status.className='status-bad';
     meta.appendChild(status);
     if(it.error){const e=document.createElement('div');e.className='meta';e.textContent=it.error;meta.appendChild(e)}
-    info.append(name,url,meta);
+    info.append(name,meta);
     if(it.state==='inprogress'){
       const bar=document.createElement('div');bar.className='bar';
       const fill=document.createElement('i');
@@ -137,7 +141,7 @@ function render(){
     }
     const actions=document.createElement('div');actions.className='actions';
     if(it.state==='completed'){
-      actions.append(button('Открыть','open',it.id),button('Папка','folder',it.id),button('Удалить из списка','remove',it.id));
+      actions.append(button('Папка','folder',it.id),button('Удалить из списка','remove',it.id));
     }else if(it.state==='inprogress'){
       actions.append(button('Отменить','cancel',it.id));
     }else{

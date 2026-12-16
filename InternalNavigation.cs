@@ -48,9 +48,10 @@ internal static class InternalNavigation
     if (now - lastNav < 260) return;
     lastNav = now;
     event.preventDefault();
+    event.stopPropagation();
     if (typeof window.psBeforeLeave === 'function') window.psBeforeLeave(message);
     if (window.chrome?.webview) window.chrome.webview.postMessage(message);
-  });
+  }, true);
 })();
 </script>
 """;

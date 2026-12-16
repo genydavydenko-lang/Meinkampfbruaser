@@ -31,7 +31,7 @@ body.minimal .tab-card{height:176px!important;border-radius:14px;backdrop-filter
 body{animation:workspace-enter .14s ease-out both}
 @keyframes workspace-enter{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .tab-card{position:absolute;width:250px;height:220px;border:1px solid var(--stroke);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--glass) 92%,white 8%),var(--glass));backdrop-filter:blur(20px);box-shadow:0 12px 32px var(--shadow);overflow:hidden;cursor:grab;user-select:none;touch-action:pan-y;z-index:1;transition:border-color .12s,box-shadow .12s}
-.group-frame{position:absolute;border:1.5px solid color-mix(in srgb,var(--accent) 72%,transparent);border-radius:16px;background:color-mix(in srgb,var(--accent) 5%,transparent);pointer-events:none;z-index:0;transition:opacity .12s}
+.group-frame{position:absolute;border:1.5px solid color-mix(in srgb,var(--accent) 78%,transparent);border-radius:16px;background:transparent;pointer-events:none;z-index:0;transition:opacity .16s ease,top .12s ease,left .12s ease,width .12s ease,height .12s ease}
 .group-frame .group-caption{position:absolute;left:12px;top:3px;padding:3px 10px;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--stroke));border-radius:9px;background:var(--panel);color:var(--accent);font-size:10px;line-height:1.2;font-weight:750;letter-spacing:.05em;text-transform:uppercase;max-width:min(240px,calc(100% - 24px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;cursor:grab;touch-action:none;box-shadow:0 4px 14px var(--shadow)}
 .tab-card:hover{border-color:color-mix(in srgb,var(--accent) 65%,var(--stroke))}.tab-card.selected{border:2px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent),0 14px 34px var(--shadow)}
 .tab-card.active-tab:after{content:"АКТИВНАЯ";position:absolute;right:11px;top:10px;font-size:9px;letter-spacing:.08em;color:var(--accent);font-weight:750;background:var(--panel);padding:4px 7px;border-radius:7px}
@@ -54,7 +54,7 @@ body{animation:workspace-enter .14s ease-out both}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:9px 14px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);color:var(--muted);opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
 #context{position:fixed;display:none;min-width:190px;padding:6px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);box-shadow:0 18px 48px var(--shadow);backdrop-filter:blur(24px);z-index:1000}
 #context button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 11px;border-radius:8px;font-size:12px}#context button:hover{background:color-mix(in srgb,var(--accent) 17%,transparent)}#context .danger{color:#ff858e}
-#group-labels{position:absolute;inset:0;pointer-events:none;z-index:0}
+#group-labels{position:absolute;inset:0;pointer-events:none;z-index:4}
 #name-dialog{position:fixed;inset:0;z-index:1001;display:grid;place-items:center;padding:18px;background:rgba(8,10,16,.5);backdrop-filter:blur(8px)}
 #name-dialog[hidden]{display:none!important}
 #name-dialog form{width:min(380px,92vw);border:1px solid var(--stroke);border-radius:14px;background:var(--panel);padding:18px;box-shadow:0 24px 70px var(--shadow)}

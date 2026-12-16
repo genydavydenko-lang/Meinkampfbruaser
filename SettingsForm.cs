@@ -514,7 +514,7 @@ internal sealed class SettingsForm : Form
 
         var note = new Label
         {
-            Text = "Настройки DNS основного окна применяются после полного перезапуска браузера. DoH меняет способ разрешения имён, но не внешний IP, ASN, провайдера или маршрут трафика.",
+            Text = "При сохранении новых настроек DNS браузер автоматически перезапустится, чтобы пересоздать окружение WebView2. Профиль, история и пароли сохраняются. DoH не меняет внешний IP, ASN, провайдера или маршрут трафика.",
             AutoSize = false,
             Size = new Size(760, 44),
             Location = new Point(2, 936),
@@ -1088,7 +1088,7 @@ internal sealed class SettingsForm : Form
             "Режим DoH: " + (_dohToggle.Checked ? "strict (secure)" : "выключен"),
             "DNS-утечки: достоверно проверить из браузера нельзя — откройте внешний тестер по ссылке выше.",
             "Примечание: DoH не меняет публичный IP, ASN, провайдера и маршрут трафика.",
-            "Настройки DoH основного окна применяются после полного перезапуска браузера."
+            "После сохранения выбранного DNS браузер автоматически перезапустится, чтобы применить новый DoH-провайдер."
         };
         if (_diagOutput.IsDisposed) return;
         _diagOutput.Text = string.Join(Environment.NewLine, lines);
@@ -1175,7 +1175,7 @@ internal sealed class SettingsForm : Form
 
             _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
             _checkResult.Text = _dohToggle.Checked
-                ? "Резолвер вернул корректный DNS-ответ, а WebView2 открыл HTTPS в режиме strict DoH. Внешний IP и маршрут не меняются."
+                ? "Выбранный DoH endpoint вернул корректный DNS-ответ; отдельный тестовый WebView2 успешно открыл HTTPS в strict DoH. Основное окно применит этот сервер после сохранения и автоматического перезапуска."
                 : "WebView2 открыл HTTPS-страницу через системные DNS-настройки.";
         }
         catch (Exception ex)

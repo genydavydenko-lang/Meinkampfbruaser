@@ -228,6 +228,8 @@ public bool IsHighlighted { get; set; }
         public string Group { get; set; } = "Без группы";
         public string? WorkspacePreview { get; set; }
         public string? FaviconDataUrl { get; set; }
+        public int FaviconRequestVersion;
+        public HashSet<string> PasswordPromptKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>What the engine says about the connection of the page in this tab.</summary>
         public ConnectionSecurity Security { get; set; } = ConnectionSecurity.Internal;
         public string SecurityNote { get; set; } = string.Empty;
@@ -251,7 +253,7 @@ public bool IsHighlighted { get; set; }
     private readonly AddressField _addressFrame = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 6, 8, 6), Margin = new Padding(8, 2, 8, 2) };
     private readonly FlowLayoutPanel _nav = new() { Dock = DockStyle.Left, Width = 230, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
     private readonly FlowLayoutPanel _navRight = new() { Dock = DockStyle.Right, Width = 96, WrapContents = false, Padding = new Padding(0, 0, 4, 0) };
-    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 44, WrapContents = false, Padding = new Padding(0, 5, 2, 0), FlowDirection = FlowDirection.LeftToRight };
+    private readonly FlowLayoutPanel _tabActions = new() { Dock = DockStyle.Right, Width = 48, WrapContents = false, Padding = new Padding(0, TabTop, 2, 0), FlowDirection = FlowDirection.LeftToRight };
     // Empty room right of the downloads button, as wide as the three window buttons (46 x 3).
     private readonly Panel _toolbarReserve = new() { Dock = DockStyle.Right, Width = 138 };
     private readonly TabAddButton _newTab = new();
@@ -271,11 +273,13 @@ public bool IsHighlighted { get; set; }
     private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
     private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
     private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.Fill, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(43, 42, 59), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(24, 26, 36), Radius = UiRadius.Panel, ClipRounded = true, Padding = Padding.Empty };
-    private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 10 };
+    private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
+    private long _sidebarAnimationStart;
+    private int _sidebarAnimationStartWidth;
     private int _sidebarPreferredWidth = 240;
-    private const int SidebarMinWidth = 200;
-    private const int SidebarMaxWidth = 420;
-    private const int SidebarCompactWidth = 240;
+    private const int SidebarMinWidth = 190;
+    private const int SidebarMaxWidth = 340;
+    private const int SidebarCompactWidth = 220;
     private int _sidebarSlideTarget;
     private readonly SidebarHeaderPanel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(43, 42, 59), LineColor = Color.FromArgb(78, 77, 101), Padding = new Padding(10, 4, 8, 4) };
     private readonly Label _sidebarTitleLabel = new() { Text = "Инструменты", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f), AutoEllipsis = true };
@@ -290,6 +294,7 @@ public bool IsHighlighted { get; set; }
     private bool _downloadsSidebarReady;
     private PasswordManagerForm? _passwordSidebar;
     private string? _passwordSidebarTheme;
+    private readonly PasswordVault _passwordVault = new();
     private readonly Label _sidebarHome = new() { Dock = DockStyle.Fill, Text = "Выберите инструмент слева", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(175, 180, 198), BackColor = Color.Transparent };
     private readonly GlassCard _downloadsPopup = new() { Size = new Size(360, 330), Visible = false, Radius = UiRadius.Panel, ClipRounded = true, FillTop = Color.FromArgb(49, 47, 65), FillBottom = Color.FromArgb(27, 29, 40), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(17, 19, 27), BackColor = Color.FromArgb(27, 29, 40), Padding = new Padding(12) };
     private readonly FlowLayoutPanel _downloadsPopupList = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.Transparent };
@@ -469,9 +474,11 @@ public bool IsHighlighted { get; set; }
     {
         foreach (var button in new[] { _minimize, _maximize, _closeWindow })
         {
-            button.Size = new Size(46, _topBar.Height);
-            button.Margin = Padding.Empty;
+            button.Size = new Size(46, TabHeight);
+            button.Margin = new Padding(0, TabTop, 0, 0);
         }
+        _closeAll.Size = new Size(42, TabHeight);
+        _closeAll.Margin = Padding.Empty;
         _windowButtons.Controls.AddRange(new Control[] { _minimize, _maximize, _closeWindow });
         _tabActions.Controls.AddRange(new Control[] { _closeAll });
         // The "+" lives on the tab strip itself, so it always follows the last tab.
@@ -817,6 +824,7 @@ public bool IsHighlighted { get; set; }
         tabButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(43, 46, 55);
         // Custom painting provides anti-aliased corners; native Region clipping caused dark drag artefacts.
         var tab = new BrowserTab { Id = string.IsNullOrWhiteSpace(tabId) ? Guid.NewGuid().ToString("N") : tabId, View = view, Button = tabButton, Title = downloads ? "Загрузки" : history ? "История" : "Новая вкладка", IsHistory = history };
+        SetLogoFavicon(tab);
         var savedGroup = _workspaceStore.Load().Tabs.FirstOrDefault(entry => entry.Id == tab.Id)?.Group;
         if (!string.IsNullOrWhiteSpace(savedGroup)) tab.Group = savedGroup;
         tabButton.Tag = tab;
@@ -904,12 +912,25 @@ public bool IsHighlighted { get; set; }
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
             DownloadManager.Instance.Attach(core);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(PasswordAssistant.DocumentScript);
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
             core.NavigationStarting += (_, e) =>
             {
                 var isInternalPage = e.Uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
-                if (!isInternalPage) { tab.IsDownloads = false; tab.IsHistory = false; tab.WorkspaceLoaded = false; tab.WorkspacePreview = null; tab.FaviconDataUrl = null; }
+                if (!isInternalPage)
+                {
+                    tab.IsDownloads = false;
+                    tab.IsHistory = false;
+                    tab.WorkspaceLoaded = false;
+                    tab.WorkspacePreview = null;
+                    tab.FaviconDataUrl = null;
+                    tab.FaviconRequestVersion++;
+                    tab.PasswordPromptKeys.Clear();
+                    var previousIcon = tab.Button.Image;
+                    tab.Button.Image = null;
+                    previousIcon?.Dispose();
+                }
                 tab.IsWorkspace = isInternalPage && tab.IsWorkspace;
                 tab.IsHistory = isInternalPage && tab.IsHistory;
                 tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory;
@@ -927,27 +948,7 @@ public bool IsHighlighted { get; set; }
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
             core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
-            core.FaviconChanged += async (_, _) =>
-            {
-                try
-                {
-                    using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
-                    if (stream is null || tab.Button.IsDisposed) return;
-                    using var buffer = new MemoryStream();
-                    await stream.CopyToAsync(buffer);
-                    if (buffer.Length == 0 || buffer.Length > 512 * 1024) return;
-                    var bytes = buffer.ToArray();
-                    using var imageStream = new MemoryStream(bytes);
-                    using var source = new Bitmap(imageStream);
-                    var image = new Bitmap(source, new Size(16, 16));
-                    var old = tab.Button.Image;
-                    tab.Button.Image = image;
-                    old?.Dispose();
-                    tab.FaviconDataUrl = "data:image/png;base64," + Convert.ToBase64String(bytes);
-                    UpdateTabLabel(tab);
-                }
-                catch { }
-            };
+            core.FaviconChanged += (_, _) => _ = LoadTabFaviconAsync(tab, core);
             core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
             // Adaptive chrome also follows early DOM readiness and single-page history changes.
             core.DOMContentLoaded += (_, _) => { if (_active == tab) _ = UpdatePageChromeAsync(); };
@@ -972,6 +973,50 @@ public bool IsHighlighted { get; set; }
             MessageBox.Show(this, "Не удалось запустить WebView2. Установите Microsoft Edge WebView2 Runtime.\n\n" + ex.Message, "Ошибка запуска", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         ScheduleSessionSave();
+    }
+
+    private static void SetLogoFavicon(BrowserTab tab)
+    {
+        try
+        {
+            var logo = IconAssets.GetLogo();
+            if (logo is null) return;
+            var image = new Bitmap(logo, new Size(16, 16));
+            var previous = tab.Button.Image;
+            tab.Button.Image = image;
+            previous?.Dispose();
+            using var stream = new MemoryStream();
+            logo.Save(stream, ImageFormat.Png);
+            tab.FaviconDataUrl = "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+        }
+        catch { }
+    }
+
+    private async Task LoadTabFaviconAsync(BrowserTab tab, CoreWebView2 core)
+    {
+        if (tab.View.IsDisposed || tab.Button.IsDisposed || tab.IsStartPage ||
+            tab.IsWorkspace || tab.IsDownloads || tab.IsHistory) return;
+        var requestVersion = Interlocked.Increment(ref tab.FaviconRequestVersion);
+        try
+        {
+            using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if (stream is null) return;
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            if (buffer.Length == 0 || buffer.Length > 512 * 1024 ||
+                requestVersion != Volatile.Read(ref tab.FaviconRequestVersion) ||
+                tab.Button.IsDisposed || tab.View.IsDisposed || tab.View.CoreWebView2 != core) return;
+            var bytes = buffer.ToArray();
+            using var imageStream = new MemoryStream(bytes);
+            using var source = new Bitmap(imageStream);
+            var image = new Bitmap(source, new Size(16, 16));
+            var previous = tab.Button.Image;
+            tab.Button.Image = image;
+            previous?.Dispose();
+            tab.FaviconDataUrl = "data:image/png;base64," + Convert.ToBase64String(bytes);
+            UpdateTabLabel(tab);
+        }
+        catch { }
     }
 
     private void ShowStartPage(BrowserTab tab, CoreWebView2 core)
@@ -2671,6 +2716,8 @@ function remember() {
         if (result == DialogResult.OK && dohChanged)
         {
             // WebView2 reads DNS-over-HTTPS command-line switches when its environment is created.
+            // Save the current tabs first; the new process creates a fresh environment with the selected resolver.
+            SaveSession();
             Application.Restart();
             Close();
         }
@@ -2920,44 +2967,46 @@ function remember() {
    if (color) return color;
    node = node.parentElement;
   }
-  return parse(getComputedStyle(document.body).backgroundColor) ||
-         parse(getComputedStyle(document.documentElement).backgroundColor);
+  return null;
  };
- // A page with transparent html/body still has a visible canvas: white by default, or dark with color-scheme.
  const canvasFallback = () => {
   const scheme = (getComputedStyle(document.documentElement).colorScheme || '') + ' ' + (getComputedStyle(document.body).colorScheme || '');
-  return /dark/i.test(scheme) ? [18, 18, 18] : [255, 255, 255];
+  return /dark/i.test(scheme) ? [18,18,18] : [255,255,255];
  };
- // The page declares its own colour when it can; respect the media query of each meta tag.
- let meta = null;
+ const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+ // Sample the real page chrome first. Brand accents and logos must not tint the browser shell.
+ const points = [
+  [5,5],[Math.min(44,w-1),8],[Math.round(w*.22),8],[Math.round(w*.5),8],
+  [Math.round(w*.78),8],[Math.max(1,w-8),8],
+  [Math.min(12,w-1),Math.min(38,h-1)],[Math.round(w*.28),Math.min(38,h-1)],
+  [Math.round(w*.5),Math.min(38,h-1)],[Math.round(w*.78),Math.min(38,h-1)],
+  [Math.min(12,w-1),Math.min(72,h-1)]
+ ];
+ const colors = points.map(p=>sample(p[0],p[1])).filter(Boolean);
+ if (colors.length) {
+  const buckets = new Map();
+  for (const c of colors) {
+   const key = c.map(v=>Math.round(v/20)).join(',');
+   const item = buckets.get(key) || {sum:[0,0,0],count:0};
+   for(let i=0;i<3;i++) item.sum[i]+=c[i];
+   item.count++;
+   buckets.set(key,item);
+  }
+  const best = [...buckets.values()].sort((a,b)=>b.count-a.count)[0];
+  return best.sum.map(v=>Math.round(v/best.count));
+ }
+ // theme-color is only a fallback: sites often use their brand purple as an accent here.
  for (const candidate of document.querySelectorAll('meta[name="theme-color"]')) {
   const media = candidate.getAttribute('media');
-  if (!media || !window.matchMedia || window.matchMedia(media).matches) { meta = candidate; break; }
- }
- if (meta) {
-  const value = String(meta.getAttribute('content') || '').trim();
+  if (media && window.matchMedia && !window.matchMedia(media).matches) continue;
+  const value = String(candidate.getAttribute('content') || '').trim();
   let rgb = null;
   if (/^#[0-9a-f]{6}$/i.test(value)) rgb = [parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];
-  else if (/^#[0-9a-f]{3}$/i.test(value)) rgb = [...value.slice(1)].map(c => parseInt(c + c, 16));
+  else if (/^#[0-9a-f]{3}$/i.test(value)) rgb = [...value.slice(1)].map(c=>parseInt(c+c,16));
   else rgb = parse(value);
-  if (rgb && rgb.length === 3) return rgb;
+  if (rgb && rgb.length===3) return rgb;
  }
- // Fallback: a few small points at the top edge only, never a full page scan.
- const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
- const points = [[8,8],[Math.min(60,w-1),18],[Math.round(w*.5),14],
-                 [Math.round(w*.5),Math.min(54,h-1)],[Math.min(24,w-1),Math.min(90,h-1)]];
- const colors = points.map(p=>sample(p[0],p[1])).filter(Boolean);
- if (!colors.length) return canvasFallback();
- const buckets = new Map();
- for (const c of colors) {
-  const key = c.map(v=>Math.round(v/24)).join(',');
-  const item = buckets.get(key) || {sum:[0,0,0],count:0};
-  for(let i=0;i<3;i++) item.sum[i]+=c[i];
-  item.count++;
-  buckets.set(key,item);
- }
- const best = [...buckets.values()].sort((a,b)=>b.count-a.count)[0];
- return best.sum.map(v=>Math.round(v/best.count));
+ return canvasFallback();
 })()
 """;
             var result = await core.ExecuteScriptAsync(script);
@@ -3296,6 +3345,9 @@ function remember() {
         }
         if (tab.IsStartPage) ApplyStartPageTheme(tab);
         if (e.IsSuccess && !tab.IsStartPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory &&
+            tab.View.CoreWebView2 is { } faviconCore)
+            _ = LoadTabFaviconAsync(tab, faviconCore);
+        if (e.IsSuccess && !tab.IsStartPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory &&
             Uri.TryCreate(tab.Url, UriKind.Absolute, out var historyUri) &&
             (historyUri.Scheme == Uri.UriSchemeHttp || historyUri.Scheme == Uri.UriSchemeHttps))
             _historyStore.Add(tab.Url, tab.Title);
@@ -3461,9 +3513,121 @@ function remember() {
         _ = CreateTabAsync(requested.AbsoluteUri);
     }
 
+    private bool HandlePasswordWebMessage(BrowserTab tab, CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!PasswordAssistant.TryNormalizeOrigin(e.Source, out var sourceOrigin)) return false;
+
+        string message;
+        try { message = e.TryGetWebMessageAsString(); }
+        catch { return false; }
+        if (string.IsNullOrWhiteSpace(message) || !message.StartsWith("password:", StringComparison.Ordinal))
+            return false;
+
+        try
+        {
+            using var document = JsonDocument.Parse(message["password:".Length..]);
+            var root = document.RootElement;
+            var action = root.TryGetProperty("action", out var actionElement) ? actionElement.GetString() : null;
+            var requestedOrigin = root.TryGetProperty("origin", out var originElement) ? originElement.GetString() : null;
+            if (!PasswordAssistant.OriginsEqual(sourceOrigin, requestedOrigin)) return true;
+
+            string Read(string name, int maximum)
+            {
+                if (!root.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
+                    return string.Empty;
+                var text = value.GetString() ?? string.Empty;
+                return text.Length <= maximum ? text : text[..maximum];
+            }
+
+            if (action == "lookup")
+            {
+                var accounts = _passwordVault.FindAccountsForOrigin(sourceOrigin);
+                core.PostWebMessageAsString("password:accounts:" + JsonSerializer.Serialize(new
+                {
+                    origin = sourceOrigin,
+                    accounts
+                }));
+                return true;
+            }
+
+            if (action == "save")
+            {
+                var username = Read("username", 1024).Trim();
+                var password = Read("password", 4096);
+                var site = Read("site", 512);
+                if (password.Length == 0) return true;
+
+                var key = tab.Id + "|" + sourceOrigin + "|" + username;
+                if (!tab.PasswordPromptKeys.Add(key)) return true;
+
+                void AskToSave()
+                {
+                    if (IsDisposed || tab.View.IsDisposed) return;
+                    var exists = _passwordVault.FindAccountsForOrigin(sourceOrigin)
+                        .Any(account => account.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+                    var title = exists ? "Обновить сохранённый пароль?" : "Сохранить пароль?";
+                    var prompt = $"Сохранить учётные данные для {new Uri(sourceOrigin).Host}?\n\nЛогин: {username}\n\nПароль будет зашифрован средствами Windows DPAPI и останется на этом компьютере.";
+                    var answer = MessageBox.Show(this, prompt, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    if (answer != DialogResult.Yes) return;
+                    try
+                    {
+                        if (_passwordVault.SaveOrUpdate(sourceOrigin, site, username, password))
+                        {
+                            _passwordSidebar?.RefreshEmbedded();
+                            var accounts = _passwordVault.FindAccountsForOrigin(sourceOrigin);
+                            core.PostWebMessageAsString("password:accounts:" + JsonSerializer.Serialize(new
+                            {
+                                origin = sourceOrigin,
+                                accounts
+                            }));
+                        }
+                    }
+                    catch
+                    {
+                        MessageBox.Show(this, "Не удалось сохранить пароль в защищённом хранилище.",
+                            "Пароли", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+
+                if (IsHandleCreated && InvokeRequired) BeginInvoke(new Action(AskToSave));
+                else AskToSave();
+                return true;
+            }
+
+            if (action == "fill")
+            {
+                var id = Read("id", 80);
+                var saved = _passwordVault.FindForOrigin(id, sourceOrigin);
+                if (saved is null) return true;
+                var answer = MessageBox.Show(this,
+                    $"Заполнить логин и пароль для {new Uri(sourceOrigin).Host}?\n\nЛогин: {saved.Username}\n\nФорма не будет отправлена автоматически.",
+                    "Автозаполнение пароля", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer == DialogResult.Yes && !tab.View.IsDisposed && tab.View.CoreWebView2 == core)
+                {
+                    core.PostWebMessageAsString("password:fill:" + JsonSerializer.Serialize(new
+                    {
+                        origin = sourceOrigin,
+                        username = saved.Username,
+                        password = saved.Password
+                    }));
+                }
+                return true;
+            }
+        }
+        catch
+        {
+            // Invalid or stale password messages are ignored and never written to logs.
+            return true;
+        }
+
+        return true;
+    }
+
     /// <summary>Internal pages loaded with NavigateToString send their search here. No custom scheme is used.</summary>
     private void OnWebMessageReceived(BrowserTab tab, CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (HandlePasswordWebMessage(tab, core, e)) return;
+
         // Internal pages are loaded with NavigateToString: their source is about:blank or a data:text/html URL.
         if (!string.IsNullOrEmpty(e.Source) &&
             !e.Source.StartsWith("about:", StringComparison.OrdinalIgnoreCase) &&
@@ -3646,38 +3810,50 @@ function remember() {
         return Math.Clamp(width, SidebarMinWidth, Math.Min(SidebarMaxWidth, limit));
     }
 
+    private void StartSidebarAnimation(int target)
+    {
+        _sidebarSlideTarget = target;
+        _sidebarAnimationStartWidth = _sidebarHost.Width;
+        _sidebarAnimationStart = Environment.TickCount64;
+        _sidebarSlideTimer.Stop();
+        _sidebarSlideTimer.Start();
+    }
+
     private void OpenToolSidebar()
     {
         var target = ClampSidebarWidth(_sidebarPreferredWidth);
-        // Reopening the same tool must not restart the animation or repaint the panel.
         if (_sidebarHost.Visible && _rightSidebar.Visible && _sidebarSlideTarget == target && _sidebarHost.Width == target) return;
         _sidebarHost.Visible = true;
         _rightSidebar.Visible = true;
-        _sidebarSlideTarget = target;
         if (_sidebarHost.Width <= 0) _sidebarHost.Width = 1;
-        _sidebarSlideTimer.Start();
+        StartSidebarAnimation(target);
     }
 
     private void AnimateToolSidebar()
     {
         if (_sidebarHost.IsDisposed || _rightSidebar.IsDisposed) { _sidebarSlideTimer.Stop(); return; }
         var target = _sidebarSlideTarget;
-        var current = _sidebarHost.Width;
-        if (current == target)
-        {
-            _sidebarSlideTimer.Stop();
-            if (target == 0) { _rightSidebar.Visible = false; _sidebarHost.Visible = false; _content.PerformLayout(); }
-            return;
-        }
+        var elapsed = Math.Max(0, Environment.TickCount64 - _sidebarAnimationStart);
+        const double durationMs = 190d;
+        var progress = Math.Clamp(elapsed / durationMs, 0d, 1d);
+        // Cubic ease-out starts immediately, then settles without the old stepwise width jumps.
+        var eased = 1d - Math.Pow(1d - progress, 3d);
+        var next = (int)Math.Round(_sidebarAnimationStartWidth +
+            (target - _sidebarAnimationStartWidth) * eased);
 
-        var distance = target - current;
-        var step = Math.Max(22, (int)Math.Ceiling(Math.Abs(distance) * .36));
-        var next = Math.Abs(distance) <= step ? target : current + Math.Sign(distance) * step;
-        _sidebarHost.Width = Math.Max(0, next);
-        if (next == target)
+        if (_sidebarHost.Width != next)
+            _sidebarHost.Width = Math.Max(0, next);
+
+        if (progress >= 1d)
         {
+            _sidebarHost.Width = target;
             _sidebarSlideTimer.Stop();
-            if (target == 0) { _rightSidebar.Visible = false; _sidebarHost.Visible = false; _content.PerformLayout(); }
+            if (target == 0)
+            {
+                _rightSidebar.Visible = false;
+                _sidebarHost.Visible = false;
+                _content.PerformLayout();
+            }
         }
     }
 
@@ -3710,8 +3886,7 @@ function remember() {
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
-        _sidebarSlideTarget = 0;
-        if (_sidebarHost.Visible) _sidebarSlideTimer.Start();
+        if (_sidebarHost.Visible) StartSidebarAnimation(0);
     }
 
     private async Task ShowAssistantSidebarAsync()

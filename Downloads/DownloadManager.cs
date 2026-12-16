@@ -106,6 +106,7 @@ public sealed class DownloadManager
             {
                 case CoreWebView2DownloadState.Completed:
                     entry.State = StateCompleted;
+                    entry.FinishedAt = DateTimeOffset.Now;
                     var total = ToLong(operation.TotalBytesToReceive);
                     if (total > 0) entry.TotalBytes = total;
                     entry.ReceivedBytes = entry.TotalBytes > 0 ? entry.TotalBytes : Math.Max(entry.ReceivedBytes, ToLong(operation.BytesReceived));
@@ -114,6 +115,7 @@ public sealed class DownloadManager
                     break;
                 case CoreWebView2DownloadState.Interrupted:
                     entry.State = StateInterrupted;
+                    entry.FinishedAt = DateTimeOffset.Now;
                     entry.Error = operation.InterruptReason == CoreWebView2DownloadInterruptReason.None
                         ? "Загрузка прервана"
                         : operation.InterruptReason.ToString();
@@ -152,6 +154,7 @@ public sealed class DownloadManager
                 if (Find(id) is { } entry)
                 {
                     entry.State = StateCancelled;
+                    entry.FinishedAt = DateTimeOffset.Now;
                     entry.Error = null;
                 }
                 RemoveOperation(operation, id);
@@ -184,6 +187,7 @@ public sealed class DownloadManager
             if (entry is null || !CanRetry(id)) return;
             if (_retryTokens.ContainsKey(id)) return;
             entry.State = StateInProgress;
+            entry.FinishedAt = null;
             entry.ReceivedBytes = 0;
             entry.TotalBytes = -1;
             entry.Error = null;
@@ -224,6 +228,7 @@ public sealed class DownloadManager
             lock (_gate)
             {
                 entry.State = StateCompleted;
+                entry.FinishedAt = DateTimeOffset.Now;
                 if (entry.TotalBytes < 0) entry.TotalBytes = entry.ReceivedBytes;
                 entry.Error = null;
             }
@@ -232,7 +237,7 @@ public sealed class DownloadManager
         {
             lock (_gate)
             {
-                if (entry.State == StateInProgress) entry.State = StateCancelled;
+                if (entry.State == StateInProgress) { entry.State = StateCancelled; entry.FinishedAt = DateTimeOffset.Now; }
             }
         }
         catch (Exception ex)
@@ -240,6 +245,7 @@ public sealed class DownloadManager
             lock (_gate)
             {
                 entry.State = StateInterrupted;
+                entry.FinishedAt = DateTimeOffset.Now;
                 entry.Error = ex.Message;
             }
         }
@@ -315,8 +321,8 @@ public sealed class DownloadManager
     {
         lock (_gate)
         {
-            return _entries.Select(e => new DownloadView(e.Id, e.FileName, e.Url, e.FilePath,
-                e.TotalBytes, e.ReceivedBytes, e.State, e.Error, e.StartedAt.ToUnixTimeMilliseconds())).ToList();
+            return _entries.Select(e => new DownloadView(e.Id, e.FileName, e.TotalBytes, e.ReceivedBytes, e.State, e.Error,
+                e.StartedAt.ToUnixTimeMilliseconds(), e.FinishedAt?.ToUnixTimeMilliseconds())).ToList();
         }
     }
 
@@ -364,6 +370,7 @@ public sealed class DownloadManager
                     if (item.State == StateInProgress)
                     {
                         item.State = StateInterrupted;
+                        item.FinishedAt ??= DateTimeOffset.Now;
                         item.Error = "Браузер был закрыт во время загрузки";
                     }
                     _entries.Add(item);
