@@ -1027,6 +1027,7 @@ public bool IsHighlighted { get; set; }
         tab.IsDownloads = false;
         tab.IsHistory = false;
         tab.IsStartPage = true;
+        SetLogoFavicon(tab);
         if (_active == tab) UpdateViewVisibility(tab);
         core.NavigateToString(BuildStartPageHtml());
         if (_active == tab) FocusActiveViewSoon(tab);
@@ -1109,6 +1110,7 @@ public bool IsHighlighted { get; set; }
         tab.IsDownloads = false;
         tab.IsHistory = false;
         tab.Url = string.Empty;
+        SetLogoFavicon(tab);
         tab.Title = "Первичный бульон";
         var theme = GlassTheme.IsDark(_settings.Theme) ? "dark" : "light";
         var workspaceTabs = CollectWorkspaceTabs(tab);
