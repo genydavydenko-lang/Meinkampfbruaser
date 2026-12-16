@@ -45,6 +45,7 @@ internal sealed class BrowserExtensionsPanel : UserControl
         Controls.Add(_header);
         _install.Click += async (_, _) => await InstallAsync();
         _refresh.Click += async (_, _) => await RefreshAsync();
+        ClientSizeChanged += (_, _) => ResizeRows();
         ApplyTheme(theme);
     }
 
@@ -73,7 +74,8 @@ internal sealed class BrowserExtensionsPanel : UserControl
             row.BackColor = palette.Surface;
             foreach (Control child in row.Controls)
             {
-                if (child is Label label) label.ForeColor = palette.Text;
+                if (child is Label label) label.ForeColor = label.Name == "extension-id" ? palette.Muted : palette.Text;
+                if (child is CheckBox checkBox) checkBox.ForeColor = palette.Text;
                 if (child is Button button)
                 {
                     button.BackColor = palette.Chrome;
@@ -109,6 +111,7 @@ internal sealed class BrowserExtensionsPanel : UserControl
             _status.Text = $"Установлено расширений: {extensions.Count}";
             foreach (var extension in extensions.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
                 _list.Controls.Add(BuildRow(extension));
+            ResizeRows();
         }
         catch (Exception ex)
         {
@@ -140,7 +143,7 @@ internal sealed class BrowserExtensionsPanel : UserControl
         };
         var id = new Label
         {
-            Text = extension.Id, Location = new Point(8, 30),
+            Name = "extension-id", Text = extension.Id, Location = new Point(8, 30),
             Size = new Size(Math.Max(110, row.Width - 30), 18), AutoEllipsis = true,
             Font = new Font("Segoe UI", 7.5f), ForeColor = palette.Muted, BackColor = Color.Transparent
         };
@@ -199,6 +202,24 @@ internal sealed class BrowserExtensionsPanel : UserControl
         row.Controls.Add(toggle);
         row.Controls.Add(remove);
         return row;
+    }
+
+    private void ResizeRows()
+    {
+        if (_list.IsDisposed) return;
+        var width = Math.Max(220, _list.ClientSize.Width - _list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 8);
+        foreach (Control control in _list.Controls)
+        {
+            if (control is not Panel row) continue;
+            row.Width = width;
+            foreach (Control child in row.Controls)
+            {
+                if (child is Label label)
+                    label.Width = Math.Max(100, width - 28);
+                else if (child is Button button)
+                    button.Left = Math.Max(112, width - button.Width - 12);
+            }
+        }
     }
 
     private async Task InstallAsync()
