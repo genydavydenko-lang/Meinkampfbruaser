@@ -375,6 +375,8 @@ internal enum ConnectionSecurity
 {
     /// <summary>Start page, downloads page or another internal page.</summary>
     Internal,
+    /// <summary>HTTPS navigation is still in progress; the certificate is not validated yet.</summary>
+    Connecting,
     /// <summary>https with a certificate the engine accepted.</summary>
     Secure,
     /// <summary>Plain http. Never shown as protected.</summary>

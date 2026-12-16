@@ -3329,11 +3329,12 @@ function remember() {
         _ = core.ExecuteScriptAsync(script);
     }
     private const string SecureNote = "Соединение защищено. Сертификат сайта прошёл проверку, данные шифруются (HTTPS).";
+    private const string ConnectingNote = "Проверяется защищённое HTTPS-соединение и сертификат сайта.";
     private const string InsecureNote = "Соединение не защищено. Сайт открыт по HTTP, данные передаются открыто.";
     private const string InternalNote = "Внутренняя страница браузера. Соединение с интернетом не используется.";
 
     /// <summary>The engine decides the scheme. HTTP is never shown as protected.</summary>
-    private void UpdateSecurityForUrl(BrowserTab tab, string url)
+    private void UpdateSecurityForUrl(BrowserTab tab, string url, bool certificateValidated = false)
     {
         if (string.IsNullOrEmpty(url) || url.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
         {
@@ -3341,7 +3342,8 @@ function remember() {
             return;
         }
         if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            SetSecurity(tab, ConnectionSecurity.Secure, SecureNote);
+            SetSecurity(tab, certificateValidated ? ConnectionSecurity.Secure : ConnectionSecurity.Connecting,
+                certificateValidated ? SecureNote : ConnectingNote);
         else if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
             SetSecurity(tab, ConnectionSecurity.Insecure, InsecureNote);
         else
@@ -3462,7 +3464,7 @@ function remember() {
         }
         else if (!tab.IsStartPage && !tab.IsDownloads && tab.Security != ConnectionSecurity.CertificateError)
         {
-            UpdateSecurityForUrl(tab, tab.Url);
+            UpdateSecurityForUrl(tab, tab.Url, certificateValidated: true);
         }
 
         ScheduleSessionSave();
