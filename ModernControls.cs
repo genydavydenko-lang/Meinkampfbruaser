@@ -381,6 +381,8 @@ internal enum ConnectionSecurity
     Insecure,
     /// <summary>The engine reported a certificate error for this page.</summary>
     CertificateError,
+    /// <summary>A navigation failed for a non-certificate network reason.</summary>
+    ConnectionFailed,
 }
 
 /// <summary>The shield in the address bar. It repeats the engine state; it never makes one up.</summary>
@@ -409,7 +411,7 @@ internal sealed class SecurityBadge : Control
     private Color Tint => State switch
     {
         ConnectionSecurity.Secure => SecureColor,
-        ConnectionSecurity.CertificateError => ErrorColor,
+        ConnectionSecurity.CertificateError or ConnectionSecurity.ConnectionFailed => ErrorColor,
         _ => MutedColor,
     };
 
@@ -450,6 +452,7 @@ internal sealed class SecurityBadge : Control
                 });
                 break;
             case ConnectionSecurity.CertificateError:
+            case ConnectionSecurity.ConnectionFailed:
                 g.DrawLine(ink, cx, cy - 3.6f * u, cx, cy + 1.2f * u);
                 g.FillEllipse(dot, cx - 1.1f * u, cy + 2.6f * u, 2.2f * u, 2.2f * u);
                 break;

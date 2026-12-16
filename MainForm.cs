@@ -338,6 +338,9 @@ public bool IsHighlighted { get; set; }
     private const int TabStripInset = 5;
     private BrowserTab? _dragTab;
     private BrowserTab? _resizeTab;
+    private BrowserTab? _headerHitTab;
+    private Point _headerHitOrigin;
+    private bool _headerHitDragging;
     // Drag state: the drag never reorders the list. It only moves a gap between frozen slots,
     // so the neighbours can not compute a new order from their own moving positions.
     private int[] _dragSlots = Array.Empty<int>();
@@ -491,7 +494,52 @@ public bool IsHighlighted { get; set; }
         _topBar.Controls.Add(_appMark);
 
         // The empty part of the tab strip moves the window. Tabs handle their own drag.
-        _tabStrip.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) BeginWindowDrag(); };
+        _tabStrip.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            // Rectangular invisible header hitbox: the 16px row above a tab belongs to
+            // that tab, not to window dragging. The visible close target stays below it.
+            var headerTab = e.Y >= 0 && e.Y < TabTop
+                ? _tabs.FirstOrDefault(tab => tab.Button.Visible && tab.Button.Width > 0 &&
+                    e.X >= tab.Button.Left && e.X < tab.Button.Right)
+                : null;
+            if (headerTab is not null)
+            {
+                _headerHitTab = headerTab;
+                _headerHitOrigin = e.Location;
+                _headerHitDragging = false;
+                _dragSingleTab = (ModifierKeys & Keys.Control) == Keys.Control;
+                _tabStrip.Capture = true;
+                StyleTab(headerTab, true);
+                return;
+            }
+            BeginWindowDrag();
+        };
+        _tabStrip.MouseMove += (_, e) =>
+        {
+            if (_headerHitTab is not { } tab || !_tabStrip.Capture ||
+                (Control.MouseButtons & MouseButtons.Left) == 0) return;
+            if (!_headerHitDragging &&
+                Math.Abs(e.X - _headerHitOrigin.X) + Math.Abs(e.Y - _headerHitOrigin.Y) >= 6)
+            {
+                _headerHitDragging = true;
+                _dragTab = tab;
+                StartTabDrag(tab);
+            }
+            if (_headerHitDragging) DragTabTo(tab);
+        };
+        _tabStrip.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || _headerHitTab is not { } tab) return;
+            var dragged = _headerHitDragging;
+            _headerHitTab = null;
+            _headerHitDragging = false;
+            _tabStrip.Capture = false;
+            if (dragged) EndTabDrag(tab);
+            else SelectTab(tab);
+            _dragTab = null;
+            _dragSingleTab = false;
+        };
         _tabStrip.DoubleClick += (_, _) => ToggleMaximize();
         _tabStrip.Resize += (_, _) => ScheduleTabLayout();
         // Group outlines are painted by the strip itself around a whole group, never per tab.
@@ -966,7 +1014,18 @@ public bool IsHighlighted { get; set; }
             else if (string.IsNullOrWhiteSpace(address))
                 ShowStartPage(tab, core);
             else
-                core.Navigate(ResolveAddress(address));
+            {
+                var initial = address!.Trim();
+                var target = ResolveAddress(initial);
+                if (!initial.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !initial.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                    target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    tab.FallbackHttpsUrl = target;
+                    tab.FallbackHttpUrl = "http://" + initial;
+                }
+                core.Navigate(target);
+            }
         }
         catch (Exception ex)
         {
@@ -1480,6 +1539,13 @@ input{width:100%;border:0;outline:0;background:transparent;color:var(--text);fon
 input::placeholder{color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);margin:16px 0 0}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:26px auto 0;max-width:680px;min-height:104px;align-content:flex-start}
+ .workspace-launch-wrap{display:flex;justify-content:center;width:100%;margin:22px auto 0;position:relative;z-index:4}
+ #workspace-launch{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-width:220px;min-height:44px;padding:0 18px;border:1px solid var(--stroke);border-radius:15px;background:var(--glass2);color:var(--text);font:600 12px "Segoe UI",sans-serif;letter-spacing:.015em;cursor:pointer;box-shadow:0 10px 28px var(--shadow),inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease}
+ #workspace-launch:hover{transform:translateY(-2px);border-color:var(--accent);background:var(--glass);box-shadow:0 15px 34px var(--shadow),inset 0 1px 0 rgba(255,255,255,.2)}
+ #workspace-launch:active{transform:translateY(0)}
+ #workspace-launch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+ .workspace-launch-icon{display:grid;place-items:center;width:23px;height:23px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--stroke));border-radius:7px;color:var(--accent);font-size:15px}
+ .workspace-launch-arrow{margin-left:2px;color:var(--muted);font-size:15px}
 
 .tile{width:96px;height:96px;border-radius:22px;background:var(--glass);border:1px solid var(--stroke);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:var(--text);font-size:12px;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px var(--shadow);transition:transform .32s cubic-bezier(.22,1,.36,1),box-shadow .32s,border-color .25s,background .25s;will-change:transform;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
 .tile:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 38px var(--shadow)}
@@ -1534,6 +1600,7 @@ body.edit-mode .tiles{min-height:112px}
     <div class="hint">Введите поисковый запрос или адрес сайта</div>
   </div>
   <div class="tiles" id="tiles"></div>
+  <div class="workspace-launch-wrap"><button id="workspace-launch" type="button" aria-label="Открыть Первичный бульон"><span class="workspace-launch-icon">▦</span><span>Первичный бульон</span><span class="workspace-launch-arrow">↗</span></button></div>
  </main>
  <button id="hub-edit" type="button" title="Редактировать плитки" aria-label="Редактировать плитки">✎</button>
  <div class="tile-overlay" id="tile-overlay" hidden>
@@ -1993,6 +2060,7 @@ function removeTile() {
 }
 renderTiles();
 document.getElementById('hub-edit').addEventListener('click', () => { editMode = !editMode; renderTiles(); });
+document.getElementById('workspace-launch').addEventListener('click', () => window.chrome?.webview?.postMessage('workspace:open'));
 document.getElementById('tile-form').addEventListener('submit', e => { e.preventDefault(); saveTiles(); });
 document.getElementById('tile-cancel').addEventListener('click', closeTileEditor);
 document.getElementById('tile-delete').addEventListener('click', removeTile);
@@ -3340,6 +3408,11 @@ function remember() {
 
     private void OnNavigationCompleted(BrowserTab tab, CoreWebView2NavigationCompletedEventArgs e)
     {
+        if (e.IsSuccess)
+        {
+            tab.FallbackHttpsUrl = null;
+            tab.FallbackHttpUrl = null;
+        }
         if (_active == tab)
         {
             UpdateNavigationButtons();
@@ -3379,8 +3452,11 @@ function remember() {
                         return;
                     }
                 }
-                UpdateSecurityForUrl(tab, tab.Url);
-                tab.SecurityNote = tab.SecurityNote + " Страница не загрузилась: " + DescribeWebError(e.WebErrorStatus);
+                var failedUrl = tab.Url;
+                var scheme = failedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "HTTPS" :
+                    failedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? "HTTP" : "Сетевое соединение";
+                SetSecurity(tab, ConnectionSecurity.ConnectionFailed,
+                    $"{scheme}: не удалось загрузить страницу. {DescribeWebError(e.WebErrorStatus)}");
             }
             if (_active == tab) UpdateSecurityBadge();
         }
@@ -3400,6 +3476,7 @@ function remember() {
         CoreWebView2WebErrorStatus.HostNameNotResolved or
         CoreWebView2WebErrorStatus.Timeout or
         CoreWebView2WebErrorStatus.ServerUnreachable or
+        CoreWebView2WebErrorStatus.ErrorHttpInvalidServerResponse or
         CoreWebView2WebErrorStatus.UnexpectedError;
 
     private static bool SameUrl(string? left, string? right) =>
@@ -3425,6 +3502,7 @@ function remember() {
     private static string DescribeWebError(CoreWebView2WebErrorStatus status) => status switch
     {
         CoreWebView2WebErrorStatus.HostNameNotResolved => "адрес не найден (DNS).",
+        CoreWebView2WebErrorStatus.ErrorHttpInvalidServerResponse => "сервер вернул ответ, который WebView2 не смог разобрать. Возможна несовместимость HTTP и HTTPS.",
         CoreWebView2WebErrorStatus.CannotConnect => "сервер не отвечает.",
         CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset => "соединение прервано.",
         CoreWebView2WebErrorStatus.Timeout => "время ожидания истекло.",

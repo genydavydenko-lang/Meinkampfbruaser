@@ -153,7 +153,7 @@ internal sealed class SecurityInfoDialog : Form
         var accent = state switch
         {
             ConnectionSecurity.Secure => dark ? Color.FromArgb(112, 209, 148) : Color.FromArgb(31, 138, 76),
-            ConnectionSecurity.CertificateError => dark ? Color.FromArgb(255, 138, 128) : Color.FromArgb(191, 60, 48),
+            ConnectionSecurity.CertificateError or ConnectionSecurity.ConnectionFailed => dark ? Color.FromArgb(255, 138, 128) : Color.FromArgb(191, 60, 48),
             _ => _palette.Muted,
         };
         var heading = state switch
@@ -161,6 +161,7 @@ internal sealed class SecurityInfoDialog : Form
             ConnectionSecurity.Secure => "Соединение защищено",
             ConnectionSecurity.Insecure => "Соединение не защищено",
             ConnectionSecurity.CertificateError => recorded ? "Соединение разрешено в этой сессии" : "Сертификат сайта не прошёл проверку",
+            ConnectionSecurity.ConnectionFailed => "Не удалось установить соединение",
             _ => "Внутренняя страница браузера",
         };
 
