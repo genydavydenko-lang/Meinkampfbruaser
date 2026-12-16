@@ -3544,11 +3544,7 @@ function remember() {
             if (action == "lookup")
             {
                 var accounts = _passwordVault.FindAccountsForOrigin(sourceOrigin);
-                core.PostWebMessageAsString("password:accounts:" + JsonSerializer.Serialize(new
-                {
-                    origin = sourceOrigin,
-                    accounts
-                }));
+                core.PostWebMessageAsString("password:accounts:" + JsonSerializer.Serialize(new { origin = sourceOrigin, accounts }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
                 return true;
             }
 
@@ -3577,11 +3573,7 @@ function remember() {
                         {
                             _passwordSidebar?.RefreshEmbedded();
                             var accounts = _passwordVault.FindAccountsForOrigin(sourceOrigin);
-                            core.PostWebMessageAsString("password:accounts:" + JsonSerializer.Serialize(new
-                            {
-                                origin = sourceOrigin,
-                                accounts
-                            }));
+                            core.PostWebMessageAsString("password:accounts:" + JsonSerializer.Serialize(new { origin = sourceOrigin, accounts }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
                         }
                     }
                     catch
