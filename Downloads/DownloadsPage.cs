@@ -86,7 +86,7 @@ main{max-width:1080px;margin:0 auto;padding:0 28px 42px}
 .empty{border:1px dashed color-mix(in srgb,__BORDER__ 85%,transparent);background:color-mix(in srgb,__SURFACE__ 72%,transparent);backdrop-filter:blur(18px);border-radius:20px;padding:48px 30px}
 .bar{border:0;height:5px;background:color-mix(in srgb,__SURFACE_ALT__ 78%,transparent)}
 .error{border-radius:14px;max-width:1024px;margin:0 auto 14px}
-@media(max-width:720px){
+@media(max-width:980px){
  header{padding:18px 16px 12px;gap:10px;flex-wrap:wrap}
  header .heading{flex:1 1 180px;min-width:0}
  header #folder{flex:0 0 auto;padding:8px 10px}
