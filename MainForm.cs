@@ -165,7 +165,7 @@ public bool IsHighlighted { get; set; }
 
             var textLeft = 10;
             var centerY = Height / 2 - 1;
-            if (Image is not null && Width >= 116)
+            if (Image is not null && Width >= 78)
             {
                 g.DrawImage(Image, new Rectangle(10, centerY - 8, 16, 16));
                 textLeft = 32;
