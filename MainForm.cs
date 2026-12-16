@@ -275,6 +275,7 @@ public bool IsHighlighted { get; set; }
     private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
     private readonly Button _toolExtensionsButton = MakeButton("🧩", "Расширения");
     private BrowserExtensionsPanel? _extensionsPanel;
+    private Form? _extensionsWindow;
     private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.Fill, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(43, 42, 59), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(24, 26, 36), Radius = UiRadius.Panel, ClipRounded = true, Padding = Padding.Empty };
     private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
     private long _sidebarAnimationStart;
@@ -649,7 +650,7 @@ public bool IsHighlighted { get; set; }
             extensionsButton.FillBottom = _addressBar.BackColor;
             extensionsButton.BorderColor = Color.Transparent;
         }
-        _toolExtensionsButton.Click += async (_, _) => await ShowExtensionsSidebarAsync();
+        _toolExtensionsButton.Click += async (_, _) => await ShowExtensionsWindowAsync();
         _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates, _toolExtensionsButton });
         BuildDownloadsPopup();
 
@@ -4128,11 +4129,44 @@ function remember() {
         }
     }
 
-    private async Task ShowExtensionsSidebarAsync()
+    private async Task ShowExtensionsWindowAsync()
     {
-        if (_extensionsPanel is null) return;
-        ShowToolPanel(_extensionsPanel);
-        await _extensionsPanel.RefreshAsync();
+        if (_extensionsWindow is not null && !_extensionsWindow.IsDisposed)
+        {
+            if (_extensionsWindow.WindowState == FormWindowState.Minimized)
+                _extensionsWindow.WindowState = FormWindowState.Normal;
+            _extensionsWindow.Activate();
+            return;
+        }
+
+        var panel = new BrowserExtensionsPanel(
+            () => _active?.View.CoreWebView2 ?? _tabs.FirstOrDefault(item => item.View.CoreWebView2 is not null)?.View.CoreWebView2,
+            _settings.Theme)
+        {
+            Dock = DockStyle.Fill
+        };
+        var window = new Form
+        {
+            Text = "Расширения",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.Sizable,
+            MinimizeBox = true,
+            MaximizeBox = true,
+            ShowInTaskbar = false,
+            MinimumSize = new Size(620, 440),
+            ClientSize = new Size(860, 620),
+            BackColor = GlassTheme.Get(_settings.Theme).Page,
+            Font = new Font("Segoe UI", 9.5f)
+        };
+        window.Controls.Add(panel);
+        _extensionsWindow = window;
+        window.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_extensionsWindow, window)) _extensionsWindow = null;
+            panel.Dispose();
+        };
+        window.Show(this);
+        await panel.RefreshAsync();
     }
 
     private void ShowPasswordsSidebar()
