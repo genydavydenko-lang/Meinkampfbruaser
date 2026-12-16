@@ -98,6 +98,15 @@ const nameDialog=document.getElementById('name-dialog'),nameForm=document.getEle
 const selected=new Set();
 let drawing=null,drag=null,resizeDrag=null,groupDrag=null,menuTarget=null,pendingGroupIds=[],pendingMode='create',pendingRename='',pendingTabs=null;
 const MIN_W=190,MAX_W=420,MIN_H=150,MAX_H=320,CAPTION_OFFSET=30,GROUP_PAD=14;
+// The board remains freely scrollable, but each wheel/trackpad delta is softened a little.
+board.addEventListener('wheel',e=>{
+ if(e.ctrlKey)return;
+ const unit=e.deltaMode===1?16:e.deltaMode===2?board.clientHeight:1;
+ const factor=.76;
+ e.preventDefault();
+ board.scrollTop+=e.deltaY*unit*factor;
+ board.scrollLeft+=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?board.clientWidth:1)*factor;
+},{passive:false});
 const byId=id=>tabs.find(t=>t.id===id);
 const normGroup=name=>{const value=String(name??'').trim();return value&&value.toLocaleLowerCase()!=='без группы'?value:'Без группы'};
 const isRealGroup=name=>normGroup(name)!=='Без группы';

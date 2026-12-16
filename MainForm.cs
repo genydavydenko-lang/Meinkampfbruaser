@@ -1066,7 +1066,12 @@ public bool IsHighlighted { get; set; }
                 if (_active == tab) SetAddress(tab.Url);
                 ScheduleSessionSave();
             };
-            core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
+            core.DocumentTitleChanged += (_, _) =>
+            {
+                tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle;
+                UpdateTabLabel(tab);
+                RecordHistoryForTab(tab, core.Source);
+            };
             core.FaviconChanged += (_, _) => _ = LoadTabFaviconAsync(tab, core);
             core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
             // Adaptive chrome also follows early DOM readiness and single-page history changes.
@@ -1952,7 +1957,7 @@ function update(now, dt) {
   }
 
   // A damped spring: the body lags, keeps a little momentum and settles after the stop.
-  const k = 24, c = 10.8;
+  const k = 26, c = 8.6;
   body.vx += (pt.x - body.x) * k * dt;
   body.vy += (pt.y - body.y) * k * dt;
   body.vx -= body.vx * c * dt;
@@ -1966,8 +1971,8 @@ function update(now, dt) {
     let diff = ((want - body.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     body.angle += diff * Math.min(1, dt * 4.5);
   }
-  const wantStretch = Math.min(.28, body.speed / 3000);
-  body.stretch += (wantStretch - body.stretch) * Math.min(1, dt * 6);
+  const wantStretch = Math.min(.38, body.speed / 2500);
+  body.stretch += (wantStretch - body.stretch) * Math.min(1, dt * 5);
 
   const wantAlpha = pt.inside ? 1 : 0;
   body.alpha += (wantAlpha - body.alpha) * Math.min(1, dt * (pt.inside ? 2.6 : 1.5));
