@@ -2865,15 +2865,7 @@ function remember() {
             using var pen = new Pen(Color.FromArgb(160, accent), 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawPath(pen, contour);
 
-            // The group name lives in its own caption row above the tabs, never over tab titles.
-            var captionWidth = (int)Math.Floor((double)(right - left - 6));
-            if (captionWidth > 10)
-            {
-                var caption = new Rectangle((int)Math.Ceiling((double)(left + 3)), 0, captionWidth, TabTop - 3);
-                TextRenderer.DrawText(graphics, group.Key, _groupLabelFont, caption, accent,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-            }
+            // Group names are intentionally omitted from the top tab strip.
         }
     }
 
