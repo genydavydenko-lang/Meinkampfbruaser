@@ -27,9 +27,7 @@ internal sealed class BrowserSettings
                 var settings = JsonSerializer.Deserialize<BrowserSettings>(File.ReadAllText(SettingsPath)) ?? new BrowserSettings();
                 if (settings.DefaultProtocol is not ("http" or "https")) settings.DefaultProtocol = "https";
                 if (settings.SearchEngine is not ("Yandex" or "LocalIndex")) settings.SearchEngine = "Yandex";
-                // Migrate the old wide default once; preserve widths the user deliberately saved.
-                if (settings.SidebarWidth == 340) settings.SidebarWidth = 220;
-                settings.SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 340);
+                settings.SidebarWidth = Math.Clamp(settings.SidebarWidth, 190, 10000);
                 return settings;
             }
         }

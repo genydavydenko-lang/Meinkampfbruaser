@@ -225,6 +225,7 @@ public bool IsHighlighted { get; set; }
         public bool IsDownloads { get; set; }
         public bool IsHistory { get; set; }
         public bool WorkspaceLoaded { get; set; }
+        public bool WorkspacePreviewCaptureRunning { get; set; }
         public string Group { get; set; } = "Без группы";
         public string? WorkspacePreview { get; set; }
         public string? FaviconDataUrl { get; set; }
@@ -272,13 +273,15 @@ public bool IsHighlighted { get; set; }
     private readonly Button _toolChatButton = MakeButton("✦", "ChatGPT");
     private readonly Button _toolPasswordsButton = MakeButton("⌑", "Пароли");
     private readonly Button _toolDownloadsButton = MakeButton("↓", "Загрузки");
+    private readonly Button _toolExtensionsButton = MakeButton("🧩", "Расширения");
+    private BrowserExtensionsPanel? _extensionsPanel;
     private readonly GlassCard _rightSidebar = new() { Dock = DockStyle.Fill, Visible = false, FillTop = Color.FromArgb(43, 42, 59), FillBottom = Color.FromArgb(43, 42, 59), BorderColor = Color.FromArgb(78, 77, 101), OutsideColor = Color.FromArgb(24, 26, 36), Radius = UiRadius.Panel, ClipRounded = true, Padding = Padding.Empty };
     private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
     private long _sidebarAnimationStart;
     private int _sidebarAnimationStartWidth;
     private int _sidebarPreferredWidth = 240;
     private const int SidebarMinWidth = 190;
-    private const int SidebarMaxWidth = 340;
+    private const int SidebarMinBrowserWidth = 320;
     private const int SidebarCompactWidth = 220;
     private int _sidebarSlideTarget;
     private readonly SidebarHeaderPanel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(43, 42, 59), LineColor = Color.FromArgb(78, 77, 101), Padding = new Padding(10, 4, 8, 4) };
@@ -369,6 +372,8 @@ public bool IsHighlighted { get; set; }
     private const int MaxSavedTabs = 40;
 
     private static Task<CoreWebView2Environment>? _environmentTask;
+    private readonly SemaphoreSlim _webViewInitializationGate = new(3, 3);
+    private FormWindowState _lastObservedWindowState = FormWindowState.Normal;
     private bool _changingAddress;
     private bool _adaptiveChromeUpdating;
     private Color? _lastAdaptiveChromeColor;
@@ -403,7 +408,7 @@ public bool IsHighlighted { get; set; }
         // The outer padding is the native resize band. Child controls stay inside it, so every
         // edge and corner reaches the form's own hit test instead of a WebView2 child window.
         Padding = new Padding(5);
-        _sidebarPreferredWidth = Math.Clamp(_settings.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
+        _sidebarPreferredWidth = Math.Clamp(_settings.SidebarWidth, SidebarMinWidth, 10000);
         KeyPreview = true;
         BuildChrome();
         _updateBanner.Controls.Add(_updateBannerText);
@@ -552,7 +557,7 @@ public bool IsHighlighted { get; set; }
         _nav.Width = 186;
         _nav.Controls.AddRange(new Control[] { _back, _forward, _home, _settingsButton });
 
-        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
+        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton, _toolExtensionsButton })
         {
             button.Size = new Size(42, 42);
             button.Margin = new Padding(0, 3, 0, 3);
@@ -569,7 +574,7 @@ public bool IsHighlighted { get; set; }
             }
             GlassTheme.ApplyRoundedRegion(button, 12);
         }
-        _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton });
+        _toolRailButtons.Controls.AddRange(new Control[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton, _toolExtensionsButton });
         _toolRail.Controls.Add(_toolRailButtons);
 
         _sidebarCloseButton.Size = new Size(30, 30);
@@ -578,9 +583,17 @@ public bool IsHighlighted { get; set; }
         _sidebarHeader.Controls.Add(_sidebarTitleLabel);
         _sidebarHeader.Controls.Add(_sidebarCloseButton);
 
+        _extensionsPanel = new BrowserExtensionsPanel(
+            () => _active?.View.CoreWebView2 ?? _tabs.FirstOrDefault(item => item.View.CoreWebView2 is not null)?.View.CoreWebView2,
+            _settings.Theme)
+        {
+            Dock = DockStyle.Fill,
+            Visible = false
+        };
         _sidebarContent.Controls.Add(_sidebarHome);
         _sidebarContent.Controls.Add(_assistantSidebarView);
         _sidebarContent.Controls.Add(_downloadsSidebarView);
+        _sidebarContent.Controls.Add(_extensionsPanel);
         // The panel card clips its children; the content area repeats the bottom curve for HWND children.
         _sidebarContent.Resize += (_, _) =>
             UiGeometry.ApplyRoundedRegion(_sidebarContent, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
@@ -588,6 +601,8 @@ public bool IsHighlighted { get; set; }
             UiGeometry.ApplyRoundedRegion(_assistantSidebarView, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
         _downloadsSidebarView.Resize += (_, _) =>
             UiGeometry.ApplyRoundedRegion(_downloadsSidebarView, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
+        _extensionsPanel.Resize += (_, _) =>
+            UiGeometry.ApplyRoundedRegion(_extensionsPanel, 0, 0, UiRadius.Panel - 1, UiRadius.Panel - 1);
         _rightSidebar.Controls.Add(_sidebarContent);
         _rightSidebar.Controls.Add(_sidebarGrip);
         _rightSidebar.Controls.Add(_sidebarHeader);
@@ -608,8 +623,7 @@ public bool IsHighlighted { get; set; }
             if (!_sidebarResizing) return;
             var dx = Cursor.Position.X - _sidebarResizeX;
             _sidebarResizeX = Cursor.Position.X;
-            _sidebarHost.Width = Math.Clamp(_sidebarHost.Width + dx, SidebarMinWidth,
-                Math.Min(SidebarMaxWidth, Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - 120)));
+            _sidebarHost.Width = ClampSidebarWidth(_sidebarHost.Width + dx);
             _sidebarPreferredWidth = _sidebarHost.Width;
             _sidebarSlideTarget = _sidebarPreferredWidth;
         };
@@ -617,12 +631,13 @@ public bool IsHighlighted { get; set; }
         {
             _sidebarResizing = false;
             _sidebarGrip.Capture = false;
-            _settings.SidebarWidth = Math.Clamp(_sidebarPreferredWidth, SidebarMinWidth, SidebarMaxWidth);
+            _settings.SidebarWidth = _sidebarPreferredWidth;
             try { _settings.Save(); } catch { }
         };
         _toolChatButton.Click += async (_, _) => await ShowAssistantSidebarAsync();
         _toolPasswordsButton.Click += (_, _) => ShowPasswordsSidebar();
         _toolDownloadsButton.Click += async (_, _) => await ShowDownloadsSidebarAsync();
+        _toolExtensionsButton.Click += async (_, _) => await ShowExtensionsSidebarAsync();
         _navRight.Controls.AddRange(new Control[] { _downloads, _checkUpdates });
         BuildDownloadsPopup();
 
@@ -736,7 +751,13 @@ public bool IsHighlighted { get; set; }
             // Every tab and the whole caption row above it stay client area, in every window state.
             // Only the outer resize band, outside all child controls, becomes a native size border.
             var pointerOverTabArea = _tabs.Any(tab =>
-                !tab.Button.IsDisposed && tab.Button.RectangleToScreen(tab.Button.ClientRectangle).Contains(screenPoint));
+            {
+                if (tab.Button.IsDisposed) return false;
+                var rect = tab.Button.RectangleToScreen(tab.Button.ClientRectangle);
+                rect.Y -= TabTop;
+                rect.Height += TabTop;
+                return rect.Contains(screenPoint);
+            });
             if (pointerOverTabArea)
             {
                 m.Result = (IntPtr)HtClient;
@@ -834,9 +855,41 @@ public bool IsHighlighted { get; set; }
         GlassTheme.SetRoundedCorners(this, !maximized);
     }
 
+    private void ResetHeaderDragState()
+    {
+        _headerHitTab = null;
+        _headerHitDragging = false;
+        if (!_tabStrip.IsDisposed) _tabStrip.Capture = false;
+        if (_draggingTab || _draggedTabs.Count > 0)
+        {
+            foreach (var member in _draggedTabs)
+            {
+                if (member.Button.IsDisposed) continue;
+                member.Button.Lifted = false;
+                member.Button.Detached = false;
+                member.Button.FollowSpeed = .28f;
+                member.Button.TargetTop = TabTop;
+            }
+            _dragTab = null;
+            _draggingTab = false;
+            _tabDetached = false;
+            _dragSlots = Array.Empty<int>();
+            _dragSlotCounts = Array.Empty<int>();
+            _draggedTabs.Clear();
+            _draggedOffsets.Clear();
+            _dragSingleTab = false;
+            UpdateTabTargets();
+        }
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        if (_lastObservedWindowState != WindowState)
+        {
+            _lastObservedWindowState = WindowState;
+            ResetHeaderDragState();
+        }
         SyncWindowChrome();
         ApplyWindowPadding();
         ScheduleTabLayout();
@@ -956,9 +1009,20 @@ public bool IsHighlighted { get; set; }
 
         try
         {
-            var environment = await GetEnvironmentAsync(_settings);
-            await view.EnsureCoreWebView2Async(environment);
-            var core = view.CoreWebView2;
+            await _webViewInitializationGate.WaitAsync();
+            CoreWebView2 core;
+            try
+            {
+                var environment = await GetEnvironmentAsync(_settings);
+                if (view.IsDisposed) return;
+                await view.EnsureCoreWebView2Async(environment);
+                core = view.CoreWebView2;
+            }
+            finally
+            {
+                _webViewInitializationGate.Release();
+            }
+            if (view.IsDisposed) return;
             DownloadManager.Instance.Attach(core);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(PasswordAssistant.DocumentScript);
             core.Settings.IsStatusBarEnabled = false;
@@ -983,6 +1047,7 @@ public bool IsHighlighted { get; set; }
                 tab.IsHistory = isInternalPage && tab.IsHistory;
                 tab.IsStartPage = isInternalPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory;
                 tab.Url = isInternalPage ? string.Empty : e.Uri;
+                if (!isInternalPage) RecordHistoryForTab(tab, e.Uri);
                 tab.CertificateHost = null;
                 tab.CertificateUrl = null;
                 tab.SecurityNote = string.Empty;
@@ -994,13 +1059,24 @@ public bool IsHighlighted { get; set; }
             core.ServerCertificateErrorDetected += (_, e) => OnCertificateError(tab, e);
             core.NewWindowRequested += (_, e) => OnNewWindowRequested(e);
             core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, core, e);
-            core.SourceChanged += (_, _) => { tab.Url = tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace ? string.Empty : core.Source; if (_active == tab) SetAddress(tab.Url); ScheduleSessionSave(); };
+            core.SourceChanged += (_, _) =>
+            {
+                tab.Url = tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace ? string.Empty : core.Source;
+                RecordHistoryForTab(tab, tab.Url);
+                if (_active == tab) SetAddress(tab.Url);
+                ScheduleSessionSave();
+            };
             core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Новая вкладка" : core.DocumentTitle; UpdateTabLabel(tab); };
             core.FaviconChanged += (_, _) => _ = LoadTabFaviconAsync(tab, core);
             core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
             // Adaptive chrome also follows early DOM readiness and single-page history changes.
             core.DOMContentLoaded += (_, _) => { if (_active == tab) _ = UpdatePageChromeAsync(); };
-            core.HistoryChanged += (_, _) => { if (_active == tab) _ = UpdatePageChromeAsync(); };
+            core.HistoryChanged += (_, _) =>
+            {
+                if (!tab.IsStartPage && !tab.IsDownloads && !tab.IsWorkspace && !tab.IsHistory)
+                    RecordHistoryForTab(tab, core.Source);
+                if (_active == tab) _ = UpdatePageChromeAsync();
+            };
             if (downloads)
             {
                 tab.IsDownloads = true;
@@ -1210,11 +1286,16 @@ public bool IsHighlighted { get; set; }
 
     private async Task CaptureWorkspacePreviewsAsync(BrowserTab workspaceTab, CoreWebView2 workspaceCore, IReadOnlyList<WorkspaceTabView> workspaceTabs)
     {
-        using var limit = new SemaphoreSlim(3, 4);
-        var captures = workspaceTabs.Select(async item =>
+        if (workspaceTab.WorkspacePreviewCaptureRunning) return;
+        workspaceTab.WorkspacePreviewCaptureRunning = true;
+        try
         {
-            var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
-            if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed) return;
+            using var limit = new SemaphoreSlim(3, 3);
+            var captures = workspaceTabs.Select(async item =>
+            {
+                var sourceTab = _tabs.FirstOrDefault(candidate => candidate.Id == item.Id && candidate != workspaceTab);
+                if (sourceTab?.View.CoreWebView2 is not { } sourceCore || sourceTab.View.IsDisposed ||
+                    !string.IsNullOrEmpty(sourceTab.WorkspacePreview)) return;
             // Refresh on every return to the workspace: one bounded attempt per source tab, no loops.
             await limit.WaitAsync();
             try
@@ -1236,8 +1317,13 @@ public bool IsHighlighted { get; set; }
             }
             catch { /* Navigation and protected surfaces keep their live title fallback. */ }
             finally { limit.Release(); }
-        });
-        await Task.WhenAll(captures);
+            });
+            await Task.WhenAll(captures);
+        }
+        finally
+        {
+            workspaceTab.WorkspacePreviewCaptureRunning = false;
+        }
     }
 
     /// <summary>Small JPEG previews keep the message to the workspace fast and small.</summary>
@@ -1866,7 +1952,7 @@ function update(now, dt) {
   }
 
   // A damped spring: the body lags, keeps a little momentum and settles after the stop.
-  const k = 26, c = 8.6;
+  const k = 24, c = 10.8;
   body.vx += (pt.x - body.x) * k * dt;
   body.vy += (pt.y - body.y) * k * dt;
   body.vx -= body.vx * c * dt;
@@ -1880,8 +1966,8 @@ function update(now, dt) {
     let diff = ((want - body.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     body.angle += diff * Math.min(1, dt * 4.5);
   }
-  const wantStretch = Math.min(.38, body.speed / 2500);
-  body.stretch += (wantStretch - body.stretch) * Math.min(1, dt * 5);
+  const wantStretch = Math.min(.28, body.speed / 3000);
+  body.stretch += (wantStretch - body.stretch) * Math.min(1, dt * 6);
 
   const wantAlpha = pt.inside ? 1 : 0;
   body.alpha += (wantAlpha - body.alpha) * Math.min(1, dt * (pt.inside ? 2.6 : 1.5));
@@ -2154,7 +2240,10 @@ function remember() {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browser", "WebView2");
         Directory.CreateDirectory(folder);
 
-        var options = new CoreWebView2EnvironmentOptions();
+        var options = new CoreWebView2EnvironmentOptions
+        {
+            AreBrowserExtensionsEnabled = true
+        };
         if (settings.DohEnabled)
         {
             var template = settings.DohProvider switch
@@ -2867,8 +2956,9 @@ function remember() {
         _downloadsSidebarView.DefaultBackgroundColor = Color.FromArgb(0, palette.Surface);
         foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton, _downloads, _checkUpdates, _closeAll })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? barColor, palette.Text);
-        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
+        foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton, _toolExtensionsButton })
             ApplyFlatIconButton(button, _toolRail.BackColor, palette.Text);
+        _extensionsPanel?.ApplyTheme(_settings.Theme);
         ApplyFlatIconButton(_sidebarCloseButton, _sidebarHeader.BackColor, palette.Text);
         ApplyFlatIconButton(_downloadsPopupClose, _downloadsPopup.BackColor, palette.Text);
         if (_downloadsPopup.Visible)
@@ -3408,6 +3498,14 @@ function remember() {
         SetSecurity(tab, ConnectionSecurity.CertificateError, detail);
     }
 
+    private void RecordHistoryForTab(BrowserTab tab, string? url)
+    {
+        if (tab.IsStartPage || tab.IsDownloads || tab.IsWorkspace || tab.IsHistory) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
+        _historyStore.Add(uri.AbsoluteUri, tab.Title);
+    }
+
     private void OnNavigationCompleted(BrowserTab tab, CoreWebView2NavigationCompletedEventArgs e)
     {
         if (e.IsSuccess)
@@ -3783,8 +3881,13 @@ function remember() {
             {
                 var ids = JsonSerializer.Deserialize<HashSet<string>>(message[workspaceCloseSelectedPrefix.Length..]);
                 if (ids is not null)
-                    foreach (var target in _tabs.Where(item => item != tab && ids.Contains(item.Id)).ToArray())
-                        CloseTab(target);
+                {
+                    var targets = _tabs.Where(item => item != tab && ids.Contains(item.Id)).ToArray();
+                    foreach (var target in targets) CloseTab(target, deferWorkspaceRefresh: true);
+                    if (targets.Length > 0 && _active is { IsWorkspace: true } workspace &&
+                        workspace.View.CoreWebView2 is { } workspaceCore)
+                        ShowWorkspacePage(workspace, workspaceCore);
+                }
             }
             catch { }
             return;
@@ -3874,14 +3977,14 @@ function remember() {
     {
         if (_sidebarHost.IsDisposed || _content.IsDisposed) return;
         // Dock.Left already keeps the host full height. Only clamp the width to the free room.
-        var limit = Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - 120);
-        if (_sidebarHost.Width > limit) _sidebarHost.Width = Math.Min(SidebarMaxWidth, limit);
+        var limit = Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - SidebarMinBrowserWidth);
+        if (_sidebarHost.Width > limit) _sidebarHost.Width = limit;
     }
 
     private int ClampSidebarWidth(int width)
     {
-        var limit = Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - 120);
-        return Math.Clamp(width, SidebarMinWidth, Math.Min(SidebarMaxWidth, limit));
+        var limit = Math.Max(SidebarMinWidth, _content.ClientSize.Width - _toolRail.Width - SidebarMinBrowserWidth);
+        return Math.Clamp(width, SidebarMinWidth, limit);
     }
 
     private void StartSidebarAnimation(int target)
@@ -3937,6 +4040,7 @@ function remember() {
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
+        if (_extensionsPanel is not null) _extensionsPanel.Visible = false;
         OpenToolSidebar();
     }
 
@@ -3948,6 +4052,7 @@ function remember() {
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
+        if (_extensionsPanel is not null) _extensionsPanel.Visible = false;
         selected.Visible = true;
         selected.BringToFront();
         OpenToolSidebar();
@@ -3960,6 +4065,7 @@ function remember() {
         _assistantSidebarView.Visible = false;
         _downloadsSidebarView.Visible = false;
         if (_passwordSidebar is not null) _passwordSidebar.Visible = false;
+        if (_extensionsPanel is not null) _extensionsPanel.Visible = false;
         if (_sidebarHost.Visible) StartSidebarAnimation(0);
     }
 
@@ -4003,6 +4109,13 @@ function remember() {
             MessageBox.Show(this, "Не удалось открыть ChatGPT: " + ex.Message,
                 "Инструменты", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private async Task ShowExtensionsSidebarAsync()
+    {
+        if (_extensionsPanel is null) return;
+        ShowToolPanel(_extensionsPanel);
+        await _extensionsPanel.RefreshAsync();
     }
 
     private void ShowPasswordsSidebar()
@@ -4404,7 +4517,7 @@ function remember() {
         if (_active is not null) CloseTab(_active);
     }
 
-    private void CloseTab(BrowserTab tab)
+    private void CloseTab(BrowserTab tab, bool deferWorkspaceRefresh = false)
     {
         var index = _tabs.IndexOf(tab);
         if (index < 0) return;
@@ -4437,7 +4550,8 @@ function remember() {
         }
         if (wasActive) SelectTab(_tabs[Math.Clamp(index - 1, 0, _tabs.Count - 1)]);
         LayoutTabs();
-        if (_active is { IsWorkspace: true } workspace && workspace.View.CoreWebView2 is { } workspaceCore)
+        if (!deferWorkspaceRefresh && _active is { IsWorkspace: true } workspace &&
+            workspace.View.CoreWebView2 is { } workspaceCore)
             ShowWorkspacePage(workspace, workspaceCore);
         ScheduleSessionSave();
     }
@@ -4525,11 +4639,13 @@ function remember() {
         {
             var tabs = state.Tabs.Take(MaxRestoredTabs).ToList();
             // Tabs are appended to the strip, so the saved order is restored from left to right.
-            foreach (var item in tabs)
-            {
-                if (item.Downloads) await CreateTabAsync(null, true, item.Id);
-                else await CreateTabAsync(string.IsNullOrWhiteSpace(item.Url) ? null : item.Url, false, item.Id);
-            }
+            // Build tab shells immediately, then initialize WebView2 instances in a bounded queue.
+            var restoreTasks = tabs.Select(item =>
+                item.Downloads
+                    ? CreateTabAsync(null, true, item.Id)
+                    : CreateTabAsync(string.IsNullOrWhiteSpace(item.Url) ? null : item.Url, false, item.Id))
+                .ToArray();
+            await Task.WhenAll(restoreTasks);
 
             var ordered = OrderedTabs();
             if (ordered.Count > 0)

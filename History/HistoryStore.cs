@@ -69,6 +69,17 @@ internal sealed class HistoryStore
         lock (Gate) SaveUnsafe(new List<HistoryEntry>());
     }
 
+    public void ClearLastDays(int days)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 36500));
+        lock (Gate)
+        {
+            var entries = LoadUnsafe();
+            entries.RemoveAll(item => item.VisitedAtUtc >= cutoff);
+            SaveUnsafe(entries);
+        }
+    }
+
     public void ClearSearchEntries(int? lastDays = null)
     {
         lock (Gate)

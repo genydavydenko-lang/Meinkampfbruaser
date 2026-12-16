@@ -32,7 +32,8 @@ internal sealed class SettingsForm : Form
     private readonly string _originalTheme;
     private readonly Action? _themePreview;
     private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 222, Padding = new Padding(18, 22, 14, 18) };
-    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(34, 30, 34, 22) };
+    private readonly Panel _main = new() { Dock = DockStyle.Fill, Padding = new Padding(28, 54, 28, 18) };
+    private readonly GlassCard _workArea = new() { Dock = DockStyle.Fill, Padding = new Padding(8), Radius = 18, ClipRounded = true };
     private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 78, Padding = new Padding(24, 10, 30, 10) };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly Label _brand = new() { Text = "PACKETSTAUZER", Dock = DockStyle.Top, Height = 58, Font = new Font("Segoe UI Semibold", 11.5f), TextAlign = ContentAlignment.MiddleLeft };
@@ -101,7 +102,8 @@ internal sealed class SettingsForm : Form
         _sidebar.Controls.Add(_version);
         _sidebar.Controls.Add(_brand);
 
-        _main.Controls.Add(_pageHost);
+        _workArea.Controls.Add(_pageHost);
+        _main.Controls.Add(_workArea);
         _save = MakeActionButton("Сохранить", true);
         _cancel = MakeActionButton("Отмена", false);
         _save.SetBounds(0, 14, 132, 40);
@@ -117,7 +119,7 @@ internal sealed class SettingsForm : Form
         _theme.Items.AddRange(new object[] { "Светлая", "Тёмная", "Системная", "По цвету страницы" });
         _theme.SelectedItem = settings.Theme;
         if (_theme.SelectedIndex < 0) _theme.SelectedItem = "Тёмная";
-        _searchEngine.Items.AddRange(new object[] { "Яндекс (yandex.ru)", "Локальный индекс (экспериментальный)" });
+        _searchEngine.Items.AddRange(new object[] { "Яндекс (ya.ru)", "Локальный индекс (экспериментальный)" });
         _searchEngine.SelectedIndex = settings.SearchEngine == "LocalIndex" ? 1 : 0;
         _provider.Items.AddRange(new object[] { "Cloudflare", "Google", "Quad9", "Свой сервер" });
         _provider.SelectedItem = settings.DohProvider == "Custom" ? "Свой сервер" : settings.DohProvider;
@@ -333,84 +335,125 @@ internal sealed class SettingsForm : Form
 
     private void BuildMemoryPage(Control root)
     {
-        AddHeader(root, "Память", "Отдельный журнал поисковых запросов. История сайтов и пароли очищаются отдельно или общей командой.");
-        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 480);
+        AddHeader(root, "Память", "История посещений и поисковые запросы. Каждый переход по HTTP/HTTPS попадает в журнал.");
+        var card = MakeCard(Math.Max(620, root.ClientSize.Width), 500);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
-        AddCaption(card, "Поисковые запросы", "Здесь отображаются только фразы, которые вводились в поиск, а не посещённые сайты.", 24, 20);
+        AddCaption(card, "История браузера", "Посещённые сайты и поисковые запросы хранятся отдельно.", 24, 20);
 
         var palette = GlassTheme.Get(_settings.Theme);
-        var list = new DataGridView
+        DataGridView MakeGrid(string thirdColumn)
         {
-            Location = new Point(24, 92), Size = new Size(Math.Max(560, card.Width - 48), 286),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            AllowUserToResizeRows = false, MultiSelect = false,
-            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            BackgroundColor = palette.Surface, BorderStyle = BorderStyle.None,
-            GridColor = palette.Border, EnableHeadersVisualStyles = false,
-            CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
-            ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
-            RowTemplate = { Height = 34 },
-            ColumnHeadersHeight = 38,
-            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-            DefaultCellStyle = new DataGridViewCellStyle
+            var grid = new DataGridView
             {
-                BackColor = palette.Surface, ForeColor = palette.Text,
-                SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text,
-                Padding = new Padding(10, 0, 8, 0), Font = new Font("Segoe UI", 9.2f)
-            },
-            AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
-            {
-                BackColor = palette.Glass, ForeColor = palette.Text,
-                SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text
-            },
-            ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
-            {
-                BackColor = palette.Chrome, ForeColor = palette.Muted,
-                Font = new Font("Segoe UI Semibold", 8.5f),
-                Padding = new Padding(10, 0, 8, 0)
-            }
+                Dock = DockStyle.Fill,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AllowUserToResizeRows = false,
+                MultiSelect = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                RowHeadersVisible = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = palette.Surface,
+                BorderStyle = BorderStyle.None,
+                GridColor = palette.Border,
+                EnableHeadersVisualStyles = false,
+                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+                ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
+                RowTemplate = { Height = 34 },
+                ColumnHeadersHeight = 38,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                DefaultCellStyle = new DataGridViewCellStyle
+                {
+                    BackColor = palette.Surface, ForeColor = palette.Text,
+                    SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text,
+                    Padding = new Padding(10, 0, 8, 0), Font = new Font("Segoe UI", 9.2f)
+                },
+                AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
+                {
+                    BackColor = palette.Glass, ForeColor = palette.Text,
+                    SelectionBackColor = palette.Hover, SelectionForeColor = palette.Text
+                },
+                ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+                {
+                    BackColor = palette.Chrome, ForeColor = palette.Muted,
+                    Font = new Font("Segoe UI Semibold", 8.5f),
+                    Padding = new Padding(10, 0, 8, 0)
+                }
+            };
+            grid.Columns.Add("Date", "Дата");
+            grid.Columns.Add("Time", "Время");
+            grid.Columns.Add("Value", thirdColumn);
+            grid.Columns["Date"]!.FillWeight = 22;
+            grid.Columns["Time"]!.FillWeight = 17;
+            grid.Columns["Value"]!.FillWeight = 61;
+            grid.Columns["Date"]!.MinimumWidth = 92;
+            grid.Columns["Time"]!.MinimumWidth = 84;
+            grid.Columns["Value"]!.MinimumWidth = 120;
+            grid.ScrollBars = ScrollBars.Vertical;
+            return grid;
+        }
+
+        var visits = MakeGrid("Сайт / адрес");
+        var queries = MakeGrid("Поисковый запрос");
+        var tabs = new TabControl
+        {
+            Location = new Point(24, 86),
+            Size = new Size(Math.Max(560, card.Width - 48), 302),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
-        list.Columns.Add("Date", "Дата");
-        list.Columns.Add("Time", "Время");
-        list.Columns.Add("Query", "Поисковый запрос");
-        list.Columns["Date"]!.FillWeight = 22;
-        list.Columns["Time"]!.FillWeight = 17;
-        list.Columns["Query"]!.FillWeight = 61;
-        list.Columns["Date"]!.MinimumWidth = 92;
-        list.Columns["Time"]!.MinimumWidth = 84;
-        list.Columns["Query"]!.MinimumWidth = 120;
-        list.ScrollBars = ScrollBars.Vertical;
+        var visitsPage = new TabPage("Посещения") { BackColor = palette.Surface, Padding = new Padding(2) };
+        var queriesPage = new TabPage("Поиски") { BackColor = palette.Surface, Padding = new Padding(2) };
+        visitsPage.Controls.Add(visits);
+        queriesPage.Controls.Add(queries);
+        tabs.TabPages.Add(visitsPage);
+        tabs.TabPages.Add(queriesPage);
+        card.Controls.Add(tabs);
+
         void RefreshRows()
         {
-            list.Rows.Clear();
+            visits.Rows.Clear();
+            foreach (var entry in _historyStore?.Snapshot() ?? Array.Empty<HistoryEntry>())
+            {
+                var local = entry.VisitedAtUtc.ToLocalTime();
+                visits.Rows.Add(local.ToString("dd.MM.yyyy"), local.ToString("HH:mm:ss"), entry.Title + "  ·  " + entry.Url);
+            }
+            queries.Rows.Clear();
             foreach (var entry in SearchQueryStore.Snapshot())
             {
                 var local = entry.SearchedAtUtc.ToLocalTime();
-                list.Rows.Add(local.ToString("dd.MM.yyyy"), local.ToString("HH:mm:ss"), entry.Query);
+                queries.Rows.Add(local.ToString("dd.MM.yyyy"), local.ToString("HH:mm:ss"), entry.Query);
             }
         }
         RefreshRows();
-        card.Controls.Add(list);
 
-        var clearQueries = MakeActionButton("Очистить запросы", false);
-        clearQueries.SetBounds(24, 402, 150, 38);
-        clearQueries.Click += (_, _) =>
+        var clearCurrent = MakeActionButton("Очистить список", false);
+        clearCurrent.SetBounds(24, 412, 138, 38);
+        clearCurrent.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, "Удалить все сохранённые поисковые запросы? История сайтов и пароли останутся.",
-                "Очистка запросов", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            SearchQueryStore.Clear();
-            _historyStore?.ClearSearchEntries();
+            if (tabs.SelectedIndex == 0)
+            {
+                if (MessageBox.Show(this, "Удалить всю историю посещений?", "Очистка истории",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                _historyStore?.Clear();
+            }
+            else
+            {
+                if (MessageBox.Show(this, "Удалить все поисковые запросы?", "Очистка запросов",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                SearchQueryStore.Clear();
+                _historyStore?.ClearSearchEntries();
+            }
             RefreshRows();
         };
-        card.Controls.Add(clearQueries);
+        card.Controls.Add(clearCurrent);
 
         var period = new ThemedComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(184, 402), Size = new Size(112, 38),
+            Location = new Point(172, 412),
+            Size = new Size(112, 38),
             Font = new Font("Segoe UI", 9.2f)
         };
         period.Items.AddRange(new object[] { "7 дней", "30 дней", "90 дней", "Всё" });
@@ -419,29 +462,37 @@ internal sealed class SettingsForm : Form
         card.Controls.Add(period);
 
         var clearPeriod = MakeActionButton("Очистить период", false);
-        clearPeriod.SetBounds(298, 402, 146, 38);
+        clearPeriod.SetBounds(290, 412, 146, 38);
         clearPeriod.Click += (_, _) =>
         {
             var selected = period.SelectedItem?.ToString() ?? "30 дней";
-            if (MessageBox.Show(this, $"Удалить поисковые запросы за период: {selected}?",
-                "Очистка за период", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, $"Удалить записи за период: {selected}?",
+                "Очистка периода", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             if (selected == "Всё")
             {
-                SearchQueryStore.Clear();
-                _historyStore?.ClearSearchEntries();
+                if (tabs.SelectedIndex == 0) _historyStore?.Clear();
+                else
+                {
+                    SearchQueryStore.Clear();
+                    _historyStore?.ClearSearchEntries();
+                }
             }
             else
             {
                 var days = selected == "7 дней" ? 7 : selected == "90 дней" ? 90 : 30;
-                SearchQueryStore.ClearLastDays(days);
-                _historyStore?.ClearSearchEntries(days);
+                if (tabs.SelectedIndex == 0) _historyStore?.ClearLastDays(days);
+                else
+                {
+                    SearchQueryStore.ClearLastDays(days);
+                    _historyStore?.ClearSearchEntries(days);
+                }
             }
             RefreshRows();
         };
         card.Controls.Add(clearPeriod);
 
         var clearAll = MakeActionButton("Очистить всё", true);
-        clearAll.SetBounds(454, 402, 132, 38);
+        clearAll.SetBounds(444, 412, 142, 38);
         clearAll.Click += (_, _) =>
         {
             var answer = MessageBox.Show(this,
@@ -848,8 +899,14 @@ internal sealed class SettingsForm : Form
         _titleClose.Invalidate();
         GlassTheme.ApplyRoundedRegion(_titleClose, _titleClose.CornerRadius);
         _main.BackColor = palette.Window;
+        _workArea.BackColor = palette.Surface;
+        _workArea.FillTop = palette.Surface;
+        _workArea.FillBottom = palette.Surface;
+        _workArea.BorderColor = palette.Border;
+        _workArea.OutsideColor = palette.Window;
+        _workArea.Invalidate();
         _footer.BackColor = palette.Chrome;
-        _pageHost.BackColor = palette.Window;
+        _pageHost.BackColor = palette.Surface;
         _version.Text = $"Версия {AppInfo.Version}\r\nСборка {AppInfo.BuildDate}";
         _version.ForeColor = palette.Muted;
         _version.BackColor = Color.Transparent;
