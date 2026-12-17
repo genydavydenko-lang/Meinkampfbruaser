@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.ComponentModel;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
@@ -9,7 +10,9 @@ internal sealed class BrowserExtensionsPanel : UserControl
 {
     private sealed class RoundedSurface : Panel
     {
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int CornerRadius { get; set; } = 16;
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Color BorderColor { get; set; } = Color.Transparent;
 
         public RoundedSurface()
@@ -43,7 +46,9 @@ internal sealed class BrowserExtensionsPanel : UserControl
     private sealed class RoundedActionButton : Button
     {
         private bool _hovered;
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Color BorderColor { get; set; } = Color.Transparent;
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int CornerRadius { get; set; } = 9;
 
         public RoundedActionButton()
