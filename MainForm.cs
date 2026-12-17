@@ -3003,7 +3003,7 @@ function remember() {
             RefreshDownloadsPopup();
         }
         _windowButtons.BackColor = palette.Chrome;
-        _appMark.Image = IconAssets.GetLogo();
+        _appMark.Image = IconAssets.GetLogo(_settings.Theme, 36);
         _addressFrame.Padding = new Padding(6, 6, 8, 6);
         _addressFrame.Invalidate();
 
