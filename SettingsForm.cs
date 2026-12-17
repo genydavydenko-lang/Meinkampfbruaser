@@ -51,6 +51,7 @@ internal sealed class SettingsForm : Form
     private readonly ThemedComboBox _provider = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
     private readonly TextBox _customDohUrl = new() { Width = 520, Height = 30, PlaceholderText = "https://dns.google/dns-query{?dns}" };
     private readonly ThemedComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 280 };
+    private readonly ThemedComboBox _dohProtection = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 520 };
     private readonly Label _dohState = new() { AutoSize = true };
     private readonly Label _checkResult = new() { AutoSize = true };
     private readonly Label _diagOutput = new() { AutoSize = true, Font = new Font("Segoe UI", 9f) };
@@ -122,6 +123,12 @@ internal sealed class SettingsForm : Form
         _provider.Items.AddRange(new object[] { "Cloudflare", "Google", "Quad9", "Свой сервер" });
         _provider.SelectedItem = settings.DohProvider == "Custom" ? "Свой сервер" : settings.DohProvider;
         if (_provider.SelectedIndex < 0) _provider.SelectedItem = "Cloudflare";
+        _dohProtection.Items.AddRange(new object[]
+        {
+            "Автоматический (DoH с системным резервом)",
+            "Строгий (только DoH, без резерва)"
+        });
+        _dohProtection.SelectedIndex = settings.DohMode == "secure" ? 1 : 0;
         _protocol.Items.AddRange(new object[] { "HTTPS", "HTTP" });
         _protocol.SelectedItem = settings.DefaultProtocol == "http" ? "HTTP" : "HTTPS";
         _customDohUrl.Text = settings.CustomDohUrl;
@@ -138,6 +145,8 @@ internal sealed class SettingsForm : Form
         _dohToggle.Checked = settings.DohEnabled;
         _dohToggle.CheckedChanged += (_, _) => UpdateDohState();
         _provider.SelectedIndexChanged += (_, _) => UpdateDohState();
+        _dohProtection.SelectedIndexChanged += (_, _) => UpdateDohState();
+        UpdateDohState();
         _check.Click += async (_, _) => { await CheckConnectionAsync(); await FillIpDiagnosticsAsync(); };
         _diagLink.LinkClicked += (_, _) =>
         {
@@ -511,8 +520,8 @@ internal sealed class SettingsForm : Form
 
     private void BuildPrivacyPage(Control root)
     {
-        AddHeader(root, "Конфиденциальность", "Сетевые параметры и защищённые DNS-запросы.");
-        var card = MakeCard(Math.Max(700, root.ClientSize.Width), 790);
+        AddHeader(root, "Конфиденциальность", "DNS-запросы через HTTPS и поведение при сбое защищённого резолвера.");
+        var card = MakeCard(Math.Max(700, root.ClientSize.Width), 875);
         card.Location = new Point(0, 100);
         root.Controls.Add(card);
 
@@ -526,7 +535,7 @@ internal sealed class SettingsForm : Form
         };
         var toggleHint = new Label
         {
-            Text = "Проверяет ответ выбранного DoH-сервера. Это не измерение внешнего IP и не доказательство маршрута DNS внутри WebView2.",
+            Text = "DNS-запросы направляются выбранному HTTPS-резолверу. Выберите, что делать, если он недоступен.",
             AutoSize = true,
             Location = new Point(24, 56),
             Font = new Font("Segoe UI", 8.8f),
@@ -537,40 +546,41 @@ internal sealed class SettingsForm : Form
         card.Controls.Add(toggleHint);
         card.Controls.Add(_dohToggle);
 
-        AddField(card, "Поставщик DNS", "Готовый сервис или собственный HTTPS-резолвер.", _provider, 128, 280);
-        AddField(card, "Свой HTTPS-адрес DNS", "Нужен адрес DNS over HTTPS, а не адрес обычного сайта.", _customDohUrl, 216, 520);
-        AddField(card, "Протокол по умолчанию", "Для адресов, введённых без http:// или https://.", _protocol, 304, 280);
+        AddField(card, "Поставщик DNS", "Cloudflare, Google, Quad9 или собственный HTTPS-резолвер.", _provider, 128, 280);
+        AddField(card, "Свой HTTPS-адрес DNS", "Нужен адрес DoH endpoint, а не адрес обычного сайта.", _customDohUrl, 216, 520);
+        AddField(card, "Защита при сбое", "Автоматический режим допускает обычный DNS как резерв; строгий режим не допускает отката.", _dohProtection, 304, 520);
+        AddField(card, "Протокол по умолчанию", "Для адресов, введённых без http:// или https://.", _protocol, 392, 280);
 
-        _check.Location = new Point(24, 396);
-        _checkResult.Location = new Point(270, 406);
+        _check.Location = new Point(24, 484);
+        _checkResult.Location = new Point(270, 494);
         _checkResult.MaximumSize = new Size(540, 0);
         card.Controls.Add(_check);
         card.Controls.Add(_checkResult);
 
-        _diagLink.Location = new Point(24, 448);
+        _diagLink.Location = new Point(24, 540);
         _diagLink.LinkColor = GlassTheme.Get(_settings.Theme).Accent;
         card.Controls.Add(_diagLink);
 
-        _diagOutput.Location = new Point(24, 484);
+        _diagOutput.Location = new Point(24, 576);
         _diagOutput.MaximumSize = new Size(760, 0);
         _diagOutput.ForeColor = GlassTheme.Get(_settings.Theme).Text;
         _diagOutput.BackColor = Color.Transparent;
         card.Controls.Add(_diagOutput);
 
-        _dohState.Location = new Point(2, 906);
-        _dohState.MaximumSize = new Size(680, 0);
-        root.Controls.Add(_dohState);
+        _dohState.Location = new Point(24, 738);
+        _dohState.MaximumSize = new Size(Math.Max(500, card.Width - 48), 0);
+        card.Controls.Add(_dohState);
 
         var note = new Label
         {
-            Text = "При сохранении новых настроек DNS браузер автоматически перезапустится, чтобы пересоздать окружение WebView2. Профиль, история и пароли сохраняются. DoH не меняет внешний IP, ASN, провайдера или маршрут трафика.",
+            Text = "Изменение DNS-провайдера или режима применится после перезапуска браузера. Автоматический режим повышает доступность, но при сбое резолвера может отправить запрос обычному DNS; строгий режим не делает такой откат. DNS over HTTPS не меняет внешний IP, ASN и маршрут трафика.",
             AutoSize = false,
-            Size = new Size(760, 44),
-            Location = new Point(2, 936),
+            Size = new Size(Math.Max(500, card.Width - 48), 64),
+            Location = new Point(24, 782),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
-        root.Controls.Add(note);
+        card.Controls.Add(note);
     }
 
     private void BuildSecurityPage(Control root)
@@ -1150,13 +1160,18 @@ internal sealed class SettingsForm : Form
     {
         var enabled = _dohToggle.Checked;
         _provider.Enabled = enabled;
+        _dohProtection.Enabled = enabled;
         _protocol.Enabled = true;
         var custom = _provider.SelectedItem?.ToString() == "Свой сервер";
         _customDohUrl.Enabled = enabled && custom;
         _check.Enabled = enabled;
         _checkResult.Text = string.Empty;
+        var provider = _provider.SelectedItem?.ToString() ?? "Cloudflare";
+        var strict = _dohProtection.SelectedIndex == 1;
         _dohState.Text = enabled
-            ? "Строгий DoH включён: при недоступности выбранного резолвера DNS-запросы могут завершаться ошибкой. DoH меняет только разрешение имён, не внешний IP, ASN, маршрут или ping."
+            ? strict
+                ? $"Строгий DNS over HTTPS включён через {provider}. Если DoH недоступен, сайты не смогут разрешить домены."
+                : $"Автоматический DNS over HTTPS включён через {provider}. При сбое DoH Chromium может перейти на системный DNS."
             : "DNS over HTTPS выключен. Используется системный DNS.";
     }
 
@@ -1165,22 +1180,31 @@ internal sealed class SettingsForm : Form
     {
         _check.Enabled = false;
         _checkResult.ForeColor = GlassTheme.Get(_settings.Theme).Muted;
-        _checkResult.Text = "Проверяю DNS-ответ выбранного резолвера…";
+        _checkResult.Text = "Проверяю DNS-резолвер и открытие ChatGPT в отдельном WebView2…";
         WebView2? probe = null;
         string? profileFolder = null;
+        string? resolverWarning = null;
         try
         {
             var options = new CoreWebView2EnvironmentOptions();
-            string? template = null;
+            var mode = _dohProtection.SelectedIndex == 1 ? "secure" : "automatic";
             if (_dohToggle.Checked)
             {
-                template = BuildDohTemplate();
-                await VerifyDohEndpointAsync(template);
+                var template = BuildDohTemplate();
+                try { await VerifyDohEndpointAsync(template); }
+                catch (Exception ex)
+                {
+                    resolverWarning = ex.Message;
+                    if (mode == "secure") throw;
+                }
                 options.AdditionalBrowserArguments =
-                    "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
+                    $"--dns-over-https-mode={mode} --dns-over-https-templates=\"{BuildDohTemplate()}\"";
+            }
+            else
+            {
+                options.AdditionalBrowserArguments = "--dns-over-https-mode=off";
             }
 
-            _checkResult.Text = "DNS-ответ получен. Проверяю HTTPS в чистом профиле WebView2…";
             profileFolder = Path.Combine(Path.GetTempPath(), "PacketStauzer-DoHProbe-" + Guid.NewGuid().ToString("N"));
             var environment = await CoreWebView2Environment.CreateAsync(null, profileFolder, options);
             probe = new WebView2
@@ -1204,14 +1228,14 @@ internal sealed class SettingsForm : Form
                 e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
             };
             core.NavigationCompleted += (_, e) => completed.TrySetResult(e);
-            core.Navigate("https://example.com/?packetstauzer-probe=" + Guid.NewGuid().ToString("N"));
+            core.Navigate("https://chatgpt.com/");
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             CoreWebView2NavigationCompletedEventArgs navigation;
             try { navigation = await completed.Task.WaitAsync(timeout.Token); }
             catch (OperationCanceledException)
             {
-                throw new TimeoutException("WebView2 не завершил HTTPS-навигацию за 18 секунд.");
+                throw new TimeoutException("ChatGPT не завершил загрузку в WebView2 за 30 секунд.");
             }
 
             if (!navigation.IsSuccess)
@@ -1223,14 +1247,17 @@ internal sealed class SettingsForm : Form
             }
 
             _checkResult.ForeColor = ThemePalette.For(GlassTheme.IsDark(_settings.Theme) ? ThemeKind.Dark : ThemeKind.Light).Success;
-            _checkResult.Text = _dohToggle.Checked
-                ? "Выбранный DoH endpoint вернул корректный DNS-ответ; отдельный тестовый WebView2 успешно открыл HTTPS в strict DoH. Основное окно применит этот сервер после сохранения и автоматического перезапуска."
-                : "WebView2 открыл HTTPS-страницу через системные DNS-настройки.";
+            if (!_dohToggle.Checked)
+                _checkResult.Text = "ChatGPT открылся в тестовом WebView2 через системные DNS-настройки.";
+            else if (resolverWarning is not null)
+                _checkResult.Text = "ChatGPT открылся в автоматическом режиме, но прямой тест выбранного DoH-сервера не прошёл. Браузер мог использовать системный DNS как резерв: " + resolverWarning;
+            else
+                _checkResult.Text = $"DoH endpoint {(_provider.SelectedItem?.ToString() ?? "Cloudflare")} вернул корректный DNS-ответ; отдельный WebView2 в режиме «{(mode == "secure" ? "строгий" : "автоматический")}» успешно открыл chatgpt.com. Это проверка подключения, а не packet-capture.";
         }
         catch (Exception ex)
         {
             _checkResult.ForeColor = Color.FromArgb(232, 118, 118);
-            _checkResult.Text = "Проверка DNS/HTTPS не пройдена: " + ex.Message;
+            _checkResult.Text = "Проверка DNS/ChatGPT не пройдена: " + ex.Message;
         }
         finally
         {
@@ -1256,7 +1283,7 @@ internal sealed class SettingsForm : Form
             0x00, 0x01, // One question
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00
         };
-        foreach (var label in "example.com".Split('.'))
+        foreach (var label in "chatgpt.com".Split('.'))
         {
             query.Add((byte)label.Length);
             query.AddRange(System.Text.Encoding.ASCII.GetBytes(label));
@@ -1288,7 +1315,7 @@ internal sealed class SettingsForm : Form
         var responseCode = answer[3] & 0x0F;
         var answerCount = (answer[6] << 8) | answer[7];
         if (responseCode != 0 || answerCount == 0)
-            throw new InvalidOperationException($"DNS-ответ не содержит успешной записи A (RCODE={responseCode}, ответов={answerCount}).");
+            throw new InvalidOperationException($"DNS-ответ для chatgpt.com не содержит успешной записи A (RCODE={responseCode}, ответов={answerCount}).");
     }
 
     private string BuildDohTemplate()
@@ -1310,6 +1337,7 @@ internal sealed class SettingsForm : Form
     {
         _settings.Theme = _theme.SelectedItem?.ToString() ?? _settings.Theme;
         _settings.DohEnabled = _dohToggle.Checked;
+        _settings.DohMode = _dohProtection.SelectedIndex == 1 ? "secure" : "automatic";
         _settings.DohProvider = _provider.SelectedItem?.ToString() == "Свой сервер"
             ? "Custom"
             : _provider.SelectedItem?.ToString() ?? "Cloudflare";
@@ -1346,7 +1374,8 @@ internal sealed class SettingsForm : Form
     {
         if (!Uri.TryCreate(value.Replace("{?dns}", ""), UriKind.Absolute, out var uri))
             return false;
-        return uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(uri.Host);
+        return uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(uri.Host) &&
+               !value.Contains('"') && !value.Contains(' ') && !value.Contains('\r') && !value.Contains('\n');
     }
 }
 
