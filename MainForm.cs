@@ -144,9 +144,7 @@ public bool IsHighlighted { get; set; }
                 g.FillPath(shadowBrush, shadowPath);
             }
 
-            using var path = Lifted || Detached
-                ? UiGeometry.Rounded(bounds, radius)
-                : UiGeometry.Rounded(bounds, radius, radius, 0, 0);
+            using var path = UiGeometry.Rounded(bounds, radius);
             using (var brush = new SolidBrush(WithAlpha(IsHighlighted || Lifted ? HoverColor : FillColor, alpha)))
                 g.FillPath(brush, path);
             if (Grouped && ActiveTab && !Lifted && !Detached && Width > 24)
@@ -280,10 +278,10 @@ public bool IsHighlighted { get; set; }
     private readonly System.Windows.Forms.Timer _sidebarSlideTimer = new() { Interval = 15 };
     private long _sidebarAnimationStart;
     private int _sidebarAnimationStartWidth;
-    private int _sidebarPreferredWidth = 240;
-    private const int SidebarMinWidth = 190;
+    private int _sidebarPreferredWidth = 160;
+    private const int SidebarMinWidth = 148;
     private const int SidebarMinBrowserWidth = 320;
-    private const int SidebarCompactWidth = 220;
+    private const int SidebarCompactWidth = 160;
     private int _sidebarSlideTarget;
     private readonly SidebarHeaderPanel _sidebarHeader = new() { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(43, 42, 59), LineColor = Color.FromArgb(78, 77, 101), Padding = new Padding(10, 4, 8, 4) };
     private readonly Label _sidebarTitleLabel = new() { Text = "Инструменты", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(235, 237, 245), BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 9.5f), AutoEllipsis = true };
@@ -397,6 +395,20 @@ public bool IsHighlighted { get; set; }
 
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int valueSize);
+
+    private static void ApplyRoundedWindowCorners(Form window)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || !window.IsHandleCreated) return;
+        try
+        {
+            // DWMWA_WINDOW_CORNER_PREFERENCE = 33; DWMWCP_ROUND = 2.
+            var preference = 2;
+            _ = DwmSetWindowAttribute(window.Handle, 33, ref preference, sizeof(int));
+        }
+        catch { /* Older Windows builds keep their native window shape. */ }
+    }
 
     public MainForm()
     {
@@ -409,7 +421,13 @@ public bool IsHighlighted { get; set; }
         // The outer padding is the native resize band. Child controls stay inside it, so every
         // edge and corner reaches the form's own hit test instead of a WebView2 child window.
         Padding = new Padding(5);
-        _sidebarPreferredWidth = Math.Clamp(_settings.SidebarWidth, SidebarMinWidth, 10000);
+        // Migrate the old 220–240 px default to the requested compact sidebar once.
+        _sidebarPreferredWidth = Math.Clamp(_settings.SidebarWidth >= 190 ? 160 : _settings.SidebarWidth, SidebarMinWidth, 10000);
+        if (_settings.SidebarWidth >= 190)
+        {
+            _settings.SidebarWidth = _sidebarPreferredWidth;
+            try { _settings.Save(); } catch { }
+        }
         KeyPreview = true;
         BuildChrome();
         _updateBanner.Controls.Add(_updateBannerText);
@@ -2274,12 +2292,18 @@ function remember() {
             };
 
             if (!string.IsNullOrWhiteSpace(template) &&
+                !template.Contains('"') &&
                 Uri.TryCreate(template.Replace("{?dns}", ""), UriKind.Absolute, out var resolver) &&
                 resolver.Scheme == Uri.UriSchemeHttps)
             {
+                var mode = settings.DohMode == "secure" ? "secure" : "automatic";
                 options.AdditionalBrowserArguments =
-                    "--dns-over-https-mode=secure --dns-over-https-templates=\"" + template + "\"";
+                    $"--dns-over-https-mode={mode} --dns-over-https-templates=\"{template}\"";
             }
+        }
+        else
+        {
+            options.AdditionalBrowserArguments = "--dns-over-https-mode=off";
         }
 
         _environmentTask = CoreWebView2Environment.CreateAsync(null, folder, options);
@@ -2872,6 +2896,7 @@ function remember() {
     private void OpenSettings()
     {
         var oldDohEnabled = _settings.DohEnabled;
+        var oldDohMode = _settings.DohMode;
         var oldDohProvider = _settings.DohProvider;
         var oldCustomDohUrl = _settings.CustomDohUrl;
         using var dialog = new SettingsForm(_settings, ApplyTheme, _historyStore);
@@ -2880,6 +2905,7 @@ function remember() {
         if (_settings.Theme == "По цвету страницы") _ = UpdatePageChromeAsync();
 
         var dohChanged = oldDohEnabled != _settings.DohEnabled ||
+                         !string.Equals(oldDohMode, _settings.DohMode, StringComparison.Ordinal) ||
                          !string.Equals(oldDohProvider, _settings.DohProvider, StringComparison.Ordinal) ||
                          !string.Equals(oldCustomDohUrl, _settings.CustomDohUrl, StringComparison.Ordinal);
         if (result == DialogResult.OK && dohChanged)
@@ -3283,8 +3309,11 @@ function remember() {
             ApplyButtonIcon(_forward, "nav-forward", "›", iconTheme);
             ApplyButtonIcon(_reload, "nav-reload", "⟳", iconTheme);
             ApplyButtonIcon(_home, "nav-home", "⌂", iconTheme);
-            ApplyButtonIcon(_downloads, "action-downloads", "↓", iconTheme);
-            ApplyButtonIcon(_checkUpdates, "action-update", "↻", iconTheme);
+            ApplyButtonIcon(_downloads, "downloads", "↓", iconTheme);
+            ApplyButtonIcon(_checkUpdates, "updates", "↻", iconTheme);
+            ApplyButtonIcon(_toolPasswordsButton, "passwords", "⌑", iconTheme);
+            ApplyButtonIcon(_toolDownloadsButton, "downloads", "↓", iconTheme);
+            ApplyButtonIcon(_toolExtensionsButton, "extensions", "🧩", iconTheme);
             ApplyButtonIcon(_settingsButton, "action-settings", "⚙", iconTheme);
             ApplyButtonIcon(_closeAll, "action-close-all-tabs", "××", iconTheme);
             ApplyButtonIcon(_minimize, "window-minimize", "—", iconTheme);
@@ -3357,7 +3386,7 @@ function remember() {
         _security.Invalidate();
 
         foreach (var button in new[] { _back, _forward, _reload, _home, _settingsButton,
-                     _downloads, _checkUpdates, _closeAll, _sidebarCloseButton, _downloadsPopupClose, _downloadsPopupAll })
+                     _downloads, _checkUpdates, _toolExtensionsButton, _closeAll, _sidebarCloseButton, _downloadsPopupClose, _downloadsPopupAll })
             ApplyFlatIconButton(button, button.Parent?.BackColor ?? toolbar, text);
         foreach (var button in new[] { _toolChatButton, _toolPasswordsButton, _toolDownloadsButton })
             ApplyFlatIconButton(button, toolbar, text);
@@ -4147,9 +4176,11 @@ function remember() {
             ShowInTaskbar = false,
             MinimumSize = new Size(620, 440),
             ClientSize = new Size(860, 620),
+            Padding = new Padding(10),
             BackColor = GlassTheme.Get(_settings.Theme).Page,
             Font = new Font("Segoe UI", 9.5f)
         };
+        window.Shown += (_, _) => ApplyRoundedWindowCorners(window);
         window.Controls.Add(panel);
         _extensionsWindow = window;
         window.FormClosed += (_, _) =>

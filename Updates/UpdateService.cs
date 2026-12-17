@@ -43,8 +43,8 @@ internal static class UpdateService
         using var response = await Client.SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return new UpdateCheckResult(null, "Публичный репозиторий или список релизов GitHub не найден.");
-        if (response.StatusCode == HttpStatusCode.Forbidden)
-            return new UpdateCheckResult(null, "GitHub временно ограничил запросы к API. Повторите проверку позже или добавьте необязательный токен в настройках.");
+        if (response.StatusCode == HttpStatusCode.Forbidden || response.StatusCode == HttpStatusCode.TooManyRequests)
+            return new UpdateCheckResult(null, "GitHub ограничил запросы к API (rate limit). Это не означает, что обновлений нет. Повторите проверку позже или добавьте необязательный токен в настройках.");
         response.EnsureSuccessStatusCode();
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
